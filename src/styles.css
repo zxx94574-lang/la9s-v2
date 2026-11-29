@@ -2615,3 +2615,8 @@ input[type="time"].in { width: auto !important; min-width: 112px; flex: none; }
 @media (max-width: 760px) { .pe-win { left: 8px !important; right: 8px !important; top: auto !important; bottom: 8px !important; width: auto; max-height: 55vh; } .pe-tb { left: 8px !important; right: 8px; } }
 .btn.xs { padding: 2px 8px; min-height: 26px; font-size: 12px; border-radius: 7px; }
 .po-chips { flex-wrap: wrap; row-gap: 6px; min-width: 0; }
+/* 542 点哪里就从哪里放大打开（lib/zoomOpen.js） */
+@keyframes zoomOpen { from { transform: scale(.08); opacity: 0; } 45% { opacity: 1; } to { transform: none; opacity: 1; } }
+.zoom-open { animation: zoomOpen .36s cubic-bezier(.2, .85, .25, 1.04) both !important; will-change: transform; }
+main.content.zoom-open { animation-duration: .4s !important; }
+@media (prefers-reduced-motion: reduce) { .zoom-open { animation: none !important; } }

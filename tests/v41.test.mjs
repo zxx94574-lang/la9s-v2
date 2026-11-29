@@ -13,6 +13,8 @@ test('打卡: 第一下 = 上班, 第二下 = 下班, 第三下不让打; 提前
   // 下班时间设到 23:59 → 现在打一定算提前
   await t.db.query(`update app.attendance_settings set end_time = '23:59:59', half_day_end = '23:59:59' where org_id = $1`, [t.ids.org]);
   await t.db.query(`update app.employees set work_schedule = '{"0":"full","6":"full"}' where org_id = $1`, [t.ids.org]);
+  // 周日跑测试：打卡账号没挂员工时按默认作息「周日休息」→ 没有下班时间就不算早退；挂上一个员工让周六日也算全天
+  await t.db.query(`update app.members set employee_id = (select id from app.employees where org_id = $1 order by id limit 1) where org_id = $1 and user_id = $2 and employee_id is null`, [t.ids.org, U.picker]);
   s = await t.val(U.picker, `select app.punch_state($1)`, [t.ids.org]);
   assert.equal(s.next, 'out'); assert.equal(s.early, true);
   await assert.rejects(t.val(U.picker, P, [t.ids.org, null]), /EARLY_NOTE/);

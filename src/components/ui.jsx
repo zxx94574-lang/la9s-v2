@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { ymd, today, pad, periodRange, PERIODS, periodGroup, periodLabel, monthWeeks, weekOf } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
 import { normPhone } from '../lib/phone.js';
+import { zoomFrom } from '../lib/zoomOpen.js';
 
 export const Ctx = createContext(null);
 export const useApp = () => useContext(Ctx);
@@ -38,7 +39,10 @@ export function useToasts() {
 
 // ── modal ──
 // risk (11-18 Frank 第 7 点, 变动两级确认): 'red' = 大变动 (动钱 / 动库存 / 改客户已确认的东西) → 确认后自动通知中方; 'yellow' = 小变动, 再核对一次
+// 弹层从点的地方放大出来（lib/zoomOpen.js）
+function useZoomOpen() { const r = useRef(null); useLayoutEffect(() => { zoomFrom(r.current); }, []); return r; }
 export function Modal({ title, onClose, children, footer, wide, risk, center }) {   // center: 通知类, 手机上放屏幕中间 (533)
+  const zoomRef = useZoomOpen();
   const ov = useRef(null);
   useEffect(() => {
     // Esc 只关最上面那个弹窗（11-28）：弹窗叠弹窗时，下面的不跟着关
@@ -47,7 +51,7 @@ export function Modal({ title, onClose, children, footer, wide, risk, center }) 
   }, [onClose]);
   return (
     <div ref={ov} className={`overlay ${center ? 'center' : ''}`} onMouseDown={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
+      <div ref={zoomRef} className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
         <div className="modal-h"><h2>{title}</h2><button className="close-x" onClick={onClose} aria-label="关闭">×</button></div>
         {risk && <div className={`risk-strip ${risk}`}>{risk === 'red' ? '大变动：确认之后会自动通知中方（红色事件），留在记录里。' : '小变动：确认前再核对一遍。'}</div>}
         <div className="modal-b">{children}</div>
@@ -551,11 +555,12 @@ export function BigNum({ children, size = 26, min = 13, style, className }) {
 
 // right-side drawer that keeps the page underneath (and its form state) alive (待改 34)
 export function Drawer({ title, onClose, children, actions }) {
+  const zoomRef = useZoomOpen();
   // Esc 只关最上面一层（11-28 Frank）：抽屉里又开了弹窗时，先关弹窗
   useEffect(() => { const k = (e) => { if (e.key !== 'Escape' || e.defaultPrevented || document.querySelector('.drawer-scrim ~ .overlay')) return; e.preventDefault(); onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
   return createPortal(
     <div className="drawer-scrim" onClick={onClose}>
-      <aside className="drawer" onClick={(e) => e.stopPropagation()}>
+      <aside ref={zoomRef} className="drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-h"><h2>{title}</h2><span className="grow" />{actions}<button type="button" className="close-x" onClick={onClose} aria-label="关闭">×</button></div>
         <div className="drawer-b">{children}</div>
       </aside>

@@ -245,16 +245,19 @@ export async function call(role, sql, params = []) {
   const g = viewGuard?.();
   if (g && await isWrite(sql)) {
     if (g === 'locked') { const e = new Error('现在是「只看」：要改东西，先点顶上的「解锁修改」'); e.viewOnly = true; throw e; }
-    role = 'admin';   // 已解锁：用中方本人的身份写
+    role = 'admin';   // 已解锁：用中方本人的身份写，变更记录里标「代 X」
+    return callAs(role, sql, params, viewWho?.() || '');
   }
   return callAs(role, sql, params);
 }
-function callAs(role, sql, params) {
+let viewWho = null;   // () => 正在以谁的身份看（名字）
+export const setViewWho = (fn) => { viewWho = fn; };
+function callAs(role, sql, params, onBehalf = '') {
   const uid = role === 'boss' && custUid ? custUid : USERS[role];
   return exclusive(async () => {
-    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uid]);
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('app.on_behalf', $2, false)`, [uid, onBehalf]);
     try { return (await db.query(sql, params)).rows; }
-    finally { await db.query(`select set_config('request.jwt.claim.sub', '', false)`); }
+    finally { await db.query(`select set_config('request.jwt.claim.sub', '', false), set_config('app.on_behalf', '', false)`); }
   });
 }
 

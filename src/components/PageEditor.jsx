@@ -42,6 +42,8 @@ function label(el, cls, txt) {
   if (NAMED[cls]) return NAMED[cls];
   if (txt && /[^\d\s,.%·:：()（）/+\-]/.test(txt)) return txt;
   if (el.querySelector('.period-bar')) return '日期按钮';
+  if (el.matches('.tabs, .seg, .chips') || (el.children.length >= 2 && [...el.children].every((c) => c.matches('button, a, .chip, .tab')))) return '页签 / 切换';
+  if (el.querySelector(':scope input[type="search"], :scope > input, :scope .search, :scope .ob-search')) return '搜索框';
   if (el.matches('.banner, .of-bar')) return '筛选提示';
   if (el.querySelector('.tw')) return '表格';
   const t = (el.textContent || '').replace(/\s+/g, ' ').trim();

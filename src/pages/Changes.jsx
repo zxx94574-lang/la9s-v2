@@ -28,7 +28,8 @@ export function layoutDiff(key, o, n) {
   sb.forEach((k) => { if (!sa.has(k)) out.push(`「${blockName(k)}」拆开`); }); sa.forEach((k) => { if (!sb.has(k)) out.push(`「${blockName(k)}」合起来`); });
   return out.join('；') || '没变';
 }
-const newText = (r) => (r.action === 'reset_setting' ? '恢复默认' : SETTING(r) ? (isLayout(r.detail?.key) ? layoutDiff(r.detail.key, r.detail.old, r.detail.new) : short(r.detail?.new)) : short(r.detail));
+const newText = (r) => (r.action === 'reset_setting' ? '恢复默认' : SETTING(r) ? (isLayout(r.detail?.key) ? layoutDiff(r.detail.key, r.detail.old, r.detail.new) : short(r.detail?.new)) : short(noOB(r.detail)));
+const noOB = (d) => { if (!d || typeof d !== 'object' || !('on_behalf' in d)) return d; const { on_behalf: _x, ...rest } = d; return rest; };   // eslint-disable-line no-unused-vars
 const oldText = (r) => (SETTING(r) && !isLayout(r.detail?.key) ? short(r.detail?.old) : '');
 function isLayout(k) { return k === 'ui_type' || String(k || '').startsWith('layout2:'); }
 const whatOf = (r) => { const k = r.detail?.key; if (k === 'ui_type') return '全站字号'; if (k?.startsWith('layout2:')) { const pg = k.slice(8); return `页面编辑 · ${ITEMS[pg]?.[1] || pg}`; } if (k) return k.startsWith('opts:') ? `选项 · ${k.slice(5)}` : k.startsWith('filter_schemes:') ? `筛选方案 · ${k.slice(15)}` : (KEY_NAME[k] || k); return ACTION_NAME[r.action] || ACTION_NAME[r.action.replace(/_\w+$/, '_')] || r.action; };
@@ -46,7 +47,7 @@ export function Changes() {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><Choice value={kind} onChange={setKind} options={[['set', '设置'], ['op', '导入 / 档案 / 其他'], ['*', '全部']]} />
           <Choice value={who} onChange={setWho} options={[['*', '所有人'], ...people.map((p) => [p, p])]} /></div></div>
       <div className="card"><Grid id="changes" compactTools rows={shown} rowKey={(r) => r.id} empty="还没有改过设置" columns={[
-        { key: 'at', label: '时间', w: 140, render: (r) => dt(r.at) }, { key: 'who', label: '谁', w: 90 },
+        { key: 'at', label: '时间', w: 140, render: (r) => dt(r.at) }, { key: 'who', label: '谁', w: 120, value: (r) => (r.detail?.on_behalf ? `${r.who}（代 ${r.detail.on_behalf}）` : r.who), render: (r) => <span>{r.who}{r.detail?.on_behalf && <span className="pill blue" style={{ marginLeft: 4 }} title="以别人身份查看时解锁改的，实际是左边这个人改的">代 {r.detail.on_behalf}</span>}</span> },
         { key: 'what', label: '改了什么', w: 160, value: whatOf },
         { key: 'old', label: '改前', w: 260, value: oldText, render: (r) => <span className="small muted" title={JSON.stringify(r.detail?.old ?? '')}>{oldText(r)}</span> },
         { key: 'new', label: '改后 / 内容', w: 300, value: newText, render: (r) => { const v = newText(r); return <span className="small" title={JSON.stringify(SETTING(r) ? r.detail?.new ?? '' : r.detail ?? '')}>{v}</span>; } }]} /></div>
