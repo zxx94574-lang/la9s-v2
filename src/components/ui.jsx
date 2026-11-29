@@ -901,7 +901,7 @@ export function Choice({ value, onChange, options, empty, placeholder = '请选�
     </>);
 }
 
-export function MoreMenu({ items, label = '⋯ 更多', title = '更多操作' }) {
+export function MoreMenu({ items, label = '⋯ 更多', title = '更多操作', size = 'sm' }) {
   const [open, setOpen] = useState(false);
   const ref = useOutside(open, () => setOpen(false));
   usePopBus(open, () => setOpen(false));
@@ -909,7 +909,7 @@ export function MoreMenu({ items, label = '⋯ 更多', title = '更多操作' }
   if (!list.length) return null;
   return (
     <span ref={ref} style={{ position: 'relative', display: 'inline-flex' }}>
-      <button type="button" className="btn sm" title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{label}</button>
+      <button type="button" className={`btn ${size}`} title={title} aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>{label}</button>
       {open && <div className="menu more-menu" role="menu">
         {list.map(([l, run, tone]) => <button type="button" key={l} role="menuitem" className={`mi ${tone === 'danger' ? 'danger' : ''}`} onClick={() => { setOpen(false); run(); }}>{l}</button>)}
       </div>}

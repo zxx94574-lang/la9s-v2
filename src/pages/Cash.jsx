@@ -12,7 +12,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { readIntent, useIntent } from '../components/MobileSheet.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Pill, Modal, PhotoInput, DatePicker, Thumb, BigNum, Choice, MoneyIn, Info, usePeriod, PeriodBar, useKeep, clearKeep } from '../components/ui.jsx';
+import { useApp, useData, Pill, Modal, PhotoInput, DatePicker, Thumb, BigNum, Choice, MoneyIn, Info, usePeriod, PeriodBar, useKeep, clearKeep, MoreMenu } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';
 import { can, PAY_METHODS } from '../lib/domain.js';
@@ -130,13 +130,13 @@ export default function Cash() {
       <div className="pagehead"><div><div className="eyebrow">Comptes de trésorerie</div><h1>资金账户 <RuleGear anchor="cash-rules" title="资金规则" ids={['cash.held', 'freight.acct']} /></h1>
         <div className="sub">到账先挂在账户上，不动客户欠款；中方认领到客户才冲账。持有人压款超上限或超天数会标红；交款要中方确认收到才算交了。</div></div>
         <PeriodBar p={P}>
-          {notice && <button type="button" className="btn" onClick={() => setModal({ t: 'notice' })}>客户说付了</button>}
-          {reg && <><button type="button" className="btn" onClick={() => setModal({ t: 'deposit' })}>＋ 登记到账</button>
-            <button type="button" className="btn" onClick={() => setModal({ t: 'expense' })}>登记支出</button>
-            <button type="button" className="btn" onClick={() => setModal({ t: 'handover' })}>交款</button>
-            <button type="button" className="btn" onClick={() => setModal({ t: 'import' })}>导入流水</button></>}
-          {role === 'admin' && <button type="button" className="btn" onClick={() => setModal({ t: 'refund' })}>退款给客户</button>}
-          {dec && <button type="button" className="btn" onClick={() => setModal({ t: 'account' })}>账户设置</button>}
+          {/* 11-29 自查：7 个一样大的按钮没有主次 → 天天用的 3 个放外面（登记到账是主按钮），其余收进「更多」 */}
+          {reg && <><button type="button" className="btn" onClick={() => setModal({ t: 'expense' })}>登记支出</button>
+            <button type="button" className="btn" onClick={() => setModal({ t: 'handover' })}>交款</button></>}
+          {!reg && notice && <button type="button" className="btn" onClick={() => setModal({ t: 'notice' })}>客户说付了</button>}
+          <MoreMenu size="" label="更多 ▾" items={[reg && notice && ['客户说付了', () => setModal({ t: 'notice' })], reg && ['导入流水', () => setModal({ t: 'import' })],
+            role === 'admin' && ['退款给客户', () => setModal({ t: 'refund' })], dec && ['账户设置', () => setModal({ t: 'account' })]]} />
+          {reg && <button type="button" className="btn primary" onClick={() => setModal({ t: 'deposit' })}>＋ 登记到账</button>}
         </PeriodBar>
       </div>
       <MetricStrip ids={['cash.pending', 'pay.days']} from={P.from} to={P.to} />
@@ -154,7 +154,7 @@ export default function Cash() {
                   draggable={dec} onDragStart={() => setDragAcc(a.account_id)} onDragEnd={() => setDragAcc(null)} onDragOver={(e) => { if (dragAcc && dragAcc !== a.account_id) e.preventDefault(); }} onDrop={() => dropAcc(a.account_id)}>
                   <div className="t"><span>{a.name}</span><span>{ACC_KIND[a.kind]}{Number(a.fee_pct) > 0 ? ` · 手续费 ${Number(a.fee_pct)}%` : ''}</span></div>
                   <BigNum size={26}>{money(a.balance, a.currency)}</BigNum>
-                  <div className="small muted">{a.is_public ? `${a.holder || '—'} 欠公司（已核对的）` : a.holder ? `在 ${a.holder} 手上` : '余额'}{a.hold_limit ? ` · 上限 ${money(a.hold_limit, a.currency)}` : ''}{a.hold_days ? ` · 最长 ${a.hold_days} 天` : ''}</div>
+                  <div className="small muted">{a.is_public ? `${a.holder || '—'} 欠公司（已核对的）` : a.holder ? `在 ${a.holder} 手上` : '余额'}{a.hold_limit ? <> · <span className="nw">上限 {money(a.hold_limit, a.currency)}</span></> : ''}{a.hold_days ? <> · <span className="nw">最长 {a.hold_days} 天</span></> : ''}</div>
                   <div className="row" style={{ gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
                     {a.pend_n > 0 && <Pill tone="amber">待核对 {a.pend_n} 笔 · {money(a.pend_amount, a.currency)}</Pill>}
                     {a.over_limit && <Pill tone="red">超上限 {money(a.balance - a.hold_limit, a.currency)}，要马上交</Pill>}

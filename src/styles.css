@@ -2630,3 +2630,4 @@ main.content.zoom-open { animation-duration: .4s !important; }
   .content .pagehead .row.period-bar > .per-seg { flex: 0 0 100%; max-width: 100%; order: -2; overflow-x: auto; }
   .content .pagehead .row.period-bar > .per-seg ~ * { order: -1; }
 }
+.nw { white-space: nowrap; }   /* 一小段字不许从中间断开（「最长 2 / 天」） */
