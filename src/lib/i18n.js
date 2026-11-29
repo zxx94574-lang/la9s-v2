@@ -130,6 +130,8 @@ export function t(zh) {
   const e = D[zh];
   return e ? e[LANG === 'en' ? 0 : 1] : zh;
 }
+// 中文词的英 / 法写法（智能搜索按英法页面名找用）
+export const tAll = (zh) => D[zh] || [];
 // share of a Chinese string list that has a translation (shown in settings so nobody mistakes partial for done)
 export const coverage = () => Object.keys(D).length;
 

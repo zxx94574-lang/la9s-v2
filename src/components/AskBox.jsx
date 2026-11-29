@@ -7,21 +7,27 @@ import { hasAny, dealLight, dealPay, reachedStep, STEPS } from '../lib/domain.js
 import { orders as ORDERS_SQL } from '../db/queries.js';
 import { poListSql, poMatch, poJump, stageOf } from '../pages/Po.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { q } from '../db/client.js';
-import { useApp, useData, Choice } from './ui.jsx';
+import { q, call } from '../db/client.js';
+import { useApp, useData, Choice, TierPill } from './ui.jsx';
+import { tAll } from '../lib/i18n.js';
+import { setIntent } from './MobileSheet.jsx';
 import { ordersJump } from '../lib/dirWork.js';
 import { ITEMS, visibleTo } from './Nav.jsx';
 import { presetPeriod } from './ui.jsx';
 import { periodRange, ymd, dDate } from '../lib/format.js';
-import { parse, METRIC, NOW, GROUP, looksLikeQuestion, TIER_NAME, PAY_NAME, STEP_NAME, LIGHT_NAME, PO_STAGE_NAME } from '../lib/askParse.js';   // 关键词全在 lib/askParse.js（纯函数，tests/ask.test.mjs 回归）
+import { parse, METRIC, NOW, GROUP, looksLikeQuestion, TIER_NAME, PAY_NAME, STEP_NAME, LIGHT_NAME, PO_STAGE_NAME, GO_NAME } from '../lib/askParse.js';   // 关键词全在 lib/askParse.js（纯函数，tests/ask.test.mjs 回归）
 
 const fmt = (n) => Math.round(Number(n || 0)).toLocaleString('en-US');
 const norm = (s) => String(s || '').toUpperCase().replace(/[\s_\-·.]+/g, '');
 
 const KEY = { customer: ['c.id', 'c.name'], model: ['p.model', 'p.model'], category: ['cat.name', 'cat.name'], employee: ['e.id', "coalesce(e.short_name, '（无归属）')"], day: ['s.shipped_at::date', "to_char(s.shipped_at::date, 'MM-DD')"], deal: ['d.id', 'd.biz_no'] };
+// 11-29 515：其余单号去哪 —— FOB 开项目；出库单 / BL / 退货单开那张订单；收款单开客户总账；询单开询单页（转成订单的开订单）
+const DOC_KIND = { fob: 'FOB', ship: '出库单', ret: '退货单', rcv: '收款单', iq: '询单' };
+const docJump = (d) => (d.k === 'fob' ? { kind: 'go', to: `fob/${d.to_id}` } : d.k === 'rcv' ? { kind: 'go', to: `customer/${d.to_id}` }
+  : d.k === 'iq' ? (d.to_id ? { kind: 'go', to: `deal/${d.to_id}` } : { kind: 'go', to: 'inquiry' }) : { kind: 'go', to: `deal/${d.to_id}` });
 // 11-28: 带「档位 / 付款 / 卡在哪步 / 订单状态」的问法 → 按订单列（跟订单总览同一套口径，没出库的单也算）
 export const orderMode = (P) => !P.subject && (!!(P.pay || P.step || P.light) || (!!P.tier && (P.group === 'deal' || !P.said?.metric)));
-async function run(org, P) {
+async function run(org, P, role) {
   if (P.subject === 'po') {   // 采购单：按下单日 + 到货进度 + 用途，跟采购单页同一个筛选函数
     const all = await q(poListSql, [org]);
     return all.filter((p) => poMatch(p, { from: P.from, to: P.to, stage: P.poStage, purpose: P.purpose }) && (!P.model || String(p.models || '').toUpperCase().includes(P.model.toUpperCase())))
@@ -34,6 +40,23 @@ async function run(org, P) {
       && (!P.pay || dealPay(d) === P.pay) && (!P.light || dealLight(d) === P.light) && (!P.step || (d.status !== 'cancelled' && STEPS[reachedStep(d) + 1]?.key === P.step))
       && (!P.model || String(d.models || '').toUpperCase().split(' / ').includes(P.model.toUpperCase())) && (!catIds || catIds.has(String(d.id))))
       .map((d) => ({ k: d.id, did: d.id, cid: d.customer_id, label: `${d.biz_no} · ${d.customer_name}`, n: 1, qty: Number(d.qty_supply || d.qty_req) || 0, amount: d.currency === 'XOF' ? Number(d.amount) || 0 : 0, due: Math.max(0, Number(d.due) || 0) }));
+  }
+  if (P.go === 'unmet' || P.go === 'aged') return [];   // 这两种只跳页面
+  if (P.metric === 'profit') {   // 只中方：出库行的毛利（跟毛利页同一套 margin_rows，扣了退货、运费、收款手续费）
+    const rs = await call(role, `select * from app.margin_rows($1)`, [org]);
+    const ymdOf = (v) => (v instanceof Date ? ymd(v) : String(v || '').slice(0, 10));
+    const catOk = P.cat ? new Set((await q(`select model from app.products where org_id = $1 and category_id = $2`, [org, P.cat.id])).map((x) => x.model)) : null;
+    const by = {};
+    for (const r of rs) {
+      const d = ymdOf(r.shipped_on); if (d < P.from || d > P.to) continue;
+      if (P.cust && r.customer_id !== P.cust.id) continue; if (P.emp && r.owner_id !== P.emp.id) continue;
+      if (P.model && r.model !== P.model) continue; if (catOk && !catOk.has(r.model)) continue; if (P.tier && r.tier !== P.tier) continue;
+      const [k, label, ex] = P.group === 'customer' ? [r.customer_id, r.customer_name, { cid: r.customer_id }] : P.group === 'model' ? [r.model, r.model, { pid: r.product_id }]
+        : P.group === 'category' ? [r.category, r.category] : P.group === 'day' ? [d, d.slice(5)] : P.group === 'deal' ? [r.deal_id, `${r.biz_no} · ${r.customer_name}`, { did: r.deal_id }]
+        : [r.owner_id || '-', r.owner_name || '（无归属）', { eid: r.owner_id }];
+      const x = by[k] || (by[k] = { k, label: label || '—', n: 0, qty: 0, amount: 0, rev: 0, ...ex }); x.qty += Number(r.qty) || 0; x.amount += Number(r.profit) || 0; x.rev += Number(r.revenue) || 0; x.n += 1;
+    }
+    return Object.values(by).sort((a, b) => b.amount - a.amount).map((x) => ({ ...x, right: `${fmt(x.amount)} · ${x.rev ? Math.round(x.amount / x.rev * 100) : 0}%` }));
   }
   const args = [org, P.from, P.to]; const w = [];
   const add = (sql, v) => { args.push(v); w.push(sql.replace('?', `$${args.length}`)); };
@@ -95,6 +118,17 @@ function jumpsOf(P, rows) {
   const range = P.from === '2000-01-01' ? '全部时间' : `${day(P.from)} – ${day(P.to)}`;
   const ordersJ = { kind: 'orders', j: { cust: P.cust?.id, model: P.model, cat: P.cat?.name, emp: P.emp?.id, from: P.from, to: P.to, pk: P.pk === 'all' ? 'custom' : P.pk, ask: true, tier: P.tier, pay: P.pay, step: P.step, light: P.light } };
   const filtTxt = [P.tier && `${TIER_NAME[P.tier]} 档`, P.pay && PAY_NAME[P.pay], P.step && STEP_NAME[P.step], P.light && LIGHT_NAME[P.light]].filter(Boolean);
+  if (P.go) {   // 11-29：库位 / 没满足的需求 / 积压 —— 直接跳到那一页
+    if (P.go === 'bins') { J.push({ kind: 'stock', q: P.model || P.cat?.name || '', label: `打开库存：看${P.model ? ` ${P.model} ` : ''}放在哪个库位`, sub: '「库位 · 片数」那一列；鼠标停上去看全部库位' }); J.push({ kind: 'go', to: 'bins', label: '库位图', sub: '房间 → 货架 → 层' }); }
+    else if (P.go === 'unmet') J.push({ kind: 'go', to: 'unmet', label: '打开「没满足的需求」', sub: '客户要了没给够的 + 要了没建档的型号，分开统计' });
+    else J.push({ kind: 'intent', to: 'replenish', intent: 'replenish:aged', label: '打开备货：积压（库龄 180 天以上还有货）', sub: '月报「库存」那段有 7 段库龄' }, { kind: 'go', to: 'report', label: '月报：库龄 7 段', sub: '屏幕 / 全部，片数和金额' });
+    return J;
+  }
+  if (P.metric === 'profit') {
+    J.push({ kind: 'go', to: 'margin', period: [P.from, P.pk === 'all' ? 'custom' : P.pk, P.to], label: '打开毛利页', sub: `已选好时间 · ${range}；按客户 / 型号 / 档位都能看` });
+    if (P.cust) J.push({ kind: 'go', to: `customer/${P.cust.id}`, label: `${P.cust.name} 的总账`, sub: '欠款和流水' });
+    return J;
+  }
   if (P.subject === 'po') {
     const what = [P.purpose === 'fob' ? 'FOB' : P.purpose === 'local' ? '本地备货' : '', P.poStage ? PO_STAGE_NAME[P.poStage] : ''].filter(Boolean).join(' · ');
     J.push({ kind: 'po', j: { from: P.from, to: P.to, pk: P.pk, stage: P.poStage || 'all', purpose: P.purpose || '' }, label: `打开采购单与到货${what ? `：${what}` : ''}`, sub: `已筛好 · ${range}（按下单日）；到了每张单的物流进度都在表里` });
@@ -180,15 +214,23 @@ const whenKey = (P) => (P.from === '2000-01-01' ? 'all' : WHEN_OPTS.find(([k]) =
 function AskPanel({ onClose }) {
   const { org, go, openArchive, role } = useApp();
   const { data: dict } = useData(async () => {
-    const [emps, custs, cats, prods, deals, pos] = await Promise.all([q(`select id, short_name, full_name, emp_no from app.employees where org_id = $1`, [org]),
-      q(`select c.id, c.name, coalesce(c.code, c.temp_code) as code, c.city from app.customers c where c.org_id = $1`, [org]), q(`select id, name from app.categories where org_id = $1`, [org]),
+    const [emps, custs, cats, prods, deals, pos, docs] = await Promise.all([q(`select id, short_name, full_name, emp_no from app.employees where org_id = $1`, [org]),
+      q(`select c.id, c.name, coalesce(c.code, c.temp_code) as code, c.city, c.phone, c.tier::text as tier from app.customers c where c.org_id = $1`, [org]), q(`select id, name from app.categories where org_id = $1`, [org]),
       q(PROD_SQL, [org]),
       q(`select d.id, d.biz_no, d.so_no, d.quote_no, d.status, d.created_at, c.name as customer from app.deals d join app.customers c on c.id = d.customer_id where d.org_id = $1 order by d.created_at desc limit 5000`, [org]),
       // 11-27 Frank: 搜几个数字也要能找到采购单 —— 采购单号 / 入仓号 / 物流单号 / 柜号 / 需求批次 / 金蝶入库单号
       q(`select p.id, p.po_no, p.batch_name, p.warehouse_nos, p.tracking_no, p.container_no, p.forwarder, p.eta, p.status,
            (select string_agg(coalesce(r.kd_no, '') || ' ' || coalesce(r.grn_no, ''), ' ') from app.po_receipts r where r.po_id = p.id) as grn_nos
-         from app.purchase_orders p where p.org_id = $1 order by coalesce(p.shipped_on, p.ordered_on) desc nulls last limit 3000`, [org]).catch(() => [])]);
-    return { emps, custs, cats, prods, deals, pos, models: [...new Set(prods.map((p) => p.model).filter(Boolean))] };
+         from app.purchase_orders p where p.org_id = $1 order by coalesce(p.shipped_on, p.ordered_on) desc nulls last limit 3000`, [org]).catch(() => []),
+      // 11-29 515: 其余单号也直接打开 —— FOB / 出库单 / BL / 退货单 / 收款单 / 询单
+      q(`select * from (
+           select 'fob' as k, f.id, f.fob_no as no, null::text as no2, f.id as to_id, c.name as customer, f.created_at from app.fob_projects f join app.customers c on c.id = f.customer_id where f.org_id = $1
+           union all select 'ship', s.id, s.out_no, s.bl_no, s.deal_id, c.name, s.created_at from app.shipments s join app.deals d on d.id = s.deal_id join app.customers c on c.id = d.customer_id where s.org_id = $1
+           union all select 'ret', r.id, r.rt_no, null, r.deal_id, c.name, r.requested_at from app.returns r join app.customers c on c.id = r.customer_id where r.org_id = $1
+           union all select 'rcv', r.id, r.rcv_no, r.kd_no, r.customer_id, c.name, r.created_at from app.receipts r join app.customers c on c.id = r.customer_id where r.org_id = $1
+           union all select 'iq', i.id, i.iq_no, null, i.deal_id, c.name, i.created_at from app.inquiries i left join app.customers c on c.id = i.customer_id where i.org_id = $1
+         ) x order by created_at desc limit 8000`, [org]).catch(() => [])]);
+    return { emps, custs, cats, prods, deals, pos, docs, models: [...new Set(prods.map((p) => p.model).filter(Boolean))] };
   }, [org]);
   const [text, setText] = useState(() => { try { return sessionStorage.getItem('la9s.ask.last') || ''; } catch { return ''; } });
   const [P, setP] = useState(null); const [asked, setAsked] = useState(''); const [rows, setRows] = useState(null); const [busy, setBusy] = useState(false); const [hi, setHi] = useState(-1);
@@ -199,9 +241,9 @@ function AskPanel({ onClose }) {
   const ask = async (t = text, over) => {
     if (!dict || !String(t).trim()) return;
     try { sessionStorage.setItem('la9s.ask.last', t); } catch { /* ignore */ }
-    const p = over || parse(t, dict); setP(p); setAsked(t); setBusy(true); setHi(-1);
+    let p = over || parse(t, dict); if (p.metric === 'profit' && !hasAny(role, ['admin'])) p = { ...p, metric: 'amount', denied: true }; setP(p); setAsked(t); setBusy(true); setHi(-1);
     if (!over && p.blank) setMiss(logMiss(t));
-    try { setRows(await run(org, p)); } catch (e) { setRows([]); console.warn(e); } finally { setBusy(false); }
+    try { setRows(await run(org, p, role)); } catch (e) { setRows([]); console.warn(e); } finally { setBusy(false); }
   };
   const tweak = (patch) => ask(asked, { ...P, ...patch, blank: false, said: patch.said === null ? { ...(P.said || {}), when: true } : P.said });
   const doJump = (J) => {
@@ -211,6 +253,7 @@ function AskPanel({ onClose }) {
     else if (J.kind === 'po') poJump(go, J.j);
     else if (J.kind === 'stock') { try { sessionStorage.setItem('la9s.stock.q', J.q); } catch { /* ignore */ } go('stock'); setTimeout(() => window.dispatchEvent(new Event('la9s-stock-q')), 50); }
     else if (J.kind === 'arch') openArchive(J.a);
+    else if (J.kind === 'intent') { setIntent(J.intent); go(J.to); setTimeout(() => window.dispatchEvent(new Event('la9s-intent')), 50); }
     else { if (J.period) presetPeriod(J.period[0], J.period[1] || 'custom', J.period[2]); go(J.to); }   // 11-25: 收款页也把时间带过去
   };
   // ── 一边打一边出：单号 / 客户 / 型号（型号、编码、通用型号，跟下单选货同一套）/ 员工 / 页面
@@ -218,14 +261,20 @@ function AskPanel({ onClose }) {
     const t = text.trim(); if (!dict || !t) return null;
     const T = norm(t); const low = t.toLowerCase();
     const deals = T.length >= 3 ? dict.deals.filter((d) => [d.biz_no, d.so_no, d.quote_no].some((x) => x && norm(x).includes(T))).slice(0, 5) : [];
-    const custs = dict.custs.filter((c) => String(c.name || '').toLowerCase().includes(low) || norm(c.code).includes(T)).sort((a, b) => String(a.name).toLowerCase().startsWith(low) ? -1 : String(b.name).toLowerCase().startsWith(low) ? 1 : 0).slice(0, 5);
+    // 客户：名字 / 编码 / 城市 / 电话（打 4 位以上数字按电话找，不管有没有 +225、空格）
+    const digT = t.replace(/\D/g, '');
+    const custHit = (c) => (String(c.name || '').toLowerCase().includes(low) || norm(c.code).includes(T) ? 'name'
+      : (low.length >= 3 && String(c.city || '').toLowerCase().includes(low)) ? 'city'
+      : (digT.length >= 4 && digT.length === t.replace(/[\s+()-]/g, '').length && String(c.phone || '').replace(/\D/g, '').includes(digT)) ? 'phone' : null);
+    const custs = dict.custs.map((c) => [c, custHit(c)]).filter(([, h]) => h).sort((a, b) => (a[1] === 'name' ? 0 : 1) - (b[1] === 'name' ? 0 : 1) || (String(a[0].name).toLowerCase().startsWith(low) ? -1 : String(b[0].name).toLowerCase().startsWith(low) ? 1 : 0)).slice(0, 6).map(([c, h]) => ({ ...c, by: h }));
+    const docs = T.length >= 3 && dict.docs ? dict.docs.filter((d) => [d.no, d.no2].some((x) => x && norm(x).includes(T))).slice(0, 5) : [];
     // 打分：型号里有一个词正好是它（SS A10 ← A10）> 型号开头 > 某个词开头 > 型号里有 > 编码 / 规格 / 通用型号；同分库存多的先
     const words = (m) => String(m || '').toUpperCase().split(/[\s_\-/()（）]+/).filter(Boolean);
     const sc = (p) => { const m = norm(p.model); const ws = words(p.model);
       return ws.includes(T) || m === T ? 5 : m.startsWith(T) ? 4 : ws.some((w) => w.startsWith(T)) ? 3 : m.includes(T) ? 2 : norm(p.code).includes(T) || norm(p.variant).includes(T) ? 1.5 : (p.shared_models || []).some((x) => norm(x).includes(T)) ? 1 : 0; };
     const prods = T.length >= 2 ? dict.prods.map((p) => [p, sc(p)]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || (b[0].avail - a[0].avail)).slice(0, 8).map(([p]) => p) : [];
     const emps = hasAny(role, ['admin', 'sales_manager']) ? dict.emps.filter((e) => [e.short_name, e.full_name, e.emp_no].some((x) => x && String(x).toLowerCase().includes(low))).slice(0, 3) : [];
-    const pages = Object.entries(ITEMS).filter(([r, v]) => String(v[1]).includes(t) && visibleTo(r, role)).slice(0, 4);
+    const pages = Object.entries(ITEMS).filter(([r, v]) => visibleTo(r, role) && (String(v[1]).includes(t) || (low.length >= 3 && tAll(v[1]).some((x) => String(x).toLowerCase().includes(low))))).slice(0, 4);
     // 采购单: 打字母数字都行; 只打数字时也去掉单号里的字母再比 (搜 300649 → LKY300649Y)
     const dig = /^\d{3,}$/.test(T) ? T : '';
     const poHit = (p) => {
@@ -234,7 +283,7 @@ function AskPanel({ onClose }) {
       return null;
     };
     const pos = T.length >= 3 && dict.pos ? dict.pos.map((p) => [p, poHit(p)]).filter(([, h]) => h).slice(0, 5).map(([p, h]) => ({ ...p, hit: h })) : [];
-    return { deals, pos, custs, prods, emps, pages };
+    return { deals, docs, pos, custs, prods, emps, pages };
   }, [text, dict, role]);
   const jumps = P && rows ? jumpsOf(P, rows) : [];
   // 键盘上下走的顺序：问题的跳转 → 单号 → 客户 → 型号 → 员工 → 页面
@@ -243,6 +292,7 @@ function AskPanel({ onClose }) {
     if (P && rows && asked === text) jumps.forEach((J) => f.push(() => doJump(J)));
     if (hits) {
       hits.deals.forEach((d) => f.push(() => doJump({ kind: 'go', to: `deal/${d.id}` })));
+      hits.docs.forEach((d) => f.push(() => doJump(docJump(d))));
       hits.pos.forEach((p) => f.push(() => doJump({ kind: 'arch', a: { kind: 'po', id: p.id } })));
       hits.custs.forEach((c) => f.push(() => doJump({ kind: 'arch', a: { kind: 'customer', id: c.id } })));
       hits.prods.forEach((p) => f.push(() => doJump({ kind: 'arch', a: { kind: 'product', product: { id: p.id, model: p.model } } })));
@@ -252,11 +302,11 @@ function AskPanel({ onClose }) {
     return f;
   }, [hits, P, rows, asked, text]);   // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => { list.current?.querySelector('.ask-hi')?.scrollIntoView({ block: 'nearest' }); }, [hi]);
-  const looksQ = looksLikeQuestion(text) && !hits?.deals.length && !hits?.pos.length;   // 打的是单号（搜到了单）就不当问题：单号里的「18-01」长得像日期
+  const looksQ = looksLikeQuestion(text) && !hits?.deals.length && !hits?.pos.length && !hits?.docs.length;   // 打的是单号（搜到了单）就不当问题：单号里的「18-01」长得像日期
   const enter = () => {
     if (hi >= 0 && flat[hi]) return flat[hi]();
     if (P && rows && asked === text && jumps[0]) return doJump(jumps[0]);
-    const nothing = hits && !hits.deals.length && !hits.pos.length && !hits.custs.length && !hits.prods.length && !hits.emps.length && !hits.pages.length;
+    const nothing = hits && !hits.deals.length && !hits.docs.length && !hits.pos.length && !hits.custs.length && !hits.prods.length && !hits.emps.length && !hits.pages.length;
     if (looksQ || nothing) return ask();
     if (flat[0]) return flat[0]();
     return ask();
@@ -280,6 +330,11 @@ function AskPanel({ onClose }) {
       if (!rows.length) return `${w2 ? w2 + ' ' : ''}${P.when}：没有「${ft}」的订单。`;
       const due = rows.reduce((a, r) => a + (r.due || 0), 0);
       return `${w2 ? w2 + ' ' : ''}${P.when}「${ft}」订单 ${rows.length} 张 · ${fmt(tot.qty)} 片 · ${fmt(tot.amount)} XOF${due > 0 ? `，还欠 ${fmt(due)}` : ''}。`; }
+    if (P.go === 'unmet' || P.go === 'aged') return `${GO_NAME[P.go]}：点下面直接跳过去看。`;
+    if (P.denied) return '利润只有中方能看；下面按销售额算的。';
+    if (P.metric === 'profit') { if (!rows.length) return `${who} ${P.when}：没有出库，没有利润可算。`;
+      const rev = rows.reduce((a, r) => a + (r.rev || 0), 0);
+      return `${who} ${P.when}：毛利 ${fmt(tot.amount)} XOF（销售额 ${fmt(rev)}，毛利率 ${rev ? Math.round(tot.amount / rev * 100) : 0}%）${rows.length > 1 ? `，最多 ${rows[0].label}（${fmt(rows[0].amount)}）` : ''}。毛利已扣退货、运费、收款手续费；净利看月报。`; }
     if (!rows.length) return `${who} ${NOW.has(P.metric) ? '现在' : P.when}：没有${({ recv: '收款', ret: '退货', ar: '欠款', stock: '库存' })[P.metric] || '出库'}。`;
     if (P.metric === 'recv') return `${who} ${P.when}：收款 ${fmt(tot.amount)} XOF，${tot.n} 笔。`;
     if (P.metric === 'ar') return P.cust ? `${P.cust.name} 现在欠 ${fmt(tot.amount)} XOF，${tot.n} 张单没收清。` : `${who} 现在：欠款 ${fmt(tot.amount)} XOF，${tot.n} 张单没收清，${rows.length} 个${g}；最多 ${rows[0].label}（${fmt(rows[0].amount)}）。`;
@@ -341,7 +396,8 @@ function AskPanel({ onClose }) {
               {P.pay && chip(PAY_NAME[P.pay], () => tweak({ pay: null }))}
               {P.step && chip(STEP_NAME[P.step], () => tweak({ step: null }))}
               {P.light && chip(LIGHT_NAME[P.light], () => tweak({ light: null }))}
-              {!P.subject && !orderMode(P) && <><Choice size="sm" value={P.metric} onChange={(v) => tweak({ metric: v })} flat={false} options={METRIC} />
+              {P.go && chip(GO_NAME[P.go], () => tweak({ go: null }))}
+              {!P.subject && !orderMode(P) && <><Choice size="sm" value={P.metric} onChange={(v) => tweak({ metric: v })} flat={false} options={METRIC.filter(([k]) => k !== 'profit' || hasAny(role, ['admin']))} />
               <Choice size="sm" value={P.group} onChange={(v) => tweak({ group: v })} flat={false} options={GROUP.filter(([k]) => (P.metric === 'stock' ? ['model', 'category'].includes(k) : P.metric === 'ar' ? ['customer', 'employee', 'deal'].includes(k) : P.metric !== 'recv' || !['model', 'category', 'deal'].includes(k)))} /></>}
             </div>
             {P.custAlt?.length > 0 && <div className="small muted">不是这个客户？{P.custAlt.map((c) => <button type="button" key={c.id} className="linkbtn small" style={{ marginLeft: 6 }} onClick={() => tweak({ cust: c, custAlt: [P.cust, ...P.custAlt.filter((x) => x.id !== c.id)] })}>{c.name}</button>)}</div>}
@@ -358,6 +414,8 @@ function AskPanel({ onClose }) {
           {hits && <>
             {sec('单号', hits.deals.length)}{hits.deals.map((d) => { const i = idx++; return (
               <button type="button" key={d.id} className={`ask-hit ${cls(i)}`} onMouseEnter={() => setHi(i)} onClick={() => flat[i]()}><b className="mono">{d.biz_no}</b><span className="muted small">{d.customer}</span><span className="grow" /><span className="small muted">{String(d.created_at).slice(0, 10)}</span></button>); })}
+            {sec('其他单据', hits.docs.length)}{hits.docs.map((d) => { const i = idx++; const hitNo = d.no2 && norm(d.no2).includes(norm(text)) ? d.no2 : d.no; return (
+              <button type="button" key={d.k + d.id} className={`ask-hit ${cls(i)}`} onMouseEnter={() => setHi(i)} onClick={() => flat[i]()}><span className="small muted">{DOC_KIND[d.k]}{hitNo === d.no2 && d.k === 'ship' ? ' · BL' : hitNo === d.no2 && d.k === 'rcv' ? ' · 金蝶号' : ''}</span><b className="mono">{hitNo}</b><span className="muted small">{d.customer}</span><span className="grow" /><span className="small muted">{String(d.created_at instanceof Date ? ymd(d.created_at) : d.created_at).slice(0, 10)}</span></button>); })}
             {sec('采购单', hits.pos.length)}{hits.pos.map((p) => { const i = idx++; return (
               <div key={p.id} className={`ask-hit ${cls(i)}`} onMouseEnter={() => setHi(i)} role="button" tabIndex={-1} onClick={() => flat[i]()}>
                 <span className="small muted">{p.hit.lab}</span><b className="mono">{p.hit.v}</b><span className="muted small">{p.po_no}{p.forwarder ? ` · ${p.forwarder}` : ''}{p.eta ? ` · 预计 ${dDate(p.eta)}` : ''}</span><span className="grow" />
@@ -365,7 +423,7 @@ function AskPanel({ onClose }) {
               </div>); })}
             {sec('客户', hits.custs.length)}{hits.custs.map((c) => { const i = idx++; return (
               <div key={c.id} className={`ask-hit ${cls(i)}`} onMouseEnter={() => setHi(i)} role="button" tabIndex={-1} onClick={() => flat[i]()}>
-                <b>{c.name}</b><span className="muted small mono">{c.code}</span><span className="muted small">{c.city}</span><span className="grow" />
+                <b>{c.name}</b><span className="muted small mono">{c.code}</span>{c.tier && <TierPill tier={c.tier} />}<span className={`small ${c.by === 'city' ? '' : 'muted'}`}>{c.city}</span>{c.by === 'phone' && <span className="small mono">{c.phone}</span>}<span className="grow" />
                 <button type="button" className="btn sm" onClick={(e) => { e.stopPropagation(); doJump({ kind: 'orders', j: { cust: c.id, from: '2000-01-01', to: ymd(new Date()), ask: true } }); }}>订单</button>
                 <button type="button" className="btn sm" onClick={(e) => { e.stopPropagation(); doJump({ kind: 'go', to: `customer/${c.id}` }); }}>总账</button>
                 <button type="button" className="btn sm" onClick={(e) => { e.stopPropagation(); doJump({ kind: 'go', to: `receipts/${c.id}` }); }}>收款</button></div>); })}
@@ -378,7 +436,7 @@ function AskPanel({ onClose }) {
               <button type="button" key={e.id} className={`ask-hit ${cls(i)}`} onMouseEnter={() => setHi(i)} onClick={() => flat[i]()}><b>{e.short_name}</b><span className="muted small">{e.emp_no || ''} {e.full_name && e.full_name !== e.short_name ? e.full_name : ''}</span></button>); })}
             {sec('页面', hits.pages.length)}{hits.pages.map(([r, v]) => { const i = idx++; return (
               <button type="button" key={r} className={`ask-hit ${cls(i)}`} onMouseEnter={() => setHi(i)} onClick={() => flat[i]()}><span>{v[0]}</span><b>{v[1]}</b></button>); })}
-            {!showQ && !hits.deals.length && !hits.pos.length && !hits.custs.length && !hits.prods.length && !hits.emps.length && !hits.pages.length && <div className="small muted" style={{ padding: 8 }}>没有直接对上的。回车按问题理解。</div>}
+            {!showQ && !hits.deals.length && !hits.docs.length && !hits.pos.length && !hits.custs.length && !hits.prods.length && !hits.emps.length && !hits.pages.length && <div className="small muted" style={{ padding: 8 }}>没有直接对上的。回车按问题理解。</div>}
           </>}
         </div>
       </div>

@@ -182,3 +182,25 @@ test('筛选条件：档位 / 付款 / 卡在哪步 / 采购单', () => {
     if (t !== '零售价' && t !== 'SS A10 销量') assert.equal(p.blank, false, `「${t}」不该算没听懂`);
   }
 });
+
+// 11-29 515：利润 / 库位 / 没满足的需求 / 积压
+const GO = [
+  ['本月利润', { metric: 'profit', go: null, pk: 'month' }],
+  ['Thomas 上个月毛利多少', { metric: 'profit', cust: 'THOMAS AJM', pk: 'm:2026-10' }],
+  ['按型号看今年赚了多少', { metric: 'profit', group: 'model' }],
+  ['SS A10 放在哪个库位', { go: 'bins', model: 'SS A10' }],
+  ['未满足的需求', { go: 'unmet' }],
+  ['哪些货压货了', { go: 'aged' }],
+  ['库龄', { go: 'aged' }],
+  ['在途的采购单', { go: null, subject: 'po' }],
+];
+test('利润 / 库位 / 没满足的需求 / 积压', () => {
+  for (const [t, exp] of GO) {
+    const p = parse(t, dict, NOW);
+    for (const [k, v] of Object.entries(exp)) {
+      const got = k === 'cust' ? p.cust?.name || null : p[k] ?? null;
+      assert.equal(got, v, `「${t}」的 ${k}：期望 ${v}，得到 ${got}`);
+    }
+    assert.equal(looksLikeQuestion(t), true, `「${t}」回车应按问题理解`);
+  }
+});

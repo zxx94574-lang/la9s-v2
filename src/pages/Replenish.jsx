@@ -1,6 +1,7 @@
 // 备货看板 (Frank 2026-10-29): 一张表看清 —— 本地可售 + 在途、卖得多快、能撑几天、欠客户多少、建议补多少.
 // 建议补货 = 日均出库 × 备货天数 + 欠客户的缺口 − 可售 − 在途 (日均取近 30 天和近 90 天里大的那个).
 // 积压 = 库龄 180 天以上还有货. 没编码的需求单独列, 给中方决定要不要建编码进货.
+import { readIntent, useIntent } from '../components/MobileSheet.jsx';
 import { CatFilterByName } from '../components/CatFilter.jsx';
 import React, { useMemo, useState } from 'react';
 import { q, call } from '../db/client.js';
@@ -19,7 +20,8 @@ const FILTERS = [['need', '要补货'], ['short', '欠客户的'], ['out', '断�
 export default function Replenish() {
   const { org, role, openArchive } = useApp();
   const [tab, setTab] = useState('board');
-  const [f, setF] = useState('need');
+  const [f, setF] = useState(() => (readIntent('replenish:aged') ? 'aged' : 'need'));   // 智能搜索「积压 / 库龄」跳过来直接筛好
+  useIntent(['replenish:aged'], () => setF('aged'));
   const [cat, setCat] = useState('');
   const [recv, setRecv] = useState(null);
   const [set, setSet] = useState(false);

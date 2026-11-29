@@ -73,6 +73,11 @@ const W_AR = /欠款|欠多少|欠了|欠钱|应收|没付|未付|没给钱|赊�
 const W_STOCK = /库存|还有多少|有货|有没有货|剩多少|现货|stock|inventory|on hand|inventaire|disponib|\bdispo\b/i;
 const W_RECV = /收款|回款|收了|收到|进账|到账|收钱|encaiss|paiement|versement|recouvrement|\bpay[ée]s?\b|\bpaid\b|payments?|collect(?:ed|ion)?|received/i;
 const W_RET = /退货|退了|退回|retour|retourn|\brendu|returns?\b|returned|refund/i;
+// 11-29 515：问利润（只中方）/ 库位 / 未满足需求 / 库龄
+const W_PROFIT = /利润|毛利|赚了|赚多少|挣了|profit|margin|marge|b[ée]n[ée]fice/i;
+const GO_RX = [['bins', /库位|在哪个?(?:货架|位置|架子)|放在哪|放哪|在哪放|emplacement|bin location|\bbins?\b/i], ['unmet', /未满足|没满足|缺货的需求|客户要的没货|要了没给|没建档的需求|\bunmet\b|non satisfait/i],
+  ['aged', /库龄|压货|积压|滞销|放太久|卖不动|stock age|\baged\b|vieux stock|invendu/i]];
+export const GO_NAME = { bins: '库位', unmet: '没满足的需求', aged: '积压（库龄 180+）' };
 const W_AMT = /金额|销售额|营业额|多少钱|卖了多少钱|业绩|chiffre|montant|revenue|turnover|amount|\bvaleur\b/i;
 const G_WHOM = /卖给了?谁|给谁|哪些客户|谁欠|谁买|谁没付|to whom|which (?:customers?|clients?)|who (?:owes|bought)|[àa] qui|quels clients|qui doit|qui a achet/i;
 const G_DAY = /每天|按天|每日|天天|逐日|par jour|chaque jour|quotidien|daily|per day|by day/i;
@@ -103,7 +108,7 @@ const PO_STAGE_RX = [['late', /延误|延迟|晚到|过了预计|超期|\blate\b
 export const PO_STAGE_NAME = { transit: '在途 / 没到齐', late: '过了预计还没到', arrived: '到港没入库', recv: '已入库' };
 const first = (rx, t) => (rx.find(([, r]) => r.test(t)) || [null])[0];
 
-export const METRIC = [['qty', '销量（片）'], ['amount', '销售额'], ['recv', '收款'], ['ret', '退货'], ['ar', '欠款（现在）'], ['stock', '库存（现在）']];
+export const METRIC = [['qty', '销量（片）'], ['amount', '销售额'], ['profit', '利润（只中方看）'], ['recv', '收款'], ['ret', '退货'], ['ar', '欠款（现在）'], ['stock', '库存（现在）']];
 export const NOW = new Set(['ar', 'stock']);   // 这两个看的是「现在」，不看时间段
 export const GROUP = [['customer', '按客户'], ['model', '按型号'], ['category', '按种类'], ['employee', '按销售员'], ['day', '按天'], ['deal', '按订单']];
 
@@ -125,7 +130,7 @@ export function parse(text, dict, now = new Date()) {
   const cat = hit(dict.cats, (c) => [c.name], false).sort((a, b) => b.name.length - a.name.length)[0] || null;
   let model = null;
   for (const p of dict.models) { const k = norm(p); if (k.length >= 3 && T.includes(k) && (!model || k.length > norm(model).length)) model = p; }
-  const metric = W_AR.test(t) ? 'ar' : W_STOCK.test(t) ? 'stock' : W_RECV.test(t) ? 'recv' : W_RET.test(t) ? 'ret' : W_AMT.test(t) ? 'amount' : 'qty';
+  let metric = W_AR.test(t) ? 'ar' : W_PROFIT.test(t) ? 'profit' : W_STOCK.test(t) ? 'stock' : W_RECV.test(t) ? 'recv' : W_RET.test(t) ? 'ret' : W_AMT.test(t) ? 'amount' : 'qty';
   const metricSaid = metric !== 'qty' || W_QTY.test(t);
   let group = G_WHOM.test(t) ? 'customer' : G_DAY.test(t) ? 'day' : G_MODEL.test(t) && !model ? 'model' : G_CAT.test(t) && !cat ? 'category'
     : G_CUST.test(t) && !cust ? 'customer' : G_EMP.test(t) && !emp ? 'employee' : G_DEAL.test(t) ? 'deal' : null;
@@ -141,12 +146,14 @@ export function parse(text, dict, now = new Date()) {
   const tier = first(TIER_RX, t); const pay = subject ? null : first(PAY_RX, t); const step = subject ? null : first(STEP_RX, t); const light = subject ? null : first(LIGHT_RX, t);
   const poStage = subject ? first(PO_STAGE_RX, t) : null;
   const purpose = /\bfob\b/i.test(t) ? 'fob' : /本地备货|本地货|\blocal\b/i.test(t) ? 'local' : null;
-  const said = { when: !whenDefault, metric: metricSaid, group: groupSaid, who: !!(emp || cust || cat || model), filt: !!(subject || tier || pay || step || light) };
+  const go = subject ? null : first(GO_RX, t);
+  if (go === 'bins' && !metricSaid) { metric = 'stock'; if (!['model', 'category'].includes(group)) group = 'model'; }   // 问「放在哪个库位」= 看库存（库存页那一列就是库位）
+  const said = { when: !whenDefault, metric: metricSaid, group: groupSaid, who: !!(emp || cust || cat || model), filt: !!(subject || tier || pay || step || light || go) };
   // 采购单没说时间 = 全部时间（在途的货跨好几个月），说了按下单日
   // 卡在某一步 / 没付 / 进行中 = 要跟进的单，没说时间也看全部（上个月的没出库照样要出）
   const openish = step || light === 'active' || pay === 'unpaid' || pay === 'partial';
   const W = (subject || openish) && whenDefault ? { from: '2000-01-01', to, when: '全部时间', pk: 'all' } : { from, to, when, pk };
-  return { ...W, emp, cust, custAlt, cat, model, metric, group, said, subject, tier, pay, step, light, poStage, purpose,
+  return { ...W, emp, cust, custAlt, cat, model, metric, group, said, subject, tier, pay, step, light, poStage, purpose, go,
     blank: !said.when && !said.metric && !said.group && !said.who && !said.filt };
 }
 
@@ -154,7 +161,7 @@ export function parse(text, dict, now = new Date()) {
 // 问话的样子（有时间 / 看什么 / 怎么分的词）→ 回车直接按问题理解
 export const QUESTION = new RegExp([/今天|昨天|前天|本周|上周|本月|上个?月|今年|去年|近\s*\d|最近|所有|全部|\d{1,2}\s*月|[一二三四五六七八九十]+月|季度?|第\s*\S\s*周|\bQ[1-4]\b|销量|卖|销售|金额|多少|收款|回款|退货|欠|balance|余额|库存|还有|按|每|谁|清单/,
   /today|yesterday|this (?:week|month|year|quarter)|last (?:week|month|year|quarter|\d)|how (?:much|many)|\bsold\b|\bsales\b|aujourd|\bhier\b|cette (?:semaine|ann[ée]e)|ce (?:mois|trimestre)|derniers? jours|combien|vendu|ventes|trimestre|semaine|week of|\b(?:janvier|f[ée]vrier|mars|avril|juin|juillet|ao[uû]t|septembre|octobre|novembre|d[ée]cembre|january|february|march|april|june|july|august|september|october|november|december)\b|年度|\d{4}\s*年|\d{1,2}[-/]\d{1,2}|depuis|historique|all time|最后一周/,
-  W_AR, W_STOCK, W_RECV, W_RET, W_AMT, G_DAY, W_PO, /档位|[^A-Za-z0-9]S\s*档|^S\s*档|批发|零售|维修店|已入库|入库|待出库|待签收|没签收|未签收|还没发货|没发货|已完成|已取消|进行中|付清|付了一部分|部分付/].map((r) => r.source).join('|'), 'i');
+  W_AR, W_STOCK, W_RECV, W_RET, W_AMT, G_DAY, W_PO, W_PROFIT, ...GO_RX.map((x) => x[1]), /档位|[^A-Za-z0-9]S\s*档|^S\s*档|批发|零售|维修店|已入库|入库|待出库|待签收|没签收|未签收|还没发货|没发货|已完成|已取消|进行中|付清|付了一部分|部分付/].map((r) => r.source).join('|'), 'i');
 
 
 // 回车算不算「问题」：有问话的词，或者话里说了时间（「mois dernier」「l'an dernier」这种只有时间的也算）
