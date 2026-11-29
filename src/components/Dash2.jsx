@@ -30,7 +30,7 @@ const daysBetween = (a, b) => Math.round((new Date(b + 'T00:00:00Z') - new Date(
 
 // 数字: 全数 = 千分位; 简写 = ≥ 100 万写 M (两位小数), ≥ 1 万写 K (一位小数)
 // 11-28 净利 = 毛利 − 一切花销（Frank：工资、电费、水费、客户运费、手续费… 全都要算）
-export const OPEX_TIP = '日常开支 = 一切花销：资金流水里记的所有支出（订单运费、电费、水费、交通、办事处… 含还在等审批的）+ 没说明的流水出账（先按开支算）+ 工资（有工资表用工资表 实发 + 社保；还没建就按员工月薪 + 补贴估）+ 库存盘亏 / 报废的货（按到岸成本）。收款手续费已经在毛利里扣了；退给客户的钱不算；运费只算一次。';
+export const OPEX_TIP = '全部开支 = 一切花销：资金流水里记的所有支出（订单运费、电费、水费、交通、办事处… 含还在等审批的）+ 没说明的流水出账（先按开支算）+ 工资（有工资表用工资表 实发 + 社保；还没建就按员工月薪 + 补贴估）+ 库存盘亏 / 报废的货（按到岸成本）+ 汇回国内的回款手续费、少到的钱、汇率比当天参考价多付的。客户付款的收款手续费已经在毛利里扣了；退给客户的钱不算；运费只算一次。';
 export const STOCK_LOSS_SQL = `select m.at::date::text as d, case when w.kind = 'scrap' then 'scrap' else 'shrink' end as k,
     sum((case when w.kind = 'scrap' then m.qty else -m.qty end) * coalesce(app.landed_cost_at(p.rmb_cost, p.freight_xof, ps.rmb_per_xof, ps.round_to), 0)) as v,
     sum(case when w.kind = 'scrap' then m.qty else -m.qty end) as n
@@ -39,6 +39,11 @@ export const STOCK_LOSS_SQL = `select m.at::date::text as d, case when w.kind = 
   where w.org_id = $1 and m.at >= $2::date and m.at < ($3::date + 1)
     and ((m.reason = 'adjust' and w.kind in ('local', 'fob')) or (w.kind = 'scrap' and m.qty > 0))
   group by 1, 2`;
+// 11-29 Frank「回款手续费算本地支出」：汇回国内时回款公司收的手续费 + 少到的钱 + 汇率比当天参考价多付的，按约定汇率折回西法
+export const REMIT_COST_SQL = `select r.on_date::text as d,
+    sum(r.fee_declared * r.rate) as fee, sum(greatest(coalesce(r.short, 0), 0) * r.rate) as short, sum(greatest(coalesce(r.fx_cost, 0), 0) * r.rate) as fx
+  from app.v_remittances r where r.org_id = $1 and r.status <> 'void' and r.on_date between $2::date and $3::date group by 1`;
+export const REMIT_LINES = (r) => [['回款手续费（含少到的钱）', Number(r.fee || 0) + Number(r.short || 0)], ['回款汇率差（比当天参考价多付）', Number(r.fx || 0)]];
 // 一个月的工资按天折算到 [a, b]（跨月逐月算）
 export function estPay(monthly, a, b) {
   let t = 0; let d = new Date(`${a}T00:00:00`); const e = new Date(`${b}T00:00:00`);
@@ -172,6 +177,7 @@ export function SalesSec({ all, from, to, transit, onAlert }) {
   // 11-28 Frank「任何花销都要算进净利」: 还没建工资表的月份按员工月薪 + 补贴估; 盘亏 / 报废的货按成本算
   const { data: staffM } = useData(() => q(`select coalesce(sum(coalesce(base_salary, 0) + coalesce(allowance, 0)), 0) as v, count(*) as n from app.employees where org_id = $1 and coalesce(active, true)`, [org]).catch(() => []), [org, tick]);
   const { data: lossM } = useData(() => q(STOCK_LOSS_SQL, [org, w0, to]).catch(() => []), [org, w0, to, tick]);
+  const { data: remitM } = useData(() => q(REMIT_COST_SQL, [org, w0, to]).catch(() => []), [org, w0, to, tick]);
   const { data: payM } = useData(() => q(`select p.month::text as mon, coalesce(sum(coalesce(p.net, 0) + coalesce(p.cnps, 0)), 0) as v, count(*) as n
     from app.payroll p where p.org_id = $1 and p.month >= date_trunc('month', $2::date)::date and p.month <= $3::date group by 1`, [org, w0, to]).catch(() => []), [org, w0, to, tick]);
   const { data: psd } = useData(() => q(`select rmb_per_xof, xof_per_usd from app.price_settings where org_id = $1`, [org]), [org, tick]);
@@ -180,6 +186,7 @@ export function SalesSec({ all, from, to, transit, onAlert }) {
   const isPayCat = (k) => /工资|薪|salaire|CNPS|社保/i.test(k);
   const expOf = useCallback((a, b) => {
     const by = {};
+    for (const e of remitM || []) { if (e.d < a || e.d > b) continue; for (const [nm, v] of REMIT_LINES(e)) { if (!v) continue; const x = by[nm] || (by[nm] = { id: nm, name: nm, v: 0, n: 0 }); x.v += conv(v); x.n += 1; } }
     for (const e of lossM || []) { if (e.d < a || e.d > b || !N(e.v)) continue; const nm = e.k === 'scrap' ? '报废的货（按成本）' : '库存盘亏 / 盘盈（按成本）'; const x = by[nm] || (by[nm] = { id: nm, name: nm, v: 0, n: 0 }); x.v += conv(N(e.v)); x.n += N(e.n); }
     for (const e of mv || []) { if (e.d < a || e.d > b) continue; const x = by[e.category] || (by[e.category] = { id: e.category, name: e.category, v: 0, n: 0 }); x.v += conv(toXof(N(e.amount), e.currency, ps)); x.n += 1; }
     const pm = (payM || []).filter((x) => x.mon >= `${a.slice(0, 7)}-01` && x.mon <= b);
@@ -191,7 +198,7 @@ export function SalesSec({ all, from, to, transit, onAlert }) {
       if (est > 0) list = [{ id: '__payest', name: `工资（估算：${staffM[0].n} 人月薪 + 补贴，还没建工资表）`, v: conv(est), n: N(staffM[0].n), est: true }, ...list];
     }
     return { list, T: list.reduce((t, e) => t + e.v, 0), hasPay, est: list.some((e) => e.est) };
-  }, [mv, payM, ps, s.cur, staffM, lossM]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [mv, payM, ps, s.cur, staffM, lossM, remitM]);   // eslint-disable-line react-hooks/exhaustive-deps
   const E = useMemo(() => expOf(from, to), [expOf, from, to]);
   const expShown = E.list; const expT = E.T; const hasPay = E.hasPay || E.est;
   // 窗口名: 整月 → 「10 月」, 其他 → 「10-01~10-26」

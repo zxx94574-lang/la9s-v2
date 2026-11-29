@@ -1,7 +1,7 @@
 // 月报 (Frank 11-25: 不要在经营总览上放大按钮; 单独一页, 所有数据捞进来, 给老板一眼看明白)
 // 口径照他自己的月报: 金额人民币「万元」截掉零头; 报告月取整月; XOF 按这个月定的汇率折 (默认 0.011, 每月存一次); 超期 = 超 21 天, 严重超期 = 超 120 天; 库龄 7 段
 // 顺序 = 老板读报告的顺序: 一句话结论 → 8 个关键数 → 销售 (达成 / 结构 / 客户 / 销售员) → 毛利与净利 → 回款与应收 → 库存 (库龄 / 周转 / 在途 / 滞销) → 运营 → 走势 → 文字版
-import { OPEX_TIP, STOCK_LOSS_SQL, estPay } from '../components/Dash2.jsx';
+import { OPEX_TIP, STOCK_LOSS_SQL, REMIT_COST_SQL, REMIT_LINES, estPay } from '../components/Dash2.jsx';
 import PLTable from '../components/PLTable.jsx';
 import React, { useMemo, useState } from 'react';
 import { q, call } from '../db/client.js';
@@ -48,7 +48,7 @@ export default function Report() {
   const { budget: mBudget } = useBudget(month); const { lowPct } = useMarginRules();
   const a = `${month}-01`, b = lastDay(month);
   const { data } = useData(async () => {
-    const [lay, tr, snap, ar, rates, rcpt, exps, pay, custs, rets, dirs, deals, pend, prods, staffM, loss] = await Promise.all([
+    const [lay, tr, snap, ar, rates, rcpt, exps, pay, custs, rets, dirs, deals, pend, prods, staffM, loss, remit] = await Promise.all([
       call(role, `select * from app.dash_stock_layers($1)`, [org]), call(role, `select * from app.dash_transit($1)`, [org]),
       q(`select day::text as day, key, value from app.dash_snapshots where org_id = $1 and key in ('stock_cost', 'q120_cost', 'ar') order by day`, [org]),
       q(`select d.customer_id, c.name, coalesce(sum(d.due), 0) as due, max(current_date - d.first_shipped_at::date) as age, coalesce(c.credit_days, 30) as credit
@@ -71,8 +71,9 @@ export default function Report() {
       q(`select id, model from app.products where org_id = $1`, [org]),
       q(`select coalesce(sum(coalesce(base_salary, 0) + coalesce(allowance, 0)), 0) as v, count(*) as n from app.employees where org_id = $1 and coalesce(active, true)`, [org]).catch(() => []),
       q(STOCK_LOSS_SQL, [org, `${addMonth(month, -1)}-01`, b]).catch(() => []),
+      q(REMIT_COST_SQL, [org, `${addMonth(month, -1)}-01`, b]).catch(() => []),
     ]);
-    return { lay, tr, snap, ar, rates: rates[0]?.value || {}, rcpt, exps, pay, staffM: staffM?.[0], loss, prevA: `${addMonth(month, -1)}-01`, custs, rets: rets[0], dirs: dirs[0] || {}, deals: deals[0] || {}, pendN: pend[0]?.n, model: Object.fromEntries(prods.map((p) => [p.id, p.model])) };
+    return { lay, tr, snap, ar, rates: rates[0]?.value || {}, rcpt, exps, pay, staffM: staffM?.[0], loss, remit, prevA: `${addMonth(month, -1)}-01`, custs, rets: rets[0], dirs: dirs[0] || {}, deals: deals[0] || {}, pendN: pend[0]?.n, model: Object.fromEntries(prods.map((p) => [p.id, p.model])) };
   }, [org, role, tick, a, b]);
   const [rateIn, setRateIn] = useState(null);
   const rate = N(rateIn ?? data?.rates?.[month] ?? 0.011);
@@ -105,6 +106,7 @@ export default function Report() {
     const expCalc = (isCur) => {
       const expBy = {}; for (const e of (data.exps || []).filter((x) => !!x.cur === isCur)) { const xof = e.currency === 'XOF' ? N(e.amount) : e.currency === 'CNY' ? N(e.amount) / rate : N(e.amount) * 600; expBy[e.category] = (expBy[e.category] || 0) + c(xof); }
       const p = (data.pay || []).find((x) => !!x.cur === isCur); const hasPay = N(p?.n) > 0; const payV = c(N(p?.v));
+      for (const r of (data.remit || []).filter((x) => (x.d >= a) === isCur)) for (const [k, v] of REMIT_LINES(r)) if (v) expBy[k] = (expBy[k] || 0) + c(v);
       for (const l of (data.loss || []).filter((x) => (x.d >= a) === isCur)) { const k = l.k === 'scrap' ? '报废的货（按成本）' : '库存盘亏 / 盘盈（按成本）'; expBy[k] = (expBy[k] || 0) + c(N(l.v)); }
       const isPayK = (k) => /工资|薪|salaire|CNPS|社保/i.test(k);
       const list = Object.entries(expBy).filter(([k, v]) => v && !(hasPay && isPayK(k))).map(([k, v]) => ({ k, v })).sort((x, y) => y.v - x.v);
@@ -115,7 +117,7 @@ export default function Report() {
       }
       return { list, T: list.reduce((s, e) => s + e.v, 0) };
     };
-    const { list: expList, T: expT } = expCalc(true); const expPrevT = expCalc(false).T;
+    const { list: expList, T: expT } = expCalc(true); const { list: expPrevList, T: expPrevT } = expCalc(false);
     // 回款与应收
     const rc = { by: {}, t: 0 }; for (const x of data.rcpt || []) { const xof = x.currency === 'XOF' ? N(x.amount) : x.currency === 'CNY' ? N(x.amount) / rate : N(x.amount) * 600; const v = c(xof); rc.by[x.method] = (rc.by[x.method] || 0) + v; rc.t += v; }
     const arRows = (data.ar || []).map((x) => ({ ...x, v: c(N(x.due)), over: N(x.age) > N(x.credit) }));
@@ -135,7 +137,7 @@ export default function Report() {
     const series = (k) => data.snap.filter((x) => x.key === k).map((x) => [x.day, c(N(x.value))]);
     const monthEnd = (k) => { const p = data.snap.filter((x) => x.key === k && x.day < a); return p.length ? c(N(p[p.length - 1].value)) : null; };
     const trend = [5, 4, 3, 2, 1, 0].map((k) => { const m = addMonth(month, -k); const t = agg(pick(`${m}-01`, lastDay(m))); return { k: m.slice(2).replace('-', '/'), a: t.v, b: t.pf }; });
-    return { cur, prev, av, expPrevT, byCat, byTier, bySales, byCus, newCus, lost, weeks, expList, expT, rc, arRows, arT, arOver, arSeg, stockT, scrT: tot(scr), segAll: seg(local), segScr: seg(scr), o120, o21, o120s: over(scr, 120), tr, cover, slow, trend,
+    return { cur, prev, av, expPrevT, expPrevList, byCat, byTier, bySales, byCus, newCus, lost, weeks, expList, expT, rc, arRows, arT, arOver, arSeg, stockT, scrT: tot(scr), segAll: seg(local), segScr: seg(scr), o120, o21, o120s: over(scr, 120), tr, cover, slow, trend,
       stockPrev: monthEnd('stock_cost'), stockLine: weekly(series('stock_cost')), oldLine: weekly(series('q120_cost')) };
   }, [data, all, month, rate, a, b, td]);
 
@@ -153,6 +155,7 @@ export default function Report() {
     `按周：${R.weeks.filter((w) => w.started).map((w) => `第 ${w.i} 周 ${wan1(w.w)} 万（累计 ${wan1(w.acc)}${budget > 0 ? `，达成 ${pct(w.acc, budget)}%` : ''}）`).join('；')}`,
     `种类：${R.byCat.slice(0, 6).map((x) => `${x.k} ${qty(x.q)} 片 / ${wan1(x.v)} 万`).join('；')}`,
     `前五客户：${R.byCus.slice(0, 5).map((x) => `${x.name} ${wan1(x.v)} 万`).join('；')}`,
+    `开支：${R.expList.length ? R.expList.map((e) => `${e.k} ${wan1(e.v)} 万`).join('；') : '没记'}`,
     `屏幕库龄：${R.segScr.map((s, i) => `${segName(SEGS[i])} ${qty(s.n)} 片 / ${wan1(s.v)} 万`).join('；')}`].join('\n') : '';
   const copy = async () => { try { await navigator.clipboard.writeText(text()); toast('已复制，可以直接贴进飞书'); } catch { toast('复制不了，在页面最下面手动选中文字', 'err'); } };
   const T = ({ head, rows, foot }) => <table className="rp-t"><thead><tr>{head.map((h, i) => <th key={i}>{h}</th>)}</tr></thead><tbody>{rows}</tbody>{foot && <tfoot>{foot}</tfoot>}</table>;
@@ -201,6 +204,9 @@ export default function Report() {
             cmp={R.prev.v || R.expPrevT ? { label: '较上月', baseName: '上月', base: { rev: R.prev.v, qty: R.prev.q, cost: R.prev.cost, gp: R.prev.pf, gpPct: R.prev.v ? R.prev.pf / R.prev.v * 100 : null, exp: R.expPrevT, net: R.prev.pf - R.expPrevT, netPct: R.prev.v ? (R.prev.pf - R.expPrevT) / R.prev.v * 100 : null } } : null}
             expTip={R.expList.length ? R.expList.map((e) => `${e.k} ${wan1(e.v)}`).join('\n') : '这个月没有记支出'}
             note={<span data-tip={OPEX_TIP}>开支 = 系统里记的所有花销（工资、运费、水电、手续费、盘亏报废…）{R.expList.some((e) => e.est) ? '；工资还没建工资表，先按月薪估' : ''}</span>} /></div>
+          <div><h4>开支明细 <span className="muted small">万元</span></h4>{R.expList.length ? <T head={['', '本月', '占比', '上月']}
+            rows={R.expList.map((e) => { const pv = R.expPrevList.find((x) => x.k.replace(/（.*$/, '') === e.k.replace(/（.*$/, ''))?.v || 0; return <tr key={e.k}><th>{e.k}{e.est && <Assumed>还没建这个月的工资表，先按在职员工月薪 + 补贴、按天数估；建了工资表就换成工资表的数</Assumed>}</th><td>{wan1(e.v)}</td><td className="muted">{R.expT ? Math.round(e.v / R.expT * 100) : 0}%</td><td className="muted">{pv ? wan1(pv) : '—'}</td></tr>; })}
+            foot={<tr><th>合计</th><td>{wan1(R.expT)}</td><td /><td className="muted">{R.expPrevT ? wan1(R.expPrevT) : '—'}</td></tr>} /> : <div className="muted small">这个月系统里还没记开支</div>}</div>
           <div><h4>要注意</h4><ul className="rp-warn">
             {R.cur.loss > 0 && <li className="red-t2">{R.cur.loss} 行卖亏了，共亏 {wan1(R.cur.lossV)} 万（订单总览 → 亏损诊断）</li>}
             {R.cur.miss > 0 && <li>{qty(R.cur.miss)} 片没有成本，没算进毛利</li>}

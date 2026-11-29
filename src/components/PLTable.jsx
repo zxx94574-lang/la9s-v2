@@ -7,7 +7,7 @@ import { Pct } from './DashBlocks.jsx';
 
 const COLS = [
   ['rev', '销售额'], ['share', '占比'], ['qty', '销量'], ['cost', '成本'], ['gp', '毛利'], ['gpPct', '毛利率'],
-  ['exp', '日常开支'], ['net', '净利'], ['netPct', '净利率'],
+  ['exp', '全部开支'], ['net', '净利'], ['netPct', '净利率'],
 ];
 const BAD_UP = { cost: 1, exp: 1 };      // 这几样涨了是坏事 (红)
 const RATE = { gpPct: 1, netPct: 1 };    // 比率: 比的是差几个点, 不是涨跌百分比
