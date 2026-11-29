@@ -317,6 +317,8 @@ export default function App() {
     case 'import': view = <Import />; break;
     default: view = <Dashboard />;
   }
+  // 手机底栏：哪个页算「订单」（各种单据），其余不在首页 / 待办的都亮「更多」（11-29 自查：资金账户页底栏亮的是「订单」）
+  const mInView = ['orders', 'deal', 'fob', 'receipts', 'inquiry', 'shipments'].includes(page);
   const active = (p) => page === p || (p === 'orders' && page === 'deal') || (p === 'balances' && page === 'customer') || (hubOf(p) && hubOf(p) === hubOf(page === 'count' ? 'bins' : page === 'customer' ? 'balances' : page));
   // 客户下单端: 底部导航换成 下单 / 订单 / 对账
 
@@ -395,8 +397,8 @@ export default function App() {
           <button type="button" className={page === home && !msheet ? 'on' : ''} onClick={() => { setMsheet(null); go(home); }}><b><RouteIcon route="dashboard" size={20} /></b>首页</button>
           <button type="button" className={page === 'todo' && !msheet ? 'on' : ''} onClick={() => { setMsheet(null); go('todo'); }}><b><RouteIcon route="todo" size={20} /></b>待办{(overdueN > 0 || todoCount > 0) && <span className={`badge ${overdueN ? 'hot' : ''}`}>{overdueN || todoCount}</span>}</button>
           <button type="button" className={`plus ${msheet === 'new' ? 'on' : ''}`} onClick={() => setMsheet(msheet === 'new' ? null : 'new')} aria-label="新建"><b><Icon name="plus" size={20} /></b>新建</button>
-          <button type="button" className={msheet === 'view' || (!msheet && (active('orders') || active('fob') || active('receipts'))) ? 'on' : ''} onClick={() => setMsheet(msheet === 'view' ? null : 'view')}><b><RouteIcon route="orders" size={20} /></b>订单</button>
-          <button type="button" className={msheet === 'more' ? 'on' : ''} onClick={() => setMsheet(msheet === 'more' ? null : 'more')}><b><Icon name="list" size={20} /></b>更多</button>
+          <button type="button" className={msheet === 'view' || (!msheet && mInView) ? 'on' : ''} onClick={() => setMsheet(msheet === 'view' ? null : 'view')}><b><RouteIcon route="orders" size={20} /></b>订单</button>
+          <button type="button" className={msheet === 'more' || (!msheet && page !== home && page !== 'todo' && !mInView) ? 'on' : ''} onClick={() => setMsheet(msheet === 'more' ? null : 'more')}><b><Icon name="list" size={20} /></b>更多</button>
         </nav>)}
       </div>
 

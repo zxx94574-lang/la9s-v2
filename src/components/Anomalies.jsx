@@ -50,7 +50,7 @@ export function AnomalyHub() {
   return (
     <div className={`card todo-sec ${rows.length ? 'todo-red' : ''}`} style={{ marginBottom: 12 }}>
       <div className="card-h" style={{ flexWrap: 'wrap', gap: 8 }}>
-        <h2>异常的单 {rows.length} 条待处理 <Info>亏钱、价格、数量、欠款拦截、账对不上、任务卡流程，都收在这里。点「去处理」跳到那张单对应的地方；处理完自动从这里消失，转进「已处理记录」（留当时的数字、谁、什么时候、怎么处理的）。{role === 'admin' ? '' : '带成本的几类只有中方看得到。'}</Info>
+        <h2 className="al-h"><Info>亏钱、价格、数量、欠款拦截、账对不上、任务卡流程，都收在这里。点「去处理」跳到那张单对应的地方；处理完自动从这里消失，转进「已处理记录」（留当时的数字、谁、什么时候、怎么处理的）。{role === 'admin' ? '' : '带成本的几类只有中方看得到。'}</Info>
           <Assumed>「异价单」「只发了一部分」没有单独的处理动作：出完库 / 发完剩下的就自动转成已处理。销售员欠款按人记一条，不按单。</Assumed></h2>
         <div className="al-seg"><button type="button" className={tab === 'open' ? 'on' : ''} onClick={() => setTab('open')}>待处理</button><button type="button" className={tab === 'hist' ? 'on' : ''} onClick={() => setTab('hist')}>已处理记录</button></div>
       </div>

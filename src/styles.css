@@ -2620,3 +2620,13 @@ input[type="time"].in { width: auto !important; min-width: 112px; flex: none; }
 .zoom-open { animation: zoomOpen .36s cubic-bezier(.2, .85, .25, 1.04) both !important; will-change: transform; }
 main.content.zoom-open { animation-duration: .4s !important; }
 @media (prefers-reduced-motion: reduce) { .zoom-open { animation: none !important; } }
+/* 11-29 自查：账户卡名字长（公户 · Mariam · Wave）时右边的「Wave · 手续费 1%」被挤出卡片 → 放不下就换到下一行 */
+.acc-card .t { flex-wrap: wrap; row-gap: 2px; }
+.acc-card .t > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.acc-card .t > span + span { margin-left: auto; }
+/* 11-29 自查：手机上 PeriodBar 里塞了按钮（资金账户 7 个）时一整行横着滑、后面的按钮看不见 → 日期按钮占一整行放上面，操作按钮换行排在下面 */
+@media (max-width: 760px) {
+  .content .pagehead .row.period-bar { flex-wrap: wrap !important; overflow: visible; row-gap: 8px; max-width: 100%; }
+  .content .pagehead .row.period-bar > .per-seg { flex: 0 0 100%; max-width: 100%; order: -2; overflow-x: auto; }
+  .content .pagehead .row.period-bar > .per-seg ~ * { order: -1; }
+}

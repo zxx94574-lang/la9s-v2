@@ -285,15 +285,17 @@ export const SLOTS = {
 const ITEM = '.todo-row, .todo-line, .t2-item, tbody tr[data-row]';
 const BUSY = ITEM + ', .card-h .pill.red, .card-h .pill.amber, .card-h .pill.blue';   // 常驻的板块 (空着也画一张卡) 靠这个判断「里面有没有事」
 function Slot({ title, children, open0 }) {
-  const ref = useRef(null); const [n, setN] = useState(0); const [has, setHas] = useState(false); const [open, setOpen] = useState(!!open0);
+  const ref = useRef(null); const [n, setN] = useState(''); const [has, setHas] = useState(false); const [open, setOpen] = useState(!!open0);
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return undefined;
-    const chk = () => { setHas(!!el.querySelector(BUSY)); setN(el.querySelectorAll(ITEM).length); };
+    // 里面没有一行一行的事（只有卡片标题上的红 / 黄小块）时，拿小块上的数当这一行的数，不让「钱要跟进的」这类行空着没数
+    const chk = () => { const b = el.querySelector(BUSY); setHas(!!b); const k = el.querySelectorAll(ITEM).length;
+      setN(k ? `${k} 条` : ([...el.querySelectorAll('.card-h .pill.red, .card-h .pill.amber, .card-h .pill.blue')].map((x) => (x.textContent || '').match(/\d[\d,]*\s*[条笔单张个人项天]?/)?.[0]).find(Boolean) || '')); };
     chk(); const mo = new MutationObserver(chk); mo.observe(el, { childList: true, subtree: true }); return () => mo.disconnect();
   }, []);
   return (
     <div className="slot" style={has ? null : { display: 'none' }}>
-      {has && <div className="row between todo-row slot-h" onClick={() => setOpen(!open)}><span><b>{title}</b>{n > 0 && <span className="pill gray" style={{ marginLeft: 8 }}>{n} 条</span>}</span><span className={`fold-btn ico-only ${open ? 'on' : ''}`} style={{ alignSelf: 'center' }} title={open ? '收起' : '明细'}><i className="fold-ico">☰</i></span></div>}
+      {has && <div className="row between todo-row slot-h" onClick={() => setOpen(!open)}><span><b>{title}</b>{n && <span className="pill gray" style={{ marginLeft: 8 }}>{n}</span>}</span><span className={`fold-btn ico-only ${open ? 'on' : ''}`} style={{ alignSelf: 'center' }} title={open ? '收起' : '明细'}><i className="fold-ico">☰</i></span></div>}
       <div ref={ref} className="todo-merge slot-b" style={open ? null : { display: 'none' }}>{children}</div>
     </div>);
 }
