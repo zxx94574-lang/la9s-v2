@@ -1,4 +1,5 @@
 import { PurchaseTodo } from './Po.jsx';
+import { useOpen, OPEN_KIND } from './Ar.jsx';
 import ApprovalInbox, { ReceiptDigest } from '../components/ApprovalInbox.jsx';
 import { DealLink, CustLink } from '../components/Archives.jsx';
 import React, { useLayoutEffect, useRef, useState } from 'react';
@@ -178,6 +179,7 @@ export default function Todo() {
       slot('anomaly', <AnomalyHub />, true),
       !admin && slot('directives', <DirectiveBoard />, true),
       slot('returns', <OpenReturns />, true),
+      mine('open_items') && <OpenItemsLine key="open_items" go={go} />,
       slot('money', <><DirectHeld /><PlanTodo /><PublicHeld urgentOnly /><RemitTodo /><MoneyUrgent /></>),
       slot('issues', <IssueList />),
       slot('approvals', <ApprovalInbox />, true),
@@ -264,6 +266,7 @@ export const SLOTS = {
   addons: { label: '追加的货', roles: ['admin', 'manager', 'picker', 'hotline', 'sales_manager'] },
   tasks: { label: '派出去的任务', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'finance', 'sales', 'picker'] },
   decide: { label: '等你批的事', roles: ['admin'] },
+  open_items: { label: '没了结的事（签收 / 差异 / 收款 / 多付）', roles: ['admin', 'finance'] },
   purchase: { label: '采购与到货', roles: ['manager', 'cn_support'] },
   po_eta: { label: '采购单快到港', roles: ['manager', 'cn_support'] },
   cn_offer: { label: '备货申请等国内商务回复', roles: ['cn_business'] },
@@ -313,19 +316,39 @@ function RouteModal({ cur, onClose }) {
     </Modal>);
 }
 
+// 546 (11-30): 半截的事进待办 —— 退货已经在「退货没走完」里, 这里只数别的; 「本月没对账」不算紧急不数. 点了去「应收与催账 → 没了结的」
+function OpenItemsLine({ go }) {
+  const data = useOpen();
+  const list = (data || []).filter((x) => !x.kind.startsWith('return') && x.kind !== 'no_statement');
+  if (!list.length) return null;
+  const by = {}; list.forEach((x) => { by[x.kind] = (by[x.kind] || 0) + 1; });
+  const oldest = Math.max(...list.map((x) => Number(x.days || 0)));
+  return (
+    <div className="row between todo-row" onClick={() => { try { sessionStorage.setItem('la9s.ar.tab', 'open'); } catch { /* 存不了就算了 */ } go('ar'); }}>
+      <div className="stack" style={{ gap: 3, minWidth: 0 }}>
+        <div><span className="pill red">没了结</span> <b style={{ fontSize: 15 }}>{list.length} 件事拖着</b> <span className="small muted">最久 {oldest} 天</span></div>
+        <div className="small muted">{Object.entries(by).map(([k, n]) => `${OPEN_KIND[k]?.[0] || k} ${n}`).join(' · ')}</div>
+      </div>
+      <span className="muted">›</span>
+    </div>);
+}
+
 // 11-09 Frank 第 21 条: 退货没走完 (没批 / 没检验 / 没对账) 一直挂待办
 function OpenReturns() {
   const { org, role } = useApp();
   const { data } = useData(() => q(Q.openReturns, [org]), [org]);
   if (!data?.length || !hasAny(role, ['admin', 'manager', 'sales_manager', 'hotline', 'finance'])) return null;
-  const P = { decide: ['退货等中方审批', 'amber'], inspect: ['退货待检验（好货 / 坏货）', 'amber'], reconcile: ['退货待和客户对账', 'blue'] };
+  const P = { decide: ['退货等中方确认', 'amber'], inspect: ['退货待检验（好货 / 坏货）', 'amber'], reconcile: ['退货待和客户对账', 'blue'] };
+  // 0113: 当天 = 收到退货那天 (原则上不认的 = 中方认的那天); 中方确认拖过一天也红
+  const base = (r) => (r.exc ? r.decided_at : r.requested_at);
   return data.map((r) => (
     <div key={r.id} className="row between todo-row" style={{ cursor: 'default' }}>
       <div className="stack" style={{ gap: 3, minWidth: 0 }}>
         <div><span className="pill red">↩ 退货没走完</span> <b style={{ fontSize: 15 }}>{r.customer_name}</b></div>
         <div className="small muted"><DealLink id={r.deal_id} no={r.rt_no} /> · 原单 {r.biz_no} · 收货 {r.received_at ? dt(r.received_at) : dt(r.requested_at)}</div>
       </div>
-      {r.pending === 'reconcile' && r.decided_at ? (dDate(r.decided_at) < today() ? <Pill tone="red">超过当天没对账 · 这位客户出不了货</Pill> : <Pill tone="amber">今天要跟客户对清（要凭证）</Pill>)
+      {r.pending === 'reconcile' && base(r) ? (dDate(base(r)) < today() ? <Pill tone="red">超过当天没对账 · 这位客户出不了货</Pill> : <Pill tone="amber">今天要跟客户对清（要凭证）</Pill>)
+        : r.pending === 'decide' ? (dDate(r.reconciled_at || r.requested_at) < today() ? <Pill tone="red">{r.exc && !r.reconciled_at ? '原则上不认 · 等中方定，已过一天' : '客户已认 · 等中方确认，已过一天'}</Pill> : <Pill tone="amber">{r.exc && !r.reconciled_at ? '原则上不认 · 等中方定' : '客户已认 · 等中方确认'}</Pill>)
         : <Pill tone={P[r.pending]?.[1] || 'gray'}>{P[r.pending]?.[0] || r.pending}</Pill>}
     </div>));
 }

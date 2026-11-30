@@ -1,7 +1,7 @@
 // Labels and permission mirror of supabase/migrations/0003_functions.sql (the SQL is the real gate; this only drives the UI).
 
 export const ROLES = {
-  admin: { label: '中方', desc: '全部权限，唯一能改价、认领冲账、审批退货和支出' },
+  admin: { label: '中方', desc: '全部权限，唯一能改价、认领冲账、确认退货和支出' },
   country_manager: { label: '国家经理', desc: '本地运营全管：订单、仓库、客户、收款、员工工资起草初审都能做；改价、成本利润、审批、系统规则还是中方' },
   manager: { label: '仓库主管', desc: '下推找货、出销售订单、复检打包、出库' },
   hotline: { label: '热线', desc: '接单报价、确认客户、客户确认销售单、回访、发起退货' },
@@ -183,7 +183,7 @@ export const EVENT_LABELS = {
   quote_created: '创建报价', quote_edited: '修改报价', price_set: '中方改价', hotline_confirmed: '确认客户',
   picking_started: '下推找货单（预占库存）', pick_submitted: '初拣完成', pick_reviewed: '主管复检打包',
   sales_order_created: '生成销售订单', lines_added: '出库前追加货', customer_confirmed: '客户确认',
-  shipped: '出库', cancelled: '作废（取消）', return_requested: '发起退货', return_approved: '退货审批通过', receipt_voided: '撤销收款', return_reconciled: '退货对账完成',
+  shipped: '出库', cancelled: '作废（取消）', return_requested: '发起退货', return_approved: '中方确认退货', receipt_voided: '撤销收款', return_reconciled: '退货对账完成',
   qty_changed: '解锁改数量', prepayment_applied: '预付自动抵扣', shipment_voided: '发货失败 · 撤销出库',
   step_reverted: '撤回到上一步', restored: '恢复作废单', written_off: '抹零',
   staged: '货已放到暂存位置', marked_urgent: '中方标为紧急', unmarked_urgent: '取消紧急', bad_debt_written_off: '坏账核销', receipt_reallocated: '改冲账',

@@ -4,7 +4,8 @@ const N = (v) => Number(v || 0);
 
 // 制度参数（都可调，存 org_settings.ar_policy）。6–9 个月制度原文没写，pct = null 表示「还没定」，测算时不扣并报警。
 export const AR_POLICY = {
-  return_same_day: true,          // 退货必须批准当天跟客户对清（有凭证）；过了当天没对清，这位客户不让出库
+  unsigned_days: 2, unverified_days: 2,   // 出库没签收 / 收款没确认到账 超过几天算「没了结」
+  return_same_day: true,          // 退货必须收到当天跟客户对清（有凭证）；过了当天没对清，这位客户不让出库
   cash_first: false,              // 没备案的客户按现结：没付清不让出库（开关，默认关——打开那天起所有没备案客户都要先款后货）
   interest_pct: 1,                // 月利率 %
   brackets: [                     // 本金按账龄扣（月）

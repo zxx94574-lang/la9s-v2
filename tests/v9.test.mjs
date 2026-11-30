@@ -217,8 +217,7 @@ test('0029 退货三板块: 收到退货要时间 + 实物照片; 批准 + 检�
   const line = (await t.lines(d))[0];
   await rejects(t.as(U.hotline, `select app.request_return($1,'quality','坏了',$2,null,now(),'')`, [d, JSON.stringify([{ line_id: line.id, qty: 2 }])]), /照片/);
   const rid = await t.val(U.hotline, `select app.request_return($1,'quality','坏了',$2,null,now() - interval '1 hour','photo://returned.jpg')`, [d, JSON.stringify([{ line_id: line.id, qty: 2 }])]);
-  let o = await t.one(`select pending from app.v_open_returns where id=$1`, [rid]); assert.equal(o.pending, 'decide');
-  await rejects(t.as(U.hotline, `select app.return_reconciled($1,'photo://recon.jpg')`, [rid]), /没批准/);
+  let o = await t.one(`select pending from app.v_open_returns where id=$1`, [rid]); assert.equal(o.pending, 'reconcile');   // 0113: 先跟客户对账, 中方后确认 (这里走老顺序, 新顺序在 v113)
   await t.as(U.admin, `select app.decide_return($1,true)`, [rid]);
   o = await t.one(`select pending from app.v_open_returns where id=$1`, [rid]); assert.equal(o.pending, 'reconcile');   // 0033: 先对账, 检验不卡
   const rl = await t.one(`select id from app.return_lines where return_id=$1`, [rid]);

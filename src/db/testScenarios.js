@@ -139,7 +139,7 @@ export async function seedScenarios(db, org, log = () => {}) {
     const c = C[(i++) % C.length]; const d = await toShipped(c, lines(i, 2)); await S.sign(d);
     const l = await one(`select id from app.deal_lines where deal_id = $1 order by seq limit 1`, [d]);
     const r = await val(USERS.hotline, `select app.request_return($1,'quality','测试：屏幕有亮点',$2,null,now(),$3)`, [d, JSON.stringify([{ line_id: l.id, qty: 3 }]), photo('ret')]);
-    if (k < 2) await as(USERS.admin, `select app.decide_return($1,true,'测试：同意退')`, [r]);
+    if (k < 2) { await as(USERS.hotline, `select app.return_reconciled($1,$2)`, [r, photo('recon')]); await as(USERS.admin, `select app.decide_return($1,true,'测试：同意退')`, [r]); }   // 0113: 先跟客户对账, 中方后确认
   });
   log('分支做完');
 

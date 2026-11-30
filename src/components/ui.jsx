@@ -1035,7 +1035,10 @@ export function usePopBus(open, close) {
     if (!open) return undefined;
     window.dispatchEvent(new CustomEvent('la9s:pop', { detail: id.current }));
     const h = (e) => { if (e.detail !== id.current) fn.current?.(); };
-    window.addEventListener('la9s:pop', h); return () => window.removeEventListener('la9s:pop', h);
+    // 深检 11-30：小弹层（指标 ⚙ / 规则 ⚙ / 筛选…）以前 Esc 关不掉。同一时间只开一个，Esc 先关它（捕获阶段，抢在弹窗前面），弹窗留着
+    const k = (e) => { if (e.key !== 'Escape' || e.defaultPrevented) return; e.preventDefault(); fn.current?.(); };
+    window.addEventListener('la9s:pop', h); window.addEventListener('keydown', k, true);
+    return () => { window.removeEventListener('la9s:pop', h); window.removeEventListener('keydown', k, true); };
   }, [open]);
 }
 

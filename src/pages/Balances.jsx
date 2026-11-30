@@ -158,7 +158,7 @@ function CustomerReturnModal({ customerId, name, onClose }) {
     setBusy(true); let n = 0;
     try {
       for (const [deal, ls] of Object.entries(byDeal)) { const ty = optSubmit('return_types', type); await call(role, `select app.set_opt_label('return_reason', app.request_return($1,$2,$3,$4,$5,$6,$7), $8)`, [deal, ty.base, type === 'other' ? `其他：${typeNote.trim()} · ${reason}` : reason, JSON.stringify(ls), batch, new Date(at).toISOString(), photo, ty.label]); n++; }
-      toast(`已提交 ${n} 张退货单（批次 ${batch}），等中方审批`); refresh(); onClose();
+      toast(`已提交 ${n} 张退货单（批次 ${batch}）。下一步：今天跟客户对清、放客户确认截图，中方再确认`); refresh(); onClose();
     } catch (e) { toast(`${n ? `已提交 ${n} 张，` : ''}${friendlyError(e)}`, 'err'); refresh(); } finally { setBusy(false); }
   };
   const missing = [!photo && '实物照片', !reason?.trim() && '具体原因', type === 'other' && !typeNote.trim() && '「其他」是什么', !prod && '型号', prod && !(sum > 0) && '退货数量', rows.some((l) => N(split[l.line_id]) > maxOf(l)) && '数量超过可退'].filter(Boolean).join('、');

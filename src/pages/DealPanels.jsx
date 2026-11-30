@@ -1202,8 +1202,14 @@ function WriteOffModal({ deal, act, onClose }) {
 
 // ───────────────────────── 退货（按原单原行）+ 退货对账 ─────────────────────────
 const localNow = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 16); };
-const RT_STATUS = (r) => (r.status === 'requested' ? ['待中方审批', 'amber'] : r.status === 'rejected' ? ['已驳回', 'gray']
-  : r.lines.every((x) => N(x.qty_good) + N(x.qty_scrap) >= N(x.qty)) ? ['已批准 · 已冲账 · 已检验入库', 'green'] : ['已批准 · 已冲账 · 待检验', 'blue']);
+// 0113 (Frank 11-30): 批准 → 确认. 顺序: 收货登记 → 跟客户对账 (凭证) → 中方确认 (账才减) → 检货 → 关. 原则上不认的 (超 24 小时 / 人为损坏) 先中方定
+export const rtExc = (r) => !!r.late || r.reason_type === 'customer_damage';
+const rtInspected = (r) => r.lines.every((x) => N(x.qty_good) + N(x.qty_scrap) >= N(x.qty));
+const RT_STATUS = (r) => (r.status === 'rejected' ? ['不认 · 已驳回', 'gray']
+  : r.status === 'requested' ? (r.reconciled_at || rtExc(r) ? ['等中方确认', 'amber'] : ['今天要跟客户对清', 'amber'])
+  : !r.reconciled_at ? ['已确认 · 账已减 · 还没跟客户对清', 'red']
+  : rtInspected(r) ? ['已确认 · 账已减 · 货已检 · 结束', 'green'] : ['已确认 · 账已减 · 货待检', 'blue']);
+const RT_DOC = (r) => (r.status === 'rejected' ? '不成立' : r.status === 'requested' ? '待确认' : '已确认');   // 给客户看的那张图上只写这个
 export function ReturnPanel({ deal, lines, returns, act, role }) {
   const { toast } = useApp();
   const [form, setForm] = useState(null);
@@ -1223,7 +1229,7 @@ export function ReturnPanel({ deal, lines, returns, act, role }) {
   return (
     <>
       <div className="card">
-        <div className="card-h"><h2>退货 <Info>必须挂原订单、原行；审批后才生效</Info></h2>
+        <div className="card-h"><h2>退货 <Info>必须挂原订单、原行。顺序：收到货登记 → 当天跟客户对清（放客户确认截图）→ 中方确认。中方确认那一刻账才减、货才进待检仓；中方没确认，这张退货单不关。</Info></h2>
           <div className="row">{can(role, 'request_return') ? <>{!returnable.length && <span className="why">这张单还没有可退的出库行</span>}<button type="button" className="btn primary" disabled={!returnable.length} onClick={() => setForm({ type: 'quality', reason: NOTE_OPTIONS.return[0], q: {}, at: localNow(), photo: '' })}>＋ 收到退货，发起退货</button></> : <Blocked action="request_return" />}</div></div>
         {returns.length === 0 && <div className="empty">这张单还没有退货。一次退多张单的货，请到「客户总账」→「按客户退货」。</div>}
       </div>
@@ -1239,7 +1245,7 @@ export function ReturnPanel({ deal, lines, returns, act, role }) {
               if (!form.reason) return toast('请选择或填写退货原因', 'err');
               if (form.type === 'other' && !form.typeNote?.trim()) { setForm({ ...form, errs: true }); return toast('选了「其他」要写清楚是什么', 'err'); }
               if (!form.photo) { setForm({ ...form, errs: true }); return toast('收到退货要拍实物照片（不是盒子）', 'err'); }
-              const ty = optSubmit('return_types', form.type); await act('退货已登记，等中方审批', `select app.set_opt_label('return_reason', app.request_return($1,$2,$3,$4,null,$5,$6), $7)`, [deal.id, ty.base, form.type === 'other' ? `其他：${form.typeNote.trim()} · ${form.reason}` : form.reason, JSON.stringify(ls), new Date(form.at).toISOString(), form.photo, ty.label]).then(() => { showDone({ kind: 'ret', deal: deal.id }); setForm(null); }, () => {});
+              const ty = optSubmit('return_types', form.type); await act('退货已登记。下一步：今天把退货对账单发给客户、放客户确认截图', `select app.set_opt_label('return_reason', app.request_return($1,$2,$3,$4,null,$5,$6), $7)`, [deal.id, ty.base, form.type === 'other' ? `其他：${form.typeNote.trim()} · ${form.reason}` : form.reason, JSON.stringify(ls), new Date(form.at).toISOString(), form.photo, ty.label]).then(() => { showDone({ kind: 'ret', deal: deal.id }); setForm(null); }, () => {});
             }}>提交退货申请</button></>}>
           <div className="stack">
             <div className="pd-sec"><b>① 收到退货</b> <Info>收到货才做退货单；没收到不做</Info>
@@ -1247,7 +1253,7 @@ export function ReturnPanel({ deal, lines, returns, act, role }) {
                 <div className="field req"><label>收到退货的时间</label><DateTimeIn value={form.at} onChange={(v) => setForm({ ...form, at: v })} /></div>
                 <div className="field req"><label>实物照片（不是盒子；少量要看得清几片，多量拍整体）</label><PhotoInput value={form.photo} onChange={(v) => setForm({ ...form, photo: v })} invalid={form.errs && !form.photo} label="拍退回的货" /></div>
               </div></div>
-            <div className="row" style={{ gap: 8 }}><b>② 退的什么、为什么</b><Info>批准后：货先进待检仓，客户总账冲减退货金额（已付过的转成预付款）。检验后好货回原仓，坏货进报废仓。不做换货：要新货请另开新单。</Info></div>
+            <div className="row" style={{ gap: 8 }}><b>② 退的什么、为什么</b><Info>中方确认后：货先进待检仓，客户总账冲减退货金额（已付过的转成预付款）。检验后好货回原仓，坏货进报废仓。不做换货：要新货请另开新单。</Info></div>
             <div className="field req"><label>退货类型</label>
               <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><OptChoice optKey="return_types" title="退货类型" bases={RETURN_BASES} value={form.type} onChange={(k) => setForm({ ...form, type: k })} options={Object.entries(RETURN_REASONS)} />
                 {form.type === 'other' && <input className={`in ${form.errs && !form.typeNote?.trim() ? 'invalid' : ''}`} style={{ width: 260 }} autoFocus value={form.typeNote || ''} onChange={(e) => setForm({ ...form, typeNote: e.target.value })} placeholder="「其他」是什么？（必填）" />}</div></div>
@@ -1294,16 +1300,74 @@ function ReturnRecon({ r, deal, act, role }) {
     } catch { toast('导出失败', 'err'); }
   };
   const [decide, setDecide] = useState(null);
-  const allInspected = r.lines.every((x) => N(x.qty_good) + N(x.qty_scrap) >= N(x.qty));
+  const allInspected = rtInspected(r);
   const doneRecon = !!r.reconciled_at;
+  const exc = rtExc(r), rejected = r.status === 'rejected', waiting = r.status === 'requested';
+  const canRecon = !rejected && !doneRecon && (approved || !exc);        // 例外单: 中方先定, 认了才对账
+  const canDecide = waiting && (doneRecon || exc);
+  const late1 = !doneRecon && !rejected && (approved || !exc) && dDate(exc ? r.decided_at : r.requested_at) < today();
   const stepTone = (ok, cur) => (ok ? 'green' : cur ? 'amber' : 'gray');
+  const docRet = { ...r, amount: amt, recBefore, recAfter, balBefore, balAfter, statusText: RT_DOC(r) };
+  const decideBlock = (n) => (
+    <div className="card-b" style={{ borderTop: '1px solid var(--line-2)' }}>
+      <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+        <b>{n} 中方确认</b>
+        <span className="small muted">{exc && waiting ? '这张原则上不认：中方先定认不认，认了员工再跟客户对账' : '确认那一刻：客户账减掉退货金额，货进待检仓。没确认，这张单不关'}</span>
+        <span className="grow" />
+        {approved && <Pill tone="green">已确认 {r.decided_at ? dt(r.decided_at) : ''}</Pill>}
+        {rejected && <Pill tone="gray">不认 {r.decided_at ? dt(r.decided_at) : ''}</Pill>}
+        {waiting && (can(role, 'decide_return') ? <>
+          <button type="button" className="btn sm" onClick={() => setDecide('reject')}>不认</button>
+          {!canDecide && <span className="why">还差：客户对账凭证 ←</span>}
+          <button type="button" className="btn sm primary" disabled={!canDecide} title={!canDecide ? '员工先跟客户对账、放客户确认截图' : ''} onClick={() => setDecide('approve')}>确认</button></>
+          : <Pill tone={canDecide ? 'amber' : 'gray'}>{canDecide ? '等中方确认' : '对完账才轮到中方'}</Pill>)}
+      </div>
+      {(exc || r.decide_note) && <div className="row small" style={{ gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
+        {r.late && <Pill tone="amber">签收后 {Math.round((new Date(r.received_at) - new Date(r.signed_ref)) / 36e5)} 小时才反馈（超过 24 小时）</Pill>}
+        {r.reason_type === 'customer_damage' && waiting && <Pill tone="amber">人为损坏，原则上不认</Pill>}
+        {r.decide_note && <span className="muted">{rejected ? '不认的原因' : '中方说明'}：{r.decide_note}</span>}
+      </div>}
+      {decide && <ReturnDecide r={r} mode={decide} act={act} onClose={() => setDecide(null)} />}
+    </div>);
+  const reconBlock = (n) => !rejected && (waiting && exc ? (
+    <div className="card-b" style={{ borderTop: '1px solid var(--line-2)' }}><b>{n} 跟客户对清</b> <span className="small muted">这张原则上不认，先等中方定；中方认了，这里才出发给客户的对账单（免得先跟客户说了又不认）</span></div>
+  ) : (
+    <div className="card-b" style={{ borderTop: '1px solid var(--line-2)' }}>
+      <div className="row between" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+        <span><b>{n} 跟客户对清</b> <span className="small muted">下面就是发客户群的那张图（本单 + 总欠款前后）；客户认了，把通话截图或 WhatsApp 截图放下面</span></span>
+        <span className="row" style={{ gap: 6 }}>
+          <DocActions kind="return" deal={deal} ret={docRet} copyLabel="复制退货对账图片（含总账）" primary="copy" />
+          <button type="button" className="btn" onClick={exportCsv}>⇩ 导出 Excel</button>
+        </span>
+      </div>
+      <div className="doc-preview"><FitDoc><DocSheet kind="return" deal={deal} ret={docRet} /></FitDoc></div>
+      <div style={{ marginTop: 10 }}>
+        {doneRecon ? (
+          <div className="row" style={{ gap: 10 }}>{r.reconciled_proof ? <Thumb src={r.reconciled_proof} size={48} label={`${r.rt_no} 客户对账凭证`} /> : <span className="small muted">（旧单，没有凭证）</span>}<Pill tone="green">客户已确认 {dt(r.reconciled_at)}</Pill></div>
+        ) : !canRecon ? <div className="hint">这张原则上不认，先等中方定；中方认了再跟客户对账。</div>
+          : (can(role, 'mark_received') || can(role, 'receipt')) ? (
+            <div className="row" style={{ gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
+              <div className="field req"><label>客户确认凭证（通话截图 / WhatsApp 截图）</label><PhotoInput value={reconProof} onChange={setReconProof} label="放客户确认截图" /></div>
+              <span className="grow" />
+              {!reconProof && <span className="why">还差：客户确认凭证 ←</span>}
+              <button type="button" className="btn primary lg" disabled={!reconProof}
+                title={!reconProof ? '先放客户确认凭证' : ''}
+                onClick={() => act(approved ? '退货对账完成' : '已跟客户对清，等中方确认', `select app.return_reconciled($1,$2)`, [r.id, reconProof]).then(() => setReconProof(''), () => {})}>对账完成 ✓</button>
+            </div>
+          ) : <div className="hint">等热线 / 主管放客户对账凭证并点对账完成。</div>}
+        {canRecon && <div className={late1 ? 'why' : 'hint'} style={{ marginTop: 6 }}><b>{late1 ? '已经超过当天：这位客户现在出不了货，对清就放开（中方可放行）。' : '退货必须收到当天跟客户对清、留凭证。'}</b>{late1 ? '' : '过了当天没对完，这位客户出不了货，直到对清。'}</div>}
+      </div>
+    </div>));
   return (
     <div className="card">
       <div className="card-h">
         <h2>退货单 <span className="mono">{r.rt_no}</span>{r.batch_no && <span className="muted small"> · 批次 {r.batch_no}</span>}</h2>
-        <div className="row" style={{ gap: 6 }}>
-          <Pill tone={stepTone(true)}>① 已收货</Pill><Pill tone={stepTone(approved && allInspected, approved || r.status === 'requested')}>② 对账 · 核验</Pill><Pill tone={stepTone(doneRecon, approved)}>③ 客户对账</Pill>
-          {r.status === 'rejected' && <Pill tone="gray">已驳回</Pill>}
+        <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+          <Pill tone={stepTone(true)}>① 已收货</Pill>
+          {exc ? <><Pill tone={stepTone(approved, waiting)}>② 中方确认</Pill><Pill tone={stepTone(doneRecon, approved)}>③ 客户对清</Pill></>
+            : <><Pill tone={stepTone(doneRecon, !rejected)}>② 客户对清</Pill><Pill tone={stepTone(approved, waiting && doneRecon)}>③ 中方确认</Pill></>}
+          <Pill tone={stepTone(approved && allInspected, approved)}>④ 检货</Pill>
+          {rejected && <Pill tone="gray">不认</Pill>}
         </div>
       </div>
       {/* ① 收到退货 */}
@@ -1315,19 +1379,9 @@ function ReturnRecon({ r, deal, act, role }) {
           <span className="small muted">{optName('return_types', r.reason_type, RETURN_REASONS, r.reason_label)} · {r.reason} · 登记 {dt(r.requested_at)}</span>
           <span className="grow" />
           <Pill tone={tone}>{st}</Pill>
-          {r.status === 'requested' && (can(role, 'decide_return') ? <>
-            <button type="button" className="btn sm" onClick={() => setDecide('reject')}>驳回</button>
-            <button type="button" className="btn sm primary" onClick={() => setDecide('approve')}>批准</button></> : <Blocked action="decide_return" />)}
         </div>
-        {(r.late || r.reason_type === 'customer_damage' || r.decide_note) && <div className="row small" style={{ gap: 8, marginTop: 6, flexWrap: 'wrap' }}>
-          {r.late && <Pill tone="amber">签收后 {Math.round((new Date(r.received_at) - new Date(r.signed_ref)) / 36e5)} 小时才反馈（超过 24 小时）</Pill>}
-          {r.reason_type === 'customer_damage' && r.status === 'requested' && <Pill tone="amber">人为损坏，原则上不认</Pill>}
-          {r.decide_note && <span className="muted">{r.status === 'rejected' ? '驳回原因' : '中方说明'}：{r.decide_note}</span>}
-        </div>}
-        {decide && <ReturnDecide r={r} mode={decide} act={act} onClose={() => setDecide(null)} />}
       </div>
-      {/* ② 对账 + 核验 */}
-      <div className="card-b" style={{ paddingBottom: 0 }}><b>② 对账 + 核验</b> <span className="small muted">金额按原单价冲；检验好货回原仓、坏货报废</span></div>
+      <div className="card-b" style={{ paddingBottom: 0 }}><b>退了什么</b> <span className="small muted">金额按原单价算</span></div>
       <Grid id="deal-return-lines" noTools columns={[
         { key: 'code', label: '编码', w: 60 }, { key: 'category', label: '种类', w: 90 }, { key: 'model', label: '型号', w: 100, render: (x) => <ModelLink id={x.product_id} model={x.model} /> },
         { key: 'qty', label: '退货数量', w: 70 }, { key: 'unit_price', label: `单价 ${cur}`, w: 90, render: (x) => money(x.unit_price, cur) },
@@ -1335,38 +1389,12 @@ function ReturnRecon({ r, deal, act, role }) {
         { key: 'qty_good', label: '检验：好货回原仓', w: 120 }, { key: 'qty_scrap', label: '检验：坏货报废', w: 110 },
         { key: 'inspect', label: '', w: 170, render: (x) => (approved && N(x.qty_good) + N(x.qty_scrap) < N(x.qty) && can(role, 'inspect_return') ? <InspectButtons x={x} act={act} /> : '') },
       ]} rows={r.lines} foot={(rows) => ({ code: '合计', qty: `${qty(rows.reduce((a, x) => a + N(x.qty), 0))} 件`, amt: `${money(amt, cur)} ${cur}` })} />
-      <div className="card-b"><AcctImpact fmt={(n) => `${money(n, cur)} ${cur}`} docLabel="本单应收（退货前 → 退货后）" doc={{ before: recBefore, after: recAfter }} ledger={{ before: balBefore, after: balAfter }} note={`退货 −${money(amt, cur)}`} ledgerNote={approved ? `退货 −${money(amt, cur)}` : '审批通过后才生效'} /></div>
-      {/* ③ 和客户对账: 所见即所得 + 一个按钮 (退货对账 + Balance 合一) */}
-      <div className="card-b" style={{ borderTop: '1px solid var(--line-2)' }}>
-        <div className="row between" style={{ flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
-          <span><b>③ 和客户对账</b> <span className="small muted">下面就是发客户群的那张图（本单 + 总欠款前后）</span></span>
-          <span className="row" style={{ gap: 6 }}>
-            <DocActions kind="return" deal={deal} ret={{ ...r, amount: amt, recBefore, recAfter, balBefore, balAfter, statusText: st }} copyLabel="复制退货对账图片（含总账）" primary="copy" />
-            <button type="button" className="btn" onClick={exportCsv}>⇩ 导出 Excel</button>
-          </span>
-        </div>
-        <div className="doc-preview"><FitDoc><DocSheet kind="return" deal={deal} ret={{ ...r, amount: amt, recBefore, recAfter, balBefore, balAfter, statusText: st }} /></FitDoc></div>
-      </div>
-      {/* ④ 客户对账凭证 → 对账完成 (Frank 11-09 14:03: 先发对账单, 客户对完给凭证, 截图放这里, 最后才点完成) */}
-      {approved && (
-        <div className="card-b" style={{ borderTop: '1px solid var(--line-2)' }}>
-          <div style={{ marginBottom: 8 }}><b>④ 客户对账凭证 → 对账完成</b> <span className="small muted">把上面的图发给客户；客户认没认要有记录：通话截图或 WhatsApp 截图放这里，再点「对账完成」</span></div>
-          {doneRecon ? (
-            <div className="row" style={{ gap: 10 }}>{r.reconciled_proof ? <Thumb src={r.reconciled_proof} size={48} label={`${r.rt_no} 客户对账凭证`} /> : <span className="small muted">（旧单，没有凭证）</span>}<Pill tone="green">对账完成 {dt(r.reconciled_at)}</Pill></div>
-          ) : (can(role, 'mark_received') || can(role, 'receipt')) ? (   /* 自查: 退货对账财务也能点完成 (后台本来就放财务, 前台漏了) */
-            <div className="row" style={{ gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
-              <div className="field req"><label>客户确认凭证（通话截图 / WhatsApp 截图）</label><PhotoInput value={reconProof} onChange={setReconProof} label="放客户确认截图" /></div>
-              <span className="grow" />
-              {!reconProof && <span className="why">还差：客户确认凭证 ←</span>}
-              <button type="button" className="btn primary lg" disabled={!reconProof}
-                title={!reconProof ? '先放客户确认凭证' : ''}
-                onClick={() => act('退货对账完成，这张退货单结束', `select app.return_reconciled($1,$2)`, [r.id, reconProof]).then(() => setReconProof(''), () => {})}>对账完成 ✓</button>
-            </div>
-          ) : <div className="hint">等热线 / 主管放客户对账凭证并点对账完成。</div>}
-          {!doneRecon && <div className="hint" style={{ marginTop: 6 }}><b>退货必须批准当天跟客户对清、留凭证。</b>过了当天没对完，这位客户出不了货，直到对清（中方可放行）。{!allInspected ? '还有没检验完的行：不影响对账完成，会单独挂在仓库待办里。' : ''}</div>}
-          {doneRecon && !allInspected && <div className="why" style={{ marginTop: 6 }}>账已对完；还有行没检验 → 到上面 ② 的「检验」里填好货 / 坏货数量</div>}
-        </div>
-      )}
+      <div className="card-b"><AcctImpact fmt={(n) => `${money(n, cur)} ${cur}`} docLabel="本单应收（退货前 → 退货后）" doc={{ before: recBefore, after: recAfter }} ledger={{ before: balBefore, after: balAfter }} note={`退货 −${money(amt, cur)}`} ledgerNote={approved ? `退货 −${money(amt, cur)}` : rejected ? '不认，账不动' : '中方确认后才生效'} /></div>
+      {exc ? <>{decideBlock('②')}{reconBlock('③')}</> : <>{reconBlock('②')}{decideBlock('③')}</>}
+      {approved && <div className="card-b" style={{ borderTop: '1px solid var(--line-2)' }}>
+        <b>④ 检货</b> {allInspected ? <Pill tone="green">好货已回仓、坏货已报废{doneRecon ? ' · 这张退货单结束' : ''}</Pill>
+          : <span className="why">还有行没检 → 在上面表格最右边点「检验」填好货 / 坏货数量</span>}
+      </div>}
     </div>
   );
 }
@@ -1576,15 +1604,16 @@ function ReturnDecide({ r, mode, act, onClose }) {
   const [note, setNote] = useState('');
   const needs = mode === 'reject' || r.late || r.reason_type === 'customer_damage';
   const why = r.reason_type === 'customer_damage' ? '人为损坏原则上不认' : r.late ? '签收超过 24 小时才反馈，原则上不认' : '';
-  const go = () => { if (needs && !note.trim()) return; act(mode === 'approve' ? '已批准：货进待检仓，总账已冲减' : '已驳回', `select app.decide_return($1,$2,$3)`, [r.id, mode === 'approve', note.trim() || null]).then(onClose, () => {}); };
+  const go = () => { if (needs && !note.trim()) return; act(mode === 'approve' ? '已确认：货进待检仓，客户账已减' : '已记为不认，账不动', `select app.decide_return($1,$2,$3)`, [r.id, mode === 'approve', note.trim() || null]).then(onClose, () => {}); };
   return (
-    <Modal title={`${mode === 'approve' ? '批准' : '驳回'}退货 ${r.rt_no}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className={`btn ${mode === 'approve' ? 'primary' : ''}`} disabled={needs && !note.trim()} onClick={go}>{mode === 'approve' ? (why ? '破例批准' : '批准') : '驳回'}</button></>}>
+    <Modal title={`${mode === 'approve' ? '确认' : '不认'}退货 ${r.rt_no}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className={`btn ${mode === 'approve' ? 'primary' : ''}`} disabled={needs && !note.trim()} onClick={go}>{mode === 'approve' ? (why ? '破例确认' : '确认') : '不认'}</button></>}>
       <div className="stack" style={{ gap: 10 }}>
         <div className="small">{optName('return_types', r.reason_type, RETURN_REASONS, r.reason_label)} · {r.reason}{r.received_at && <> · 收到 {dt(r.received_at)}</>}{r.signed_ref && <> · 签收 {dt(r.signed_ref)}</>}</div>
-        {mode === 'approve' && why && <div className="hint">{why}。要批准，写清楚为什么破例（例：老板出差，货先到、只说收到没点数，回来点货才发现）。</div>}
-        {mode === 'approve' && !why && <div className="small muted">批准后：货进待检仓，客户账减掉退货金额。</div>}
+        {mode === 'approve' && why && <div className="hint">{why}。要确认，写清楚为什么破例（例：老板出差，货先到、只说收到没点数，回来点货才发现）。</div>}
+        {mode === 'approve' && !why && <div className="small muted">确认后：货进待检仓，客户账减掉退货金额。{r.reconciled_proof ? '客户的确认截图在下面，先看一眼。' : ''}</div>}
+        {mode === 'approve' && r.reconciled_proof && <div><Thumb src={r.reconciled_proof} size={64} label={`${r.rt_no} 客户对账凭证`} /></div>}
         {mode === 'reject' && <div className="chips">{RETURN_REJECT.map((v) => <button type="button" key={v} className={`chip ${note === v ? 'on' : ''}`} onClick={() => setNote(v)}>{v}</button>)}</div>}
-        <FRow label={mode === 'reject' ? '驳回原因' : '说明'} req={needs}><input className="in" style={{ width: '100%', maxWidth: 460 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={mode === 'reject' ? '选上面一条或自己写' : why ? '破例原因（必填）' : '补充说明（可不填）'} /></FRow>
+        <FRow label={mode === 'reject' ? '不认的原因' : '说明'} req={needs}><input className="in" style={{ width: '100%', maxWidth: 460 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={mode === 'reject' ? '选上面一条或自己写' : why ? '破例原因（必填）' : '补充说明（可不填）'} /></FRow>
       </div>
     </Modal>
   );

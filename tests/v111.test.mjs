@@ -16,8 +16,8 @@ test('没了结的事按客户列全，处理完一件少一件', async () => {
   await t.as(U.hotline, `select app.sign_receipt($1,'s.jpg',now(),'Awa','0701020304','boss')`, [s]);
   const [l] = await t.lines(d);
   const r = await t.val(U.hotline, `select app.request_return($1,'quality','坏',$2,null,now(),'r.jpg')`, [d, J([{ line_id: l.id, qty: 4 }])]);
-  assert.deepEqual(await kinds(), ['no_statement', 'return_wait']);
-  const w = (await items()).find((x) => x.kind === 'return_wait'); assert.equal(Number(w.amount), 2200); assert.equal(w.biz_no != null, true);
+  assert.deepEqual(await kinds(), ['no_statement', 'return_recon'], '收了退货：先跟客户对');
+  const w = (await items()).find((x) => x.kind === 'return_recon'); assert.equal(Number(w.amount), 2200); assert.equal(w.biz_no != null, true);
   await t.as(U.admin, `select app.decide_return($1,true,'核实过')`, [r]);
   assert.deepEqual(await kinds(), ['no_statement', 'return_inspect', 'return_recon'], '批了：还要检货、还要跟客户对这笔退货');
   const rl = await t.one(`select id from app.return_lines where return_id=$1`, [r]);

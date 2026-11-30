@@ -89,6 +89,8 @@ export async function setup() {
   await db.query(`insert into app.org_settings (org_id, key, value) values ($1,'rep_debt_rules','{"on":false}')`, [ids.org]);
   // 0059: 出库时的欠款上限 / 账期拦截默认开; 老测试是按「只提醒」写的, 这里先关掉, v29 里单独打开测
   await db.query(`insert into app.org_settings (org_id, key, value) values ($1,'credit_gate','{"on":false}')`, [ids.org]);
+  // 0113: 退货要先跟客户对账、中方才能确认; 老测试按「先批后对」写的, 这里先关掉, v113 里单独打开测
+  await db.query(`insert into app.org_settings (org_id, key, value) values ($1,'return_flow','{"proof_first":false}')`, [ids.org]);
   const toConfirmed = async (customer, lineSpec, { manualConfirm = false, review = true } = {}) => {
     const deal = await val(U.manager, `select app.create_quote($1,$2,'XOF',$3)`, [ids.org, customer, JSON.stringify(lineSpec)]);
     await as(U.manager, `select app.start_picking($1)`, [deal]);

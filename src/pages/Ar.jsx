@@ -36,26 +36,26 @@ export function useAr() {
   }, [data]);
 }
 
-// 没了结的事（0111）：退货没批 / 没检 / 没对账、收货差异、没签收、收款没确认、多付挂着、有欠款本月没对账
+// 没了结的事（0111，0113 改顺序）：退货没跟客户对清 / 等中方确认 / 没检、收货差异、没签收、收款没确认、多付挂着、有欠款本月没对账
 export const OPEN_KIND = {
-  return_wait: ['退货等中方批', '退货', '打开订单 → 退货那一步，中方批或不批'],
-  return_inspect: ['退货批了，货还没检', '退货', '打开订单 → 退货那一步，仓库检好货 / 坏货'],
-  return_recon: ['退货没跟客户对账', '退货', '打开订单 → 退货那一步，把退货后的 Balance 发给客户，放客户确认截图，点「对账完成」。必须批准当天做完；过了当天这位客户出不了货'],
+  return_wait: ['退货等中方确认', '退货', '客户已经认了（或这张原则上不认）。中方打开订单 → 退货那一步，点「确认」或「不认」。没确认：账不减、这张退货单不关'],
+  return_inspect: ['退货确认了，货还没检', '退货', '打开订单 → 退货那一步，仓库检好货 / 坏货'],
+  return_recon: ['退货没跟客户对账', '退货', '打开订单 → 退货那一步，把退货后的 Balance 发给客户，放客户确认截图，点「对账完成」。必须收到退货当天做完；过了当天这位客户出不了货。对清以后中方才确认'],
   disc_open: ['收货差异没处理', '差异', '打开订单 → 签收那一步，中方定认不认'],
   unsigned: ['出库没签收', '签收', '跟客户确认收到的数量，在订单上填签收（没签收的单不能对账）'],
   receipt_unverified: ['收款没确认到账', '收款', '到「收款与冲账」确认这笔钱到没到'],
   prepaid: ['客户多付的钱挂着', '多付', '下次出库自动抵；客户要退就在客户页退款'],
   no_statement: ['有欠款，本月没对账', '对账', '到「催账」页签给他发对账消息'],
 };
-const BLOCK_DUN = ['return_wait', 'disc_open', 'unsigned'];   // 这几种没处理，欠款数还会变，先别发对账
+const BLOCK_DUN = ['return_recon', 'return_wait', 'disc_open', 'unsigned'];   // 这几种没处理，欠款数还会变，先别发对账
 export function useOpen() {
   const { org, role, tick } = useApp();
   const { data } = useData(() => call(role, `select * from app.ar_open_items($1)`, [org]), [org, role, tick]);
   return data;
 }
 const dayTone = (d) => (d > 14 ? 'red' : d > 3 ? 'amber' : 'gray');
-// 退货对账必须当天：过了批准那天就是红的
-const itemTone = (x) => (x.kind === 'return_recon' ? (x.days >= 1 ? 'red' : 'amber') : dayTone(x.days));
+// 退货对账必须当天：过了收货那天就是红的；中方确认拖过一天也红
+const itemTone = (x) => (x.kind === 'return_recon' || x.kind === 'return_wait' ? (x.days >= 1 ? 'red' : 'amber') : dayTone(x.days));
 const itemName = (x) => (x.kind === 'return_recon' && x.days >= 1 ? '退货超过当天没对账' : OPEN_KIND[x.kind]?.[0]);
 
 const AgeBar = ({ ar }) => (ar.due > 0 ? <span className="ar-bar" title={BUCKETS.map((b, i) => `${b[2]} ${money(ar.buckets[i])}`).join('\n')}>
@@ -99,6 +99,7 @@ function Board({ A }) {
   const cols = [
     { key: 'code', label: '编码', w: 78, render: (c) => <b className="mono">{c.code}</b> },
     { key: 'name', label: '客户', w: 170, render: (c) => <><CustLink id={c.id} name={c.name} /> <span className="muted small">{c.city}</span></> },
+    { key: 'country', label: '国家', w: 64, value: (c) => c.country || String(c.code || '').slice(0, 2) },   // 多哥 / 马里 / 布基纳的客户：点表头按国家筛或分组
     { key: 'tier', label: '档位', w: 96, value: (c) => TIERS[c.tier], render: (c) => <TierPill tier={c.tier} /> },
     { key: 'owner', label: '负责销售', w: 86, render: (c) => (c.owner_id ? <EmpLink id={c.owner_id} name={c.owner} /> : '') },
     { key: 'due', label: '未付 XOF', w: 120, type: 'money', value: (c) => c.due, render: (c) => <b className={c.due > 0 ? 'red-t2' : 'green-t2'}>{c.due < 0 ? `多付 ${money(-c.due)}` : money(c.due)}</b> },
@@ -504,7 +505,10 @@ function PolicyModal({ pol: p0, onClose }) {
           <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={!!p.cash_first} onChange={(e) => setP({ ...p, cash_first: e.target.checked })} />
             <span>没备案的客户按现结：<b>没付清不让出库</b><div className="small muted">打开那一刻起，所有没备案的客户都要先收全款才能出库（协议客户除外；中方可以在订单上放行并写原因）。现在是{p0.cash_first ? '开' : '关'}的。</div></span></label>
           <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={p.return_same_day !== false} onChange={(e) => setP({ ...p, return_same_day: e.target.checked })} />
-            <span>退货必须当天对清：<b>过了批准当天没对账，这位客户不让出库</b><div className="small muted">对账要放客户确认的截图。对清了自动放开；中方可以在订单上放行并写原因。</div></span></label>
+            <span>退货必须当天对清：<b>过了收到退货当天没对账，这位客户不让出库</b><div className="small muted">对账要放客户确认的截图。对清了自动放开；中方可以在订单上放行并写原因。</div></span></label>
+          <h4>拖几天算「没了结」</h4>
+          <FRow label="出库没签收"><input className="in" inputMode="numeric" style={{ width: 100 }} value={p.unsigned_days ?? 2} onChange={(e) => setP({ ...p, unsigned_days: N(e.target.value.replace(/\D/g, '')) })} /><span className="small muted"> 天</span></FRow>
+          <FRow label="收款没确认到账"><input className="in" inputMode="numeric" style={{ width: 100 }} value={p.unverified_days ?? 2} onChange={(e) => setP({ ...p, unverified_days: N(e.target.value.replace(/\D/g, '')) })} /><span className="small muted"> 天</span></FRow>
           <h4>利息</h4>
           <FRow label="月利率 %"><input className="in" inputMode="decimal" style={{ width: 100 }} value={p.interest_pct} onChange={(e) => setP({ ...p, interest_pct: e.target.value.replace(/[^\d.]/g, '') })} /></FRow>
           <h4>本金按账龄扣</h4>
