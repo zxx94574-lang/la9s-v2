@@ -1,17 +1,17 @@
 // 241 (Frank 11-11): 时效与准确率 —— 原先只显示不考核; 11-25 Frank 要联动工资 → 「联动工资」卡 + 工资单「时效准确奖扣」(规则参数可调可关)
 // 每张单按步骤分段计时 (只算上班时间), 谁的时间算谁的; 等客户的时间单独算; 速度和准确率成对看
 import { WorkMap, FLOW, OTHER } from '../components/WorkMap.jsx';
-import { METRICS, useMetricCfg, useMetricData, MetricCard, metricTone, fmtMetric, HiddenMetrics } from '../components/Metric.jsx';
+import { METRICS, useMetricCfg, useMetricData, MetricCard, metricTone, HiddenMetrics } from '../components/Metric.jsx';
 import { RuleGear } from '../components/Rules.jsx';
 import SalesComm from '../components/SalesComm.jsx';
 import KpiPay from '../components/KpiPay.jsx';
 import HotlineKpi from '../components/HotlineKpi.jsx';
 import React, { useMemo, useState } from 'react';
 import { q } from '../db/client.js';
-import { useApp, useData, DatePicker, Info, Assumed, usePeriod, PeriodBar } from '../components/ui.jsx';
+import { useApp, useData, Info, Assumed, usePeriod, PeriodBar } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import { DealLink } from '../components/Archives.jsx';
-import { periodRange, PERIODS } from '../lib/format.js';
+
 import { workMinutes, fmtMin } from '../lib/worktime.js';
 
 // [段名, 起事件, 止事件, 算谁的, 人从哪来]

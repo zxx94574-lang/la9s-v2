@@ -6,7 +6,7 @@ import * as Q from '../db/queries.js';
 import { useApp, useData, Shared, Pill } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import { qty } from '../lib/format.js';
-import { ModelLink, CustLink, EmpLink } from '../components/Archives.jsx';
+import { ModelLink } from '../components/Archives.jsx';
 
 import { HoldsCard, FreezeModal } from '../components/Batch2.jsx';
 export default function Stock() {

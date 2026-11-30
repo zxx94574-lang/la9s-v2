@@ -8,7 +8,7 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { useOutside, DateCalendar, useApp, copyToClipboard, Info, Choice, Modal } from './ui.jsx';
+import { useOutside, DateCalendar, useApp, copyToClipboard, Info, Modal } from './ui.jsx';
 import { loadTableOptions, loadRowAttrs, saveRowAttrs, customColumns } from '../lib/tableOptions.js';
 import TableOptionsModal from './TableOptions.jsx';
 import { gridAlign, colAlign, saveGridAlign, PAD_PX } from '../lib/gridPrefs.js';

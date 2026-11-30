@@ -2,7 +2,7 @@
 // 类型: 问付款计划 (结果 = 哪天付多少 + 截图) / 对账事项 / 核对一件事 / 其他. 复用中方指令 (收到 → 完成填结果 → 中方确认).
 import React, { useState } from 'react';
 import { regBase } from '../lib/optRegistry.js';
-import { OptChoice, OptNote, OptGear, optName, optSubmit } from './Opts.jsx';
+import { OptChoice } from './Opts.jsx';
 import { q, call } from '../db/client.js';
 import { useApp, useData, Modal, FRow, Choice, DatePicker, Pill, Thumb, Info } from './ui.jsx';
 import Grid from './Grid.jsx';

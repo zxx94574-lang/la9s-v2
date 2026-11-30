@@ -8,7 +8,7 @@ import { call } from '../db/client.js';
 import { useApp, useData, DatePicker, Info, MoneyIn, usePeriod, PeriodBar, TierPill } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import { DealLink, ModelLink, CustLink } from '../components/Archives.jsx';
-import { periodRange, PERIODS, money, qty, today } from '../lib/format.js';
+import { periodRange, money, qty } from '../lib/format.js';
 import { sumMargin, MarginPill, MarginKpis, useMarginRules, TIER_LABEL, marginCols } from '../components/Margin.jsx';
 
 const N = (v) => Number(v || 0);

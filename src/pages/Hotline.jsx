@@ -5,13 +5,13 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { takeWorkCust } from '../lib/dirWork.js';
 import { q } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Pill, DatePicker, usePeriod, PeriodBar } from '../components/ui.jsx';
+import { useApp, useData, Pill, usePeriod, PeriodBar } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import { CustLink } from '../components/Archives.jsx';
 import { CallModal, ProspectModal, ResultPill, KIND, CALL_RESULTS, resultName } from '../components/Crm.jsx';
 import { CustomerDrawer } from './Customers.jsx';
 import { can } from '../lib/domain.js';
-import { dDate, dt, today, periodRange } from '../lib/format.js';
+import { dDate, dt, today } from '../lib/format.js';
 
 const SLEEP_DAYS = 14;
 const daysSince = (v) => (v ? Math.floor((Date.now() - new Date(v).getTime()) / 864e5) : null);

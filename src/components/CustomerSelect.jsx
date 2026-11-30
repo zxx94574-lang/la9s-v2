@@ -1,6 +1,6 @@
 import React, { useMemo, useState } from 'react';
 import { useOutside, useApp, TierPill } from './ui.jsx';
-import { TIERS, can } from '../lib/domain.js';
+import { can } from '../lib/domain.js';
 import { ProspectModal } from './Crm.jsx';
 
 // one box: type code / name / city; same-name customers in different cities show as separate choices

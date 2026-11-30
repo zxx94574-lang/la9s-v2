@@ -5,7 +5,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { q, call } from '../db/client.js';
 import { useApp, useData, MoneyIn, usePopBus, useOutside, Info, Assumed, Modal } from './ui.jsx';
-import { WorkMap, AREAS, AREA, goArea } from './WorkMap.jsx';
+import { WorkMap, AREAS, goArea } from './WorkMap.jsx';
 import { PermPanel, ExportPanel, DocSettings } from './SettingsPanels.jsx';
 import { IconLibrary } from './Icons.jsx';
 import { ITEMS as NAV_ITEMS } from './Nav.jsx';

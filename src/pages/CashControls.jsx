@@ -1,11 +1,11 @@
-import { DocPeek, DocNo } from '../components/DocPeek.jsx';
+import { DocNo } from '../components/DocPeek.jsx';
 // 资金账户 · 财务管控 (Frank 11-11 217–220): 待核对到账 / 员工代收 / 对账与盘点 / 账户互转在途 / 月结锁账 + 提醒
 // 分工制衡做成三步 (登记 → 确认到账 → 对账), 现在中方一个人也能走完; 以后招了财务在权限配置里分出去.
 import React, { useState } from 'react';
-import { OptChoice, OptNote, OptGear, optName, optSubmit } from '../components/Opts.jsx';
+import { OptChoice } from '../components/Opts.jsx';
 import { ImpactFor } from '../components/Impact.jsx';
 import { q, call } from '../db/client.js';
-import { useApp, useData, Modal, PhotoInput, DatePicker, FRow, Info, Thumb, Choice, MoneyIn } from '../components/ui.jsx';
+import { useApp, useData, Modal, PhotoInput, DatePicker, FRow, Info, Thumb, MoneyIn } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import { CustLink } from '../components/Archives.jsx';
 import { RcvStatus, verifyRcvAction } from '../components/ReceiptForm.jsx';

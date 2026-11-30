@@ -10,7 +10,7 @@ import { useApp, useData, Pill, Modal , RateInput, MoneyIn, TierPill, Info } fro
 import Grid from '../components/Grid.jsx';
 import ProductDrawer from '../components/ProductDrawer.jsx';
 import ClearanceCard from '../components/Clearance.jsx';
-import { can, seesPrice, TIERS } from '../lib/domain.js';
+import { can, TIERS } from '../lib/domain.js';
 import { money, friendlyError, dt } from '../lib/format.js';
 
 const N = (v) => (v === '' || v == null ? null : Number(v));

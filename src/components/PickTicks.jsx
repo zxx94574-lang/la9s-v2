@@ -57,7 +57,7 @@ export default function PickTicks({ deal, lines, employees, role, act }) {
   useEffect(() => { const t = setTimeout(() => setSink(Object.fromEntries(doneIds.split(',').filter(Boolean).map((x) => [x, 1]))), 1500); return () => clearTimeout(t); }, [doneIds]);
   const sorted = useMemo(() => { const k = (l) => (byBin ? String(l.bin || '~') : String(l.seq).padStart(4, '0')); const sk = (l) => (sink[l.id] ? 1 : 0); return [...real].sort((a, b) => (sk(a) - sk(b)) || k(a).localeCompare(k(b), 'zh-CN', { numeric: true })); }, [real, byBin, sink]);   // eslint-disable-line react-hooks/exhaustive-deps
   const done = real.filter(ticked).length;
-  const mine = can(role, 'submit_pick') || ['sales', 'sales_manager', 'hotline'].includes(role);
+  const mine = can(role, 'submit_pick') || hasAny(role, ['sales', 'sales_manager', 'hotline']);
   const save = async (l, q, reason) => {
     busyRef.current.add(l.id); bump((n) => n + 1);
     if (q != null) tickedAt.current[l.id] = Date.now();

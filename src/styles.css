@@ -2655,3 +2655,34 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 
 /* 11-30 自查：毛利分析等页签里的日期条（不在 pagehead 里）手机上日期按钮被切掉 → 同样换行；月报操作条的汇率输入允许换行 */
 @media (max-width: 760px) { .rp-acts { flex-wrap: wrap; row-gap: 6px; } .rp-acts label { white-space: normal; } }
+
+/* 11-30 应收与催账（pages/Ar.jsx）：只用品牌蓝 / 黑 / 灰，颜色只给有问题的 */
+.ar-alarm { background: #fef2f2; border: 1px solid #fecaca; color: #991b1b; border-radius: 10px; padding: 9px 14px; margin: 0 0 12px; line-height: 1.5; overflow-wrap: anywhere; }
+.ar-alarm .linkbtn { color: inherit; text-decoration: underline; }
+.ar-bar { display: flex; width: 100%; min-width: 60px; height: 8px; border-radius: 4px; overflow: hidden; background: var(--line); }
+.ar-bar i { display: block; min-width: 3px; }
+.ar-b0, .ar-b1 { background: #cbd5e1; } .ar-b2, .ar-b3 { background: #f59e0b; } .ar-b4, .ar-b5 { background: #dc2626; }
+.in.ar-grp { width: 100%; min-width: 0; height: 30px; min-height: 0; padding: 2px 8px; }
+.ar-filters label { min-width: 0; flex-wrap: nowrap; }
+.ar-msgs { display: grid; gap: 10px; }
+.ar-msg { border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; min-width: 0; }
+.ar-msg.confirmed { opacity: .7; }
+.ar-msg-h { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; margin-bottom: 6px; }
+.ar-msg-b { white-space: pre-wrap; overflow-wrap: anywhere; font: inherit; font-size: 13.5px; line-height: 1.5; background: var(--bg, #f6f8fb); border-radius: 8px; padding: 9px 11px; margin: 0 0 8px; max-height: 180px; overflow: auto; }
+.ar-two { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr)); gap: 14px 22px; }
+.ar-two > * { min-width: 0; } .ar-two h4 { margin: 0 0 4px; font-size: 13.5px; }
+.ar-doc { position: relative; display: inline-flex; } .ar-doc .x { position: absolute; top: -7px; right: -7px; width: 22px; height: 22px; border-radius: 50%; border: 1px solid var(--line); background: #fff; cursor: pointer; line-height: 1; }
+.ar-log { display: grid; gap: 3px; max-height: 150px; overflow: auto; }
+.ar-buckets, .ar-shares { display: grid; grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); gap: 8px 14px; }
+.ar-buckets > div, .ar-shares > div { display: grid; gap: 2px; min-width: 0; padding-left: 10px; border-left: 1px solid var(--line); }
+.ar-buckets b, .ar-shares b { font-size: 15px; white-space: nowrap; }
+.ar-line { display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; padding: 5px 0; border-bottom: 1px solid var(--line-2, var(--line)); font-size: 13.5px; }
+.ar-share-row { display: grid; grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto; gap: 6px; align-items: center; }
+.ar-pen { border: 0; }
+.ar-pen .ar-main .v { font-size: 30px; }
+.ar-pen .sb-i .v { white-space: nowrap; font-size: clamp(17px, 5vw, 26px); }
+.ar-pen .ar-main .v { font-size: clamp(19px, 5.6vw, 30px); }
+
+/* 11-30 深检：流程条 / 工作地图的步骤名在法语、英语下比格子宽，会压到旁边、伸出屏幕 → 放不下就在格子里折成两行（中文短，不受影响） */
+.wm-node b, .flow2-step .l { white-space: normal; text-align: center; overflow-wrap: anywhere; max-width: 100%; line-height: 1.2; }
+.flow2-step { min-width: 44px; }

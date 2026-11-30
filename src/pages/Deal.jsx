@@ -4,7 +4,7 @@ import { DoneHost } from '../components/Done.jsx';
 // the current step shows its action, a finished step shows a read-only record (待改 13).
 // Going back = 「撤回到上一步」 with a reason (待改 14); cancelled deals can be restored (待改 16).
 import DebtBanner from '../components/DebtBanner.jsx';
-import { OptChoice, OptNote, OptGear, optName, optSubmit } from '../components/Opts.jsx';
+import { OptNote } from '../components/Opts.jsx';
 import { LossGate, LossReview } from '../components/Loss.jsx';
 import { DiscountModal, canDiscount } from '../components/Discount.jsx';
 import { AllowUnpricedModal, PricePendingBar, canAllowUnpriced } from '../components/PricePending.jsx';
@@ -13,14 +13,14 @@ import { useDealMargin, DealMarginChip, DealMarginCard } from '../components/Mar
 import { DealLastPrice } from '../components/LastPrice.jsx';
 import { usePromos, useDealPromos } from '../components/LineEntry.jsx';
 import { ShipGates } from '../components/ShipGates.jsx';
-import { dealLight, stuckOf } from '../lib/domain.js';
+import { dealLight, stuckOf, hasAny } from '../lib/domain.js';
 import { useAddons, AddonBranch, AddonPanel, AddonStartModal, canStartAddon, addonOpen, ADDON_STATUS } from '../components/Addons.jsx';
 import React, { useEffect, useRef, useState } from 'react';
 const N = (v) => Number(v) || 0;
 import { q, call } from '../db/client.js';
 import { workMinutes, fmtMin } from '../lib/worktime.js';
 import * as Q from '../db/queries.js';
-import { TierPill, tierOpt, Light, useApp, useData, Pill, Modal, OptionNote, Info, MoreMenu, Choice } from '../components/ui.jsx';
+import { TierPill, tierOpt, Light, useApp, useData, Pill, Modal, Info, MoreMenu, Choice } from '../components/ui.jsx';
 import { STATUS, STEPS, LAST_STEP, reachedStep, EVENT_LABELS, ROLES, CONFIRM_METHODS, NOTE_OPTIONS, TIERS, can, seesPrice, dealPriceVisible } from '../lib/domain.js';
 import { money, qty, dt, dDate, today, friendlyError } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
@@ -28,7 +28,7 @@ import { CustomerDrawer } from './Customers.jsx';
 import Grid from '../components/Grid.jsx';
 import { IssueButton } from '../components/IssueReport.jsx';
 import { CancelModal, QuotePanel, ConfirmBlock, PickPanel, SoPanel, ConfirmPanel, ShipStepPanel, SignPanel, PayPanel, ReturnPanel, discLineText, DISC_WHERE } from './DealPanels.jsx';
-import { ModelLink, CustLink, EmpLink, DealLink } from '../components/Archives.jsx';
+import { ModelLink, CustLink, DealLink } from '../components/Archives.jsx';
 
 const STEP_KEYS = STEPS.map((s) => s.key);
 const REVERT_LABEL = {
@@ -249,7 +249,7 @@ export default function Deal({ id }) {
               ? <>⏳ <b>熟客直接下单 · 卡在欠款关</b>：{deal.approval_reasons.join('、')}。财务对完账、登记收款后自动下推找货；中方也可以直接特批。</>
               : <>⏳ <b>熟客直接下单 · 等中方批</b>：{deal.approval_reasons.join('、')}。批了自动下推找货。</>)
             : <>⏳ 等中方审批：{deal.approval_reasons.join('、')}。批了以后才看得到价格、才能往下推。</>}</span><span className="grow" />
-          {deal.direct && role === 'finance' && <button type="button" className="btn sm" onClick={() => nav('receipts')}>去登记收款 →</button>}
+          {deal.direct && hasAny(role, ['finance']) && <button type="button" className="btn sm" onClick={() => nav('receipts')}>去登记收款 →</button>}
           {role === 'admin' && <button type="button" className="btn sm primary" onClick={() => setApprove(true)}>审批</button>}
         </div>)}
       {!cancelled && deal.approval === 'rejected' && deal.status === 'quoted' && <ResubmitBanner deal={deal} act={act} role={role} />}

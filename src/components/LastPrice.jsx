@@ -1,3 +1,4 @@
+import { hasAny } from '../lib/domain.js';
 // 上次成交价 + 历史价格 (Frank 2026-11-14)
 // 场景: 和大客户谈好了某几个型号的价 (比档位价低), 员工下次报价按档位价报 → 乌龙.
 // 做法: ① 报价时, 这个客户上次成交过、价格和现在不一样的型号 → 表上方黄条列出来, 一键沿用 (中方直接生效; 员工 = 申请价, 走审批);
@@ -134,7 +135,7 @@ export function DealLastPrice({ deal, lines }) {
   const ids = real.map((l) => l.product_id);
   const admin = role === 'admin';
   const canAdmin = admin && ['quoted', 'hotline_ok', 'picking', 'picked', 'ordered', 'confirmed', 'reviewed'].includes(deal.status);
-  const canReq = !admin && ['manager', 'hotline', 'sales', 'sales_manager', 'finance'].includes(role) && ['picked', 'ordered', 'confirmed', 'reviewed'].includes(deal.status);
+  const canReq = !admin && hasAny(role, ['manager', 'hotline', 'sales', 'sales_manager', 'finance']) && ['picked', 'ordered', 'confirmed', 'reviewed'].includes(deal.status);
   const apply = async (list) => {
     try {
       for (const x of list) await call(role, admin ? `select app.set_line_price($1,$2,$3)` : `select app.request_line_price($1,$2,$3)`, [x.key, x.price, `沿用 ${x.from_no} 历史价`]);

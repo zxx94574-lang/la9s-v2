@@ -2,22 +2,22 @@ import SumBar from '../components/SumBar.jsx';
 import { readIntent, useIntent } from '../components/MobileSheet.jsx';
 import { CatFilterByName } from '../components/CatFilter.jsx';
 import { RuleGear } from '../components/Rules.jsx';
-import { DocPeek, DocNo } from '../components/DocPeek.jsx';
+import { DocPeek } from '../components/DocPeek.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { sumMargin, MarginPill, useMarginRules } from '../components/Margin.jsx';
 import { q } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { TierPill, Light, useApp, useData, Pill, DatePicker, useOutside, usePeriod, PeriodBar } from '../components/ui.jsx';
+import { TierPill, Light, useApp, useData, Pill, useOutside, usePeriod, PeriodBar } from '../components/ui.jsx';
 import { call } from '../db/client.js';
 import { friendlyError, dDate, today } from '../lib/format.js';
-import { ModelLink, CustLink, EmpLink, DealLink, setPeekHighlight } from '../components/Archives.jsx';
+import { ModelLink, CustLink, DealLink, setPeekHighlight } from '../components/Archives.jsx';
 import Grid from '../components/Grid.jsx';
-import { MultiPick, Schemes } from '../components/FilterBar.jsx';
+
 import Inquiry from './Inquiry.jsx';
 import { OPEN_DRAFT } from './QuoteNew.jsx';
 import { USERS } from '../db/bootstrap.js';
 import { STATUS, TIERS, seesPrice, can, dealLight, stuckOf, LIGHT_LABEL, STEPS, reachedStep, dealPay } from '../lib/domain.js';
-import { money, qty, dt, periodRange, PERIODS } from '../lib/format.js';
+import { money, qty, dt } from '../lib/format.js';
 
 const GROUPS = [['', '全部状态'], ['open', '进行中'], ['quoted,hotline_ok', '只报价'], ['picking,picked', '找货中'], ['ordered', '待客户确认'], ['confirmed,reviewed', '待复检 / 待出库'], ['partial,shipped', '已出库'], ['unpaid', '已出库未收清'], ['cancelled', '已作废']];
 

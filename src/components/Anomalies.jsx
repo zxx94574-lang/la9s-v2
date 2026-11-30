@@ -3,7 +3,7 @@
 // 371: 板块常驻 (没有也显示 0), Always = 给「没内容就不渲染」的老板块补一个一行的空态.
 import { hasAny, roleSet } from '../lib/domain.js';
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { q, call } from '../db/client.js';
+import { call } from '../db/client.js';
 import { useApp, useData, Info, Assumed, DatePicker } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { DealLink, CustLink, EmpLink } from './Archives.jsx';

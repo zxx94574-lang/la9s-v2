@@ -3,16 +3,16 @@ import { CustLink } from '../components/Archives.jsx';
 import { baseOf } from '../lib/optRegistry.js';
 import React, { useEffect, useState } from 'react';
 import { takeWorkCust } from '../lib/dirWork.js';
-import { OptChoice, OptNote, OptGear, optName, optSubmit } from '../components/Opts.jsx';
+import { OptChoice } from '../components/Opts.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Modal, PhotoInput, DatePicker, Thumb, PhoneInput, Choice, MoneyIn, usePeriod, PeriodBar, useKeep, clearKeep } from '../components/ui.jsx';
+import { useApp, useData, Modal, PhotoInput, Thumb, PhoneInput, MoneyIn, usePeriod, PeriodBar, useKeep, clearKeep } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';
 import { ResultPill, FollowDate, resultName } from '../components/Crm.jsx';
 import { CustomerDrawer } from './Customers.jsx';
 import { can } from '../lib/domain.js';
-import { dDate, dt, today, friendlyError } from '../lib/format.js';
+import { dDate, dt, friendlyError } from '../lib/format.js';
 import { MetricStrip } from '../components/Metric.jsx';
 
 export default function Visits() {

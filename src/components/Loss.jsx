@@ -5,7 +5,7 @@ import { OptChoice } from './Opts.jsx';
 import { regBase } from '../lib/optRegistry.js';
 import React, { useState } from 'react';
 import { q, call } from '../db/client.js';
-import { useApp, useData, Choice, Pill, Assumed } from './ui.jsx';
+import { useApp, useData, Pill, Assumed } from './ui.jsx';
 import { DealLink } from './Archives.jsx';
 import { money, qty, friendlyError, dDate } from '../lib/format.js';
 

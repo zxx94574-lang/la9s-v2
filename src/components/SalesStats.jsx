@@ -5,7 +5,7 @@ import React, { useState } from 'react';
 import { q } from '../db/client.js';
 import { useApp, useData, Info, Assumed } from './ui.jsx';
 import { DealLink, CustLink } from './Archives.jsx';
-import { money, qty, dDate } from '../lib/format.js';
+import { money, qty } from '../lib/format.js';
 import { seesPrice } from '../lib/domain.js';
 
 const N = (v) => Number(v || 0);

@@ -4,7 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { baseOf } from '../lib/optRegistry.js';
 import { q, call } from '../db/client.js';
-import { useApp, useData, Modal, PhotoInput, Pill, Info, Assumed, FRow } from './ui.jsx';
+import { useApp, useData, Modal, PhotoInput, Info, Assumed, FRow } from './ui.jsx';
 import { OptChoice, OptNote, OptGear, useOptList, optName } from './Opts.jsx';
 import PeoplePick, { staffOrder } from './PeoplePick.jsx';
 import LineEntry, { finalizeLines } from './LineEntry.jsx';

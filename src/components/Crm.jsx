@@ -1,11 +1,11 @@
 // 客户档案 / 热线回访 / 销售拜访 shared pieces (Frank 2026-10-29).
 // 回访结果用选项不手打; 下次跟进日期一键 (明天 / 3 天 / 一周 / 自选); 新潜客自动临时编码.
 import React, { useState } from 'react';
-import { regBase } from '../lib/optRegistry.js';
-import { OptChoice, OptNote, OptGear, optName, optSubmit, optCfg } from './Opts.jsx';
+
+import { OptChoice, optName, optCfg } from './Opts.jsx';
 import { FOLLOW_RESULTS, CALL_CODES, VISIT_CODES } from '../lib/optBases.js';
 import { call, q } from '../db/client.js';
-import { useApp, Modal, Pill, PhotoInput, DatePicker , PhoneInput, Choice } from './ui.jsx';
+import { useApp, Modal, Pill, PhotoInput, DatePicker , PhoneInput } from './ui.jsx';
 import { friendlyError, ymd } from '../lib/format.js';
 
 const CALL_RESULTS_OLD = [['order', '下单', 'green'], ['quote', '要报价', 'blue'], ['later', '以后再要', 'amber'], ['no_need', '暂不需要', 'gray'],

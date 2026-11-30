@@ -4,7 +4,7 @@
 import React, { useMemo, useState } from 'react';
 import { regBase } from '../lib/optRegistry.js';
 import { q, call } from '../db/client.js';
-import { useApp, useData, Pill, Info, Modal, MoneyIn, Drawer, usePeriod, PeriodBar } from './ui.jsx';
+import { useApp, useData, Pill, Info, Modal, MoneyIn, Drawer } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { OptChoice, optName } from './Opts.jsx';
 import { CustLink } from './Archives.jsx';

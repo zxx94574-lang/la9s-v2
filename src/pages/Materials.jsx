@@ -2,10 +2,10 @@
 // rename / merge with a preview, set the brand. Codes never change, so history follows the new name automatically.
 import CatFilter from '../components/CatFilter.jsx';
 import React, { useMemo, useState } from 'react';
-import { OptChoice, OptNote, OptGear, optName, optSubmit } from '../components/Opts.jsx';
+import { OptNote } from '../components/Opts.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Pill, Modal, OptionNote, Shared, ConfirmBtn } from '../components/ui.jsx';
+import { useApp, useData, Pill, Modal, Shared, ConfirmBtn } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import { can, NOTE_OPTIONS } from '../lib/domain.js';
 import { friendlyError } from '../lib/format.js';

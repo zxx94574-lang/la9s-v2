@@ -2,13 +2,13 @@
 import { hasAny } from '../lib/domain.js';
 import { RuleGear } from './Rules.jsx';
 import React, { useMemo, useState } from 'react';
-import { OptChoice, OptNote, OptGear, optName, optSubmit } from './Opts.jsx';
+import { OptChoice } from './Opts.jsx';
 import { ImpactFor } from './Impact.jsx';
 import { q, call } from '../db/client.js';
-import { useApp, useData, Modal, FRow, PhotoInput, Thumb, Info, FileDrop, Choice, MoneyIn } from './ui.jsx';
+import { useApp, useData, Modal, FRow, PhotoInput, Thumb, Info, FileDrop, MoneyIn } from './ui.jsx';
 import Grid from './Grid.jsx';
-import { ModelLink, CustLink, DealLink } from './Archives.jsx';
-import { money, qty, dt, dDate, friendlyError } from '../lib/format.js';
+import { ModelLink, CustLink } from './Archives.jsx';
+import { money, qty, dt, friendlyError } from '../lib/format.js';
 const N = (v) => Number(v) || 0;
 
 // ───────── 266: 暂停出库 (冻结) ─────────

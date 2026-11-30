@@ -3,7 +3,7 @@
 import CatFilter, { useCatPrefs } from './CatFilter.jsx';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { money, qty } from '../lib/format.js';
+import { money } from '../lib/format.js';
 import { useOutside } from './ui.jsx';
 import { AvailPill } from './DocPeek.jsx';
 

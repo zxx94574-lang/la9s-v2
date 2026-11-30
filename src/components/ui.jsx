@@ -1,6 +1,6 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
-import { ymd, today, pad, periodRange, PERIODS, periodGroup, periodLabel, monthWeeks, weekOf } from '../lib/format.js';
+import { ymd, today, pad, periodRange, periodGroup, periodLabel, monthWeeks, weekOf } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
 import { normPhone } from '../lib/phone.js';
 import { zoomFrom } from '../lib/zoomOpen.js';

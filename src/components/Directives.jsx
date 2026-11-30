@@ -5,7 +5,7 @@ import { regBase } from '../lib/optRegistry.js';
 import React, { useEffect, useState } from 'react';
 import { q, call } from '../db/client.js';
 import { USERS } from '../db/bootstrap.js';
-import { useApp, useData, Modal, FRow, Info, PhotoInput, Thumb, DatePicker, FileDrop, Choice, MoneyIn, MultiChoice, Assumed, ConfirmBtn, TierPill } from './ui.jsx';
+import { useApp, useData, Modal, FRow, Info, PhotoInput, Thumb, DatePicker, FileDrop, Choice, MoneyIn, MultiChoice, ConfirmBtn, TierPill } from './ui.jsx';
 import { EmpLink, DealLink } from './Archives.jsx';
 import { dt, dDate, friendlyError } from '../lib/format.js';
 import { OptChoice, OptNote, useOptList } from './Opts.jsx';

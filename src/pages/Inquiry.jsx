@@ -8,7 +8,7 @@ import { RuleGear } from '../components/Rules.jsx';
 import React, { useMemo, useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Pill, Modal, Info, Assumed, MoneyIn, DatePicker, Shared, TierPill } from '../components/ui.jsx';
+import { useApp, useData, Pill, Modal, Info, Assumed, DatePicker, Shared, TierPill } from '../components/ui.jsx';
 import { AvailPill } from '../components/DocPeek.jsx';
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';

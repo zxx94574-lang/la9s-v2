@@ -1,14 +1,15 @@
 import SumBar from '../components/SumBar.jsx';
-import { DocPeek, DocNo } from '../components/DocPeek.jsx';
+import { CustomerAr } from './Ar.jsx';
+import { DocPeek } from '../components/DocPeek.jsx';
 import React, { useMemo, useState } from 'react';
-import { OptChoice, OptNote, OptGear, optName, optSubmit } from '../components/Opts.jsx';
+import { OptChoice, OptNote, optName, optSubmit } from '../components/Opts.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { PhotoInput, TierPill, Light, useApp, useData, Pill, Modal, OptionNote, BigNum, Info, Choice, MoneyIn, usePeriod, PeriodBar, DateTimeIn } from '../components/ui.jsx';
-import { ModelLink, CustLink, EmpLink, DealLink } from '../components/Archives.jsx';
+import { PhotoInput, TierPill, useApp, useData, Pill, Modal, BigNum, Info, Choice, MoneyIn, usePeriod, PeriodBar, DateTimeIn } from '../components/ui.jsx';
+import { CustLink, DealLink } from '../components/Archives.jsx';
 import Grid from '../components/Grid.jsx';
 import { BalanceCopy } from '../components/Doc.jsx';
-import { DealDrawer, DealChip, BalanceLine } from '../components/ReceiptForm.jsx';
+import { DealDrawer, DealChip } from '../components/ReceiptForm.jsx';
 import { TIERS, seesPrice, balanceWords, can, NOTE_OPTIONS, RETURN_REASONS, RETURN_BASES } from '../lib/domain.js';
 import { money, qty, dt, dDate, friendlyError, pad, ymd } from '../lib/format.js';
 
@@ -92,6 +93,7 @@ export function CustomerLedger({ id }) {
         <div className="kpi" style={{ cursor: 'default' }}><div className="t"><span className={`${w.tone}-t2`}>{w.label === '预付' ? '当前客户无欠款，此为预付' : w.label}</span></div>
           {w.amount > 0 ? <BigNum size={26} className={`kv-num ${w.tone}-t2`}>{money(w.amount)} <small>XOF</small></BigNum> : <BigNum size={26} className="kv-num green-t2">✓</BigNum>}</div>
       </div>
+      {seesPrice(role) && <CustomerAr id={id} />}
       <div className="card">
         <div className="card-h"><h2>未结清的单 <span className="muted small">收款默认按这个顺序冲（最老的先冲）</span></h2></div>
         <Grid id="cust-open" rowKey={(d) => d.deal_id} rows={open} empty="全部结清 ✓" columns={[

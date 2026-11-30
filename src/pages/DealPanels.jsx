@@ -3,10 +3,10 @@ import { baseOf, regBase } from '../lib/optRegistry.js';
 import { RuleGear } from '../components/Rules.jsx';
 import { DocSettings } from '../components/SettingsPanels.jsx';
 import { showDone } from '../components/Done.jsx';
-import { DocPeek, DocNo } from '../components/DocPeek.jsx';
+import { DocNo } from '../components/DocPeek.jsx';
 // The panels of one deal. Each workflow step has its own panel: the action when it is the current step,
 // a read-only record once it has been pushed (待改 13). Every button calls exactly one SQL business function.
-import { OptChoice, OptNote, OptGear, optName, optSubmit } from '../components/Opts.jsx';
+import { OptChoice, OptNote, optName, optSubmit } from '../components/Opts.jsx';
 import PeoplePick from '../components/PeoplePick.jsx';
 import { useRepBlock } from '../components/DebtBanner.jsx';
 import { fmtPhone, telHref } from '../lib/phone.js';
@@ -14,15 +14,15 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import Grid from '../components/Grid.jsx';
 import { call, q } from '../db/client.js';
 import LineEntry, { newKey, finalizeLines, tierPrice, PromoTag } from '../components/LineEntry.jsx';
-import { DocActions, DocSheet, BalanceCopy, BalancePreview, FitDoc } from '../components/Doc.jsx';
+import { DocActions, DocSheet, BalancePreview, FitDoc } from '../components/Doc.jsx';
 import { BlActions } from '../components/Bl.jsx';
 import { flagAnomaly } from '../components/IssueReport.jsx';
-import ReceiptForm, { BalanceLine, VoidReceiptModal, RcvStatus , ReceiptDone } from '../components/ReceiptForm.jsx';
-import { Modal, Shared, tierOpt, Pill, CopyButton, copyToClipboard, PhotoInput, Thumb, OptionNote, DatePicker, BigNum, useApp, useData, useHistory, UndoBar, Info, FRow , PhoneInput, phoneValid, Bang, lowTip, Choice, Assumed, MoneyIn, AcctImpact, useKeep, clearKeep, DateTimeIn } from '../components/ui.jsx';
+import ReceiptForm, { VoidReceiptModal, ReceiptDone } from '../components/ReceiptForm.jsx';
+import { Modal, Shared, tierOpt, Pill, CopyButton, copyToClipboard, PhotoInput, Thumb, OptionNote, DatePicker, BigNum, useApp, useData, useHistory, UndoBar, Info, FRow , PhoneInput, phoneValid, Bang, lowTip, Choice, Assumed, MoneyIn, AcctImpact, useKeep, DateTimeIn } from '../components/ui.jsx';
 import { ImpactFor } from '../components/Impact.jsx';
 import PickTicks, { AssignBar } from '../components/PickTicks.jsx';
 import { ContactPick, useContacts, rememberContact, contactRole } from '../components/Contacts.jsx';
-import { can, whoCan, seesPrice, dealPriceVisible, NOTE_OPTIONS, SHIP_METHODS, PAY_METHODS, RETURN_REASONS, RETURN_BASES, FREIGHT_BASES, CONFIRM_METHODS, CHECK_RESULTS, priceLevel, getThresholds, balanceWords, TIERS } from '../lib/domain.js';
+import { can, whoCan, seesPrice, dealPriceVisible, NOTE_OPTIONS, SHIP_METHODS, PAY_METHODS, RETURN_REASONS, RETURN_BASES, FREIGHT_BASES, CONFIRM_METHODS, CHECK_RESULTS, priceLevel, getThresholds, TIERS } from '../lib/domain.js';
 import { money, qty, dt, dDate, today, pad, ymd, friendlyError } from '../lib/format.js';
 import { ModelLink, CustLink, EmpLink } from '../components/Archives.jsx';
 

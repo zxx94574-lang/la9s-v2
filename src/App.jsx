@@ -4,7 +4,7 @@ import { installScrollLayers } from './lib/scrollLayers.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { openDb, resetDemo, q, call, isPersistent, REAL, TEST, SERVER, serverMe, setCustomerSession, customerSession } from './db/client.js';
 import { logout } from './db/server.js';
-import { StaffLogin, doLogout } from './components/StaffLogin.jsx';
+import { StaffLogin } from './components/StaffLogin.jsx';
 import { CustomerLogin, GuestShop, MustChange } from './pages/Guest.jsx';
 import * as Q from './db/queries.js';
 import Kpi from './pages/Kpi.jsx';
@@ -38,6 +38,7 @@ import Todo, { todoFor, overdueList } from './pages/Todo.jsx';
 import { setLayoutEdit, useLayoutEdit } from './components/Layout.jsx';
 import Receipts from './pages/Receipts.jsx';
 import Balances, { CustomerLedger } from './pages/Balances.jsx';
+import Ar from './pages/Ar.jsx';
 import Stock from './pages/Stock.jsx';
 import Unmet from './pages/Unmet.jsx';
 import Materials from './pages/Materials.jsx';
@@ -152,6 +153,9 @@ export default function App() {
   useEffect(() => {
     const k = (e) => {
       if (e.key !== 'Escape' || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
+      // 手机 / 平板的侧栏开着：Esc 关侧栏（它是最上面那一层；以前这里什么都不做）
+      const sc = !document.querySelector('.overlay, .drawer-scrim, .menu, .per-menu, .dp-pop, .cell-pop, .ask-veil, .msheet, .ob-pal, .pe-win, .pe-tb') && document.querySelector('.scrim');
+      if (sc) { sc.click(); return; }
       if (document.querySelector('.overlay, .drawer-scrim, .menu, .per-menu, .dp-pop, .cell-pop, .ask-veil, .msheet, .ob-pal, .scrim, .pe-win, .pe-tb')) return;
       const a = document.activeElement;
       if (a && (a.closest('input, textarea, select, [contenteditable="true"]') || a.closest('.tw, .grid-wrap, .gtable'))) return;
@@ -302,6 +306,7 @@ export default function App() {
     case 'deal': view = <Deal id={id} key={id} />; break;
     case 'receipts': view = <Receipts preset={id} key={id || 'r'} />; break;
     case 'balances': view = <Balances />; break;
+    case 'ar': view = <Ar />; break;
     case 'customer': view = <CustomerLedger id={id} key={id} />; break;
     case 'stock': view = <Stock />; break;
     case 'count': view = <Bins tab="count" key="count" />; break;

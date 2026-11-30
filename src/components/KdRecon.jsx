@@ -5,7 +5,7 @@ import { hasAny, seesPrice } from '../lib/domain.js';
 import { baseOf } from '../lib/optRegistry.js';
 import React, { useMemo, useState } from 'react';
 import { q, call } from '../db/client.js';
-import { useApp, useData, Modal, FileDrop, Info, Assumed, Choice, Pill } from './ui.jsx';
+import { useApp, useData, Modal, FileDrop, Assumed, Choice, Pill } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { DealLink, CustLink } from './Archives.jsx';
 import { OptNote } from './Opts.jsx';

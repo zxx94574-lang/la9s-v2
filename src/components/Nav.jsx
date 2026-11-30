@@ -39,6 +39,7 @@ export const ITEMS = {
   stores: ['⌂', '客户门店', 'cust', ['admin', 'hotline', 'sales']],
   receipts: ['↙', '收款与冲账', 'fin', ['admin', 'finance', 'manager']],
   balances: ['₣', '客户总账 Balance', 'fin', ['admin', 'finance', 'manager', 'hotline', 'sales']],
+  ar: ['⚑', '应收与催账', 'fin', ['admin', 'finance', 'manager', 'sales_manager', 'hotline', 'sales']],   // 11-30 应收制度：看板 / 催账 / 备案 / 交接 / 扣款测算
   cash: ['⇄', '资金账户', 'fin', ['admin', 'finance', 'hotline', 'manager', 'sales']],
   kingdee: ['⇆', '金蝶同步', 'fin', ['admin', 'finance', 'manager']],
   stock: ['▦', '库存（实存/预占/可售）', 'wh', []],
@@ -66,7 +67,7 @@ export const HUBS = {
   replenish: [['replenish', '备货看板'], ['unmet', '未满足需求'], ['purchase', '物资申请'], ['po', '采购单与到货']],
   customers: [['customers', '客户档案'], ['stores', '门店']],
   hotline: [['hotline', '热线回访'], ['visits', '客户拜访']],
-  receipts: [['receipts', '收款与冲账'], ['balances', '客户总账'], ['cash', '资金账户']],
+  receipts: [['receipts', '收款与冲账'], ['balances', '客户总账'], ['ar', '应收与催账'], ['cash', '资金账户']],
   pricing: [['pricing', '物料与定价'], ['materials', '物料名称'], ['codes', '编码甄别']],
   report: [['report', '月报'], ['margin', '毛利分析'], ['poprofit', '按采购单利润'], ['kpi', '时效与准确率']],
   rules: [['rules', '规则参数'], ['options', '选项设置'], ['accounts', '账号管理'], ['decisions', '审批'], ['changes', '变更记录'], ['health', '系统健康']],

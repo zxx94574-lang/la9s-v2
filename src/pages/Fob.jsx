@@ -11,7 +11,7 @@ import CustomerSelect from '../components/CustomerSelect.jsx';
 import ModelPicker from '../components/ModelPicker.jsx';
 import { can, seesPrice, PAY_METHODS } from '../lib/domain.js';
 import { money, qty, dDate, dt, today, friendlyError } from '../lib/format.js';
-import { ModelLink, CustLink, EmpLink } from '../components/Archives.jsx';
+import { ModelLink, CustLink } from '../components/Archives.jsx';
 import { OptChoice } from '../components/Opts.jsx';
 import { ProdPick, PRODUCTS_SQL } from './Bins.jsx';
 

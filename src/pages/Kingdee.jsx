@@ -9,7 +9,7 @@ import { useApp, useData, Pill, Modal, DatePicker } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import { can, hasAny } from '../lib/domain.js';
 import { money, dDate, dt, today, friendlyError, qty } from '../lib/format.js';
-import { ModelLink, CustLink, EmpLink , DealLink} from '../components/Archives.jsx';
+import { ModelLink, CustLink, DealLink} from '../components/Archives.jsx';
 
 const ST = { await_receipt: ['待客户签收', 'gray'], ready: ['待录金蝶', 'amber'], saved: ['已保存', 'blue'], submitted: ['已提交 · 待审核', 'blue'], synced: ['已审核', 'green'], error: ['出错', 'red'], void: ['已撤销出库', 'gray'] };
 async function writeXlsx(name, sheet, head, rows) {

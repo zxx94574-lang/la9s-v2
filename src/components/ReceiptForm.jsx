@@ -3,10 +3,10 @@
 // · live preview sentence + before/after (待改 31) · info bar next to the modes (待改 32) · orders open in a drawer (待改 34)
 import { DealLink } from './Archives.jsx';
 import { regBase } from '../lib/optRegistry.js';
-import { OptChoice, OptNote, OptGear, optName, optSubmit, useOptList } from './Opts.jsx';
+import { OptChoice, OptGear, useOptList } from './Opts.jsx';
 import { ImpactFor } from './Impact.jsx';
 const VOID_WHY = ['金额输错', '小数点输错', '客户 / 订单选错', '重复登记', '客户没付成功'];
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, DatePicker, PhotoInput, Drawer, BigNum, Modal, FRow, Info, RateInput, Choice, Assumed, MoneyIn, useKeep, clearKeep } from './ui.jsx';

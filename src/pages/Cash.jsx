@@ -4,7 +4,7 @@
 import { RuleGear } from '../components/Rules.jsx';
 import { regBase } from '../lib/optRegistry.js';
 import { useControls, CONTROL_TABS, ControlPanels, ControlAlerts, RefundModal } from './CashControls.jsx';
-import { OptChoice, OptNote, OptGear, optName, optSubmit } from '../components/Opts.jsx';
+import { OptChoice } from '../components/Opts.jsx';
 import PublicHeld from '../components/PublicHeld.jsx';
 import RemitCard from '../components/Remit.jsx';
 import { CustLink } from '../components/Archives.jsx';
@@ -16,7 +16,7 @@ import { useApp, useData, Pill, Modal, PhotoInput, DatePicker, Thumb, BigNum, Ch
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';
 import { can, PAY_METHODS } from '../lib/domain.js';
-import { money, dDate, today, friendlyError, periodRange } from '../lib/format.js';
+import { money, dDate, today, friendlyError } from '../lib/format.js';
 import { MetricStrip } from '../components/Metric.jsx';
 
 export const EXPENSE_CATS = ['交通费（出租车 / Yango）', '话费 / 网费', '运费 / 清关', '房租', '工资 / 补贴', '餐费', '水电', '办公用品', '采购付款', '其他'];

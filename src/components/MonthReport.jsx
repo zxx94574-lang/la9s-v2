@@ -6,7 +6,7 @@ import React, { useMemo, useState } from 'react';
 import { q, call } from '../db/client.js';
 import { useApp, useData, Modal, MonthPicker, MoneyIn, Assumed } from './ui.jsx';
 import { RuleGear, useRuleValues, ruleNum } from './Rules.jsx';
-import { money, qty, today, friendlyError } from '../lib/format.js';
+import { qty, today, friendlyError } from '../lib/format.js';
 
 const N = (v) => Number(v || 0);
 const ymd = (v) => { if (!v) return ''; const x = v instanceof Date ? v : new Date(v); return isNaN(x) ? String(v).slice(0, 10) : x.toISOString().slice(0, 10); };

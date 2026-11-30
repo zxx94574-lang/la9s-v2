@@ -1,12 +1,12 @@
 import { showDone, DoneHost } from '../components/Done.jsx';
 import { baseOf, regBase } from '../lib/optRegistry.js';
-import { DocPeek, DocNo } from '../components/DocPeek.jsx';
+import { DocPeek } from '../components/DocPeek.jsx';
 // 采购单与到货 (Frank 2026-11-13, 待改 299 / 302) —— 国内初略版
 // 规矩: 采购单分「本地备货」「FOB」(一张单只有一种); 国内发了货才有采购单 → 没下推入库的部分一律算在途;
 // 到货时按箱勾「到了哪些箱」→ 一次下推一张采购入库单 (本地进 LA / 9S, FOB 进 FOB 仓); 少到的差额只有中方能关, 必须选结果 + 传凭证.
 // 箱单 (飞书「98.箱单 › 科特」里那种 Excel) 直接拖进来: 按内容认页签 (页签名字不可靠), 读需求批次 / 入仓号 / 每箱型号数量 / 单价 / 金蝶料号.
 import { OptChoice, OptNote } from '../components/Opts.jsx';
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { q, call } from '../db/client.js';
 import { useApp, useData, Pill, Modal, Info, PhotoInput, FileDrop, Drawer, Thumb, DatePicker, Choice, ConfirmBtn, usePeriod, PeriodBar } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
@@ -484,7 +484,7 @@ export function PurchaseTodo() {
   const td = today(); const in3 = new Date(Date.now() + 3 * 864e5).toISOString().slice(0, 10);
   const open = data.pos.filter((p) => p.status !== 'closed');
   const T = [];   // [谁, 紧急?, 做什么, 单子们, 点了干嘛]
-  const cn = role === 'cn_support' || role === 'admin', wh = role === 'manager' || role === 'admin';
+  const cn = role === 'cn_support' || role === 'admin', wh = hasAny(role, ['manager']);
   if (cn) data.reqs.forEach((r) => T.push({ g: 'req',  red: r.need_by && dDate(r.need_by) <= in3, what: `本地申请 ${r.req_no}「${r.title}」等国内下单${r.need_by ? `（要在 ${dDate(r.need_by)} 前到）` : ''}`, btn: '建采购单', run: () => setForm(fromRequest(r, r.lines || [])) }));
   if (cn) open.filter((p) => !p.boxes_n).forEach((p) => T.push({ g: 'info',  what: `${p.po_no} 还没有箱单：发货后把箱单 Excel 导进来，本地才知道每箱是什么`, po: p }));
   if (cn) open.filter((p) => !p.eta).forEach((p) => T.push({ g: 'info',  what: `${p.po_no} 没填预计到货日：问货代后填上`, po: p }));

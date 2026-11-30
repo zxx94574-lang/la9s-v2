@@ -1,17 +1,17 @@
-import { DocPeek, DocNo } from '../components/DocPeek.jsx';
+import { DocNo } from '../components/DocPeek.jsx';
 // 收款与冲账 (finance page, 待改 28–39): pick a customer → 未结清 / 已结清 tabs → same receipt form as inside the deal.
 // Receipt records are titled clearly, their 冲到 numbers open the order in a drawer, and 冲账情况 is one sentence.
 import React, { useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, Pill, Thumb, usePeriod, PeriodBar } from '../components/ui.jsx';
-import { ModelLink, CustLink, EmpLink } from '../components/Archives.jsx';
+import { CustLink } from '../components/Archives.jsx';
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';
 import { BalanceCopy } from '../components/Doc.jsx';
 import ReceiptForm, { DealDrawer, DealChip, BalanceLine, VoidReceiptModal, RcvStatus, rcvState, ReallocModal, verifyRcvAction , ReceiptDone } from '../components/ReceiptForm.jsx';
 import { can, PAY_METHODS } from '../lib/domain.js';
-import { money, dDate, friendlyError, periodRange } from '../lib/format.js';
+import { money, dDate, friendlyError } from '../lib/format.js';
 import { MetricStrip } from '../components/Metric.jsx';
 
 const N = (v) => Number(v || 0);

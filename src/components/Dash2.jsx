@@ -16,7 +16,7 @@ import { Fold, total, pctTone, Pct, ShareBar } from './DashBlocks.jsx';
 import PLTable from './PLTable.jsx';
 import { money, qty, dDate, today } from '../lib/format.js';
 import { Spark, weekly } from './MonthReport.jsx';
-import { TIERS, hasAny } from '../lib/domain.js';
+import { hasAny } from '../lib/domain.js';
 import { loadOpex, opexList } from '../lib/opex.js';
 
 const N = (v) => Number(v || 0);

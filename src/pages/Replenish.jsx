@@ -11,7 +11,7 @@ import { PoLink } from './Po.jsx';
 import Grid from '../components/Grid.jsx';
 import { can } from '../lib/domain.js';
 import { qty, dDate, friendlyError } from '../lib/format.js';
-import { ModelLink, CustLink, EmpLink } from '../components/Archives.jsx';
+import { ModelLink } from '../components/Archives.jsx';
 
 const N = (v) => Number(v || 0);
 export const PURPOSE = { local: ['本地备货', 'blue'], fob: ['FOB 客户货', 'amber'], mixed: ['混装：要人工分', 'red'], supplies: ['物资 / 工具', 'gray'], unknown: ['认不出（没写清楚）', 'gray'] };
