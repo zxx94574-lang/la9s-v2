@@ -141,7 +141,7 @@ export default function App() {
       const y = restore?.y || 0; window.scrollTo({ top: y });
       if (y > 0) { let n = 0; const t = setInterval(() => { n += 1; if (Math.abs(window.scrollY - y) < 4 || n > 25 || hist.current.list[hist.current.i] !== restore) return clearInterval(t); window.scrollTo({ top: y }); }, 120); }   // 页面数据还没出来时够不着, 多试几下
     };
-    let st; const sc = () => { clearTimeout(st); st = setTimeout(() => { const h = hist.current; if (h.list[h.i].hash === location.hash) h.list[h.i].y = window.scrollY; }, 120); };
+    let st; const sc = () => { clearTimeout(st); st = setTimeout(() => { const h = hist.current; if (h.list[h.i].hash === location.hash && !document.documentElement.classList.contains('layer-lock')) h.list[h.i].y = window.scrollY; }, 120); };   // 上层开着时页面锁在原位，不记 0
     window.addEventListener('hashchange', f); window.addEventListener('scroll', sc, { passive: true });
     return () => { window.removeEventListener('hashchange', f); window.removeEventListener('scroll', sc); };
   }, []);

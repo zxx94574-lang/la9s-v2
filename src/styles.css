@@ -2631,3 +2631,24 @@ main.content.zoom-open { animation-duration: .4s !important; }
   .content .pagehead .row.period-bar > .per-seg ~ * { order: -1; }
 }
 .nw { white-space: nowrap; }   /* 一小段字不许从中间断开（「最长 2 / 天」） */
+/* 11-30 滚动分层第二版（lib/scrollLayers.js）：
+   页面滑到底 / 顶不弹、不带动外面，手机上不误下拉刷新；每一层自己滚、滚到头不传给后面；高度用看得见的屏幕高 */
+html, body { overscroll-behavior-y: none; }
+.side, .drawer, .drawer-b, .overlay, .modal, .menu, .per-menu, .msheet, .msheet-b, .ask-pop, .dp-pop, .pe-body, .choice-list, .tw-on { overscroll-behavior: contain; }
+html.layer-lock { overflow: hidden; }
+html.layer-lock body { overflow: hidden; touch-action: none; }
+html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html.layer-lock .ask-veil, html.layer-lock .side.open, html.layer-lock .menu, html.layer-lock .choice-pop { touch-action: pan-y pinch-zoom; }
+.side { -webkit-overflow-scrolling: touch; touch-action: pan-y; }
+@supports (height: 100dvh) {
+  .side { height: 100dvh; }
+  .modal { max-height: 90dvh; }
+  .ask-pop { max-height: 84dvh; }
+  .pe-win { max-height: min(560px, calc(100dvh - 90px)); }
+  @media (max-width: 760px) {
+    .side { height: auto; top: 0; bottom: 0; }
+    .modal, .modal.wide { max-height: 94dvh; }
+    .overlay.center .modal { max-height: 86dvh; }
+    .choice-list { max-height: 50dvh; }
+    .pe-win { max-height: 55dvh; }
+  }
+}

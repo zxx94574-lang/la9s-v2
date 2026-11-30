@@ -1145,6 +1145,7 @@ export function useStickyPagehead() {
       const cur = document.querySelector('.content > .pagehead, .content .pagehead');
       if (cur !== el) { if (el) { el.classList.remove('stuck'); el.style.marginBottom = ''; } el = cur; stuck = false; }
       if (!el) return;
+      if (document.documentElement.classList.contains('layer-lock')) return;   // 上层开着时后面的页面被锁在原位（scrollY 暂时是 0），别把表头的「冻结」状态改掉，关掉才回得到原位置
       const y = window.scrollY;
       if (!stuck && y > 36) {
         const h0 = el.offsetHeight; el.classList.add('stuck'); const h1 = el.offsetHeight;
