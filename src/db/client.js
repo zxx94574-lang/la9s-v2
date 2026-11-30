@@ -71,7 +71,9 @@ export async function openDb(onProgress = () => {}) {
   onProgress('正在启动数据库…');
   const opts = await pgliteOptions();
   try {
-    db = new PGlite(DB_NAME, opts);   // 11-30 测试版也装真实数据自己录，跟真实版一样每次落盘
+    // 11-30 深检：以前每一句查询（连只读的）都等 IndexedDB 落盘完才返回，一句约 50 毫秒，一页几十句就是几秒。
+    // 现在：读不等落盘；会改数据的照旧等落盘完才算成功（下面 flush），所以存下来的保证和以前一样。
+    db = new PGlite(DB_NAME, { ...opts, relaxedDurability: true });
     await db.waitReady;
   } catch (e) {
     console.warn('IndexedDB unavailable, using memory', e);
@@ -98,6 +100,7 @@ export async function openDb(onProgress = () => {}) {
     org = await freshInstall(db);
   }
   if (REAL) await applyPacks(onProgress);
+  await flush();   // 装库 / 升级完，落盘了再放人进来
   return { org, persistent };
 }
 
@@ -190,7 +193,9 @@ async function wipe() {
 
 export async function resetDemo() {
   if (SERVER) throw new Error('线上环境不能一键重置');
-  return exclusive(async () => { await wipe(); org = await freshInstall(db); return org; });
+  const o = await exclusive(async () => { await wipe(); org = await freshInstall(db); return org; });
+  await flush();
+  return o;
 }
 
 export const getOrg = () => org;
@@ -201,7 +206,7 @@ export const isPersistent = () => persistent;
 export async function restoreDump(dump, onProgress = () => {}) {
   if (SERVER) throw new Error('线上版不能在浏览器里导入整库');
   const data = dump?.data; if (!data || typeof data !== 'object') throw new Error('这不是「导出整库」的 JSON 文件');
-  return exclusive(() => db.transaction(async (tx) => {
+  const out = await exclusive(() => db.transaction(async (tx) => {
     const cur = (await tx.query(`select table_name from information_schema.tables where table_schema = 'app' and table_type = 'BASE TABLE'`)).rows.map((r) => r.table_name);
     const names = cur.filter((t) => Array.isArray(data[t]));
     const newOrg = dump.org || data.orgs?.[0]?.id;
@@ -236,11 +241,23 @@ export async function restoreDump(dump, onProgress = () => {}) {
     await tx.query(`insert into public.demo_meta values ('restored', $1) on conflict (k) do update set v = excluded.v`, [JSON.stringify({ at: new Date().toISOString(), from: dump.exported_at, real: !!dump.real, tables: names.length, rows: stats.reduce((a, x) => a + x.n, 0) })]);
     return { tables: names.length, rows: stats.reduce((a, x) => a + x.n, 0), skipped: Object.keys(data).filter((k) => !cur.includes(k)) };
   }));
+  await flush();
+  return out;
 }
 
-export function q(sql, params = []) {
+// 把内存里的库写进浏览器存储，写完才返回
+export async function flush() {
+  if (SERVER || !db || !persistent) return;
+  try { if (db.fs?.syncToFs) await db.fs.syncToFs(); else await db.syncToFs(); } catch (e) { console.warn('flush failed', e); }
+}
+// 这句会不会改数据：不是 select / with 开头的一律算会；select 里调了会写的函数（volatile）也算会
+const needFlush = async (sql) => !/^\s*(select|with)\b/i.test(sql) || isWrite(sql);
+export async function q(sql, params = []) {
   if (SERVER) return srvExec(sql, params);
-  return exclusive(async () => (await db.query(sql, params)).rows);
+  const w = await needFlush(sql);
+  const rows = await exclusive(async () => (await db.query(sql, params)).rows);
+  if (w) await flush();
+  return rows;
 }
 
 // business action as the current demo role → goes through the permission checks in SQL
@@ -292,13 +309,16 @@ export async function call(role, sql, params = []) {
 }
 let viewWho = null;   // () => 正在以谁的身份看（名字）
 export const setViewWho = (fn) => { viewWho = fn; };
-function callAs(role, sql, params, onBehalf = '') {
+async function callAs(role, sql, params, onBehalf = '') {
   const uid = role === 'boss' && custUid ? custUid : USERS[role];
-  return exclusive(async () => {
+  const w = await needFlush(sql);
+  const rows = await exclusive(async () => {
     await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('app.on_behalf', $2, false)`, [uid, onBehalf]);
     try { return (await db.query(sql, params)).rows; }
     finally { await db.query(`select set_config('request.jwt.claim.sub', '', false), set_config('app.on_behalf', '', false)`); }
   });
+  if (w) await flush();
+  return rows;
 }
 
 export async function callValue(role, sql, params) {

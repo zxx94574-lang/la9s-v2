@@ -36,6 +36,25 @@ export function useAr() {
   }, [data]);
 }
 
+// 没了结的事（0111）：退货没批 / 没检 / 没对账、收货差异、没签收、收款没确认、多付挂着、有欠款本月没对账
+export const OPEN_KIND = {
+  return_wait: ['退货等中方批', '退货', '打开订单 → 退货那一步，中方批或不批'],
+  return_inspect: ['退货批了，货还没检', '退货', '打开订单 → 退货那一步，仓库检好货 / 坏货'],
+  return_recon: ['退货没跟客户对账', '退货', '打开订单 → 退货那一步，把退货后的 Balance 发给客户确认'],
+  disc_open: ['收货差异没处理', '差异', '打开订单 → 签收那一步，中方定认不认'],
+  unsigned: ['出库没签收', '签收', '跟客户确认收到的数量，在订单上填签收（没签收的单不能对账）'],
+  receipt_unverified: ['收款没确认到账', '收款', '到「收款与冲账」确认这笔钱到没到'],
+  prepaid: ['客户多付的钱挂着', '多付', '下次出库自动抵；客户要退就在客户页退款'],
+  no_statement: ['有欠款，本月没对账', '对账', '到「催账」页签给他发对账消息'],
+};
+const BLOCK_DUN = ['return_wait', 'disc_open', 'unsigned'];   // 这几种没处理，欠款数还会变，先别发对账
+export function useOpen() {
+  const { org, role, tick } = useApp();
+  const { data } = useData(() => call(role, `select * from app.ar_open_items($1)`, [org]), [org, role, tick]);
+  return data;
+}
+const dayTone = (d) => (d > 14 ? 'red' : d > 3 ? 'amber' : 'gray');
+
 const AgeBar = ({ ar }) => (ar.due > 0 ? <span className="ar-bar" title={BUCKETS.map((b, i) => `${b[2]} ${money(ar.buckets[i])}`).join('\n')}>
   {ar.buckets.map((v, i) => (v > 0 ? <i key={i} className={`ar-b${i}`} style={{ flexGrow: v }} /> : null))}</span> : null);
 const FilingPill = ({ c }) => <Pill tone={c.ar.alarm ? 'red' : FILING_TONE[c.hq_filing]}>{c.ar.alarm ? '未备案有欠款' : FILING[c.hq_filing]}</Pill>;
@@ -46,7 +65,7 @@ export default function Ar() {
   const [tab, setTabRaw] = useState(() => { try { return sessionStorage.getItem('la9s.ar.tab') || 'board'; } catch { return 'board'; } });
   const setTab = (k) => { setTabRaw(k); try { sessionStorage.setItem('la9s.ar.tab', k); } catch { /* */ } };
   const admin = role === 'admin';
-  const tabs = [['board', '应收看板'], ['dun', '催账'], ['filing', '备案'], hasAny(role, MANAGE) && ['handover', '交接'], admin && ['penalty', '扣款测算'], hasAny(role, ['finance']) && ['feishu', '飞书核对']].filter(Boolean);
+  const tabs = [['board', '应收看板'], ['open', '没了结的'], ['dun', '催账'], ['filing', '备案'], hasAny(role, MANAGE) && ['handover', '交接'], admin && ['penalty', '扣款测算'], hasAny(role, ['finance']) && ['feishu', '飞书核对']].filter(Boolean);
   const cur = tabs.some(([k]) => k === tab) ? tab : 'board';
   return (
     <>
@@ -56,6 +75,7 @@ export default function Ar() {
       <div className="tabs" style={{ marginBottom: 12 }}>{tabs.map(([k, l]) => <button type="button" key={k} className={cur === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       {!A ? <div className="empty">加载中…</div>
         : cur === 'board' ? <Board A={A} />
+          : cur === 'open' ? <OpenItems A={A} setTab={setTab} />
           : cur === 'dun' ? <Dun A={A} />
             : cur === 'filing' ? <Filing A={A} />
               : cur === 'handover' ? <Handover A={A} />
@@ -106,6 +126,45 @@ function Board({ A }) {
     </>);
 }
 
+// ───────── 没了结的：所有「半截的事」按挂了多久排，谁的客户、多少钱、下一步去哪 ─────────
+function OpenItems({ A, setTab }) {
+  const { go } = useApp();
+  const open = useOpen();
+  const [g, setG] = useState(''); const [who, setWho] = useState('');
+  if (!open) return <div className="empty">加载中…</div>;
+  const owners = [...new Map(open.filter((x) => x.owner_id).map((x) => [x.owner_id, x.owner])).entries()].map(([v, l]) => ({ v, l }));
+  const base = open.filter((x) => !who || (who === '-' ? !x.owner_id : x.owner_id === who));
+  const rows = base.filter((x) => !g || OPEN_KIND[x.kind]?.[1] === g).map((x, i) => ({ ...x, id: `${x.kind}-${x.customer_id}-${x.deal_id || ''}-${x.ref || ''}-${i}` }));
+  const grp = (k) => base.filter((x) => OPEN_KIND[x.kind]?.[1] === k);
+  const cell = (k, label, sub) => { const r = grp(k); const old = r.reduce((m, x) => Math.max(m, x.days), 0);
+    return { k: label, v: qty(r.length), unit: '件', sub: r.length ? `${sub} · 最久 ${old} 天` : sub, tone: r.some((x) => x.days > 14) ? 'red' : r.length ? 'amber' : null, on: g === k, onClick: () => setG(g === k ? '' : k) }; };
+  const todo = (x) => (x.deal_id ? go('deal/' + x.deal_id) : x.kind === 'no_statement' ? setTab('dun') : x.kind === 'receipt_unverified' ? go('receipts') : go('customer/' + x.customer_id));
+  const csv = async () => { await saveFile(`没了结的-${A.td}.csv`, new Blob(['\ufeff' + toCsv([['挂了几天', '什么事', 'Code', '客户', '负责销售', '订单', '单号', '金额 XOF', '从哪天起', '下一步'],
+    ...rows.map((x) => [x.days, OPEN_KIND[x.kind]?.[0], x.code, x.name, x.owner || '', x.biz_no || '', x.ref || '', x.amount ?? '', dDate(x.since), OPEN_KIND[x.kind]?.[2]])])], { type: 'text/csv;charset=utf-8' })); };
+  return (
+    <>
+      <SumBar items={[cell('退货', '退货没走完', '没批 / 没检 / 没对账'), cell('差异', '收货差异', '客户说数量不对'), cell('签收', '出库没签收', '超过 2 天'),
+        cell('收款', '收款没确认', '超过 2 天'), cell('多付', '多付的钱挂着', `${money(grp('多付').reduce((t, x) => t + N(x.amount), 0))} XOF`), cell('对账', '本月没对账', '有欠款的客户')]}
+        note={<>账对不上，几乎都是因为这里的事拖着没做完。每件写了挂了几天、下一步去哪，做完自动从这里消失。</>} />
+      <div className="card"><div className="card-h"><h2>{rows.length} 件没了结 <span className="muted small">挂得最久的排最前</span></h2>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><Choice value={who} onChange={setWho} options={[...owners, { v: '-', l: '没人负责的' }]} flat={false} placeholder="全部销售员" empty="全部销售员" />
+          <button type="button" className="btn sm" disabled={!rows.length} onClick={csv}>导出 CSV</button></div></div>
+        <Grid id="ar-open" pin="name" mFirst={['days', 'what']} rows={rows} empty="没有拖着的事 ✓" onRowClick={todo} columns={[
+          { key: 'days', label: '挂了', w: 84, type: 'number', value: (x) => x.days, render: (x) => <Pill tone={dayTone(x.days)}>{x.days} 天</Pill> },
+          { key: 'what', label: '什么事', w: 190, value: (x) => OPEN_KIND[x.kind]?.[0], render: (x) => <b>{OPEN_KIND[x.kind]?.[0]}</b> },
+          { key: 'name', label: '客户', w: 170, render: (x) => <CustLink id={x.customer_id} name={x.name} /> },
+          { key: 'owner', label: '负责销售', w: 90, render: (x) => (x.owner_id ? <EmpLink id={x.owner_id} name={x.owner} /> : <span className="muted">没人</span>) },
+          { key: 'amount', label: '金额 XOF', w: 120, type: 'money', value: (x) => N(x.amount), render: (x) => (x.amount != null ? money(x.amount) : '') },
+          { key: 'biz_no', label: '订单', w: 130, render: (x) => (x.deal_id ? <DealLink id={x.deal_id} no={x.biz_no} /> : '') },
+          { key: 'next', label: '下一步', w: 330, sortable: false, value: (x) => OPEN_KIND[x.kind]?.[2], render: (x) => <span className="small">{OPEN_KIND[x.kind]?.[2]}</span> },
+          { key: 'ref', label: '单号', w: 120 },
+          { key: 'since', label: '从哪天起', w: 100, render: (x) => dDate(x.since) },
+          { key: 'code', label: '编码', w: 78, render: (x) => <span className="mono">{x.code}</span> },
+        ]} foot={(rs) => ({ what: `${rs.length} 件` })} />
+      </div>
+    </>);
+}
+
 // ───────── 催账：勾客户 → 生成消息 → 复制到群 / 导出待发名单 → 标已发 → 客户确认留证据 ─────────
 function Dun({ A }) {
   const { org, role, toast, refresh, tick } = useApp();
@@ -114,16 +173,20 @@ function Dun({ A }) {
   const [sel, setSel] = useState(() => new Set()); const [tplOpen, setTplOpen] = useState(false); const [confirm, setConfirm] = useState(null); const [back, setBack] = useState(false);
   const [busy, setBusy] = useState(false);
   const { data: sts } = useData(() => q(`select s.*, c.code, c.name from app.ar_statements s join app.customers c on c.id = s.customer_id where s.org_id = $1 and s.created_at > now() - interval '45 days' order by s.created_at desc, s.due desc`, [org]), [org, tick]);
+  const open = useOpen();
+  const blocked = useMemo(() => { const m = new Map(); for (const x of open || []) if (BLOCK_DUN.includes(x.kind)) m.set(x.customer_id, [...(m.get(x.customer_id) || []), OPEN_KIND[x.kind][0]]); return m; }, [open]);
   const tpl = A.tpls[lang] || DUN_TPL[lang];
   const groupOf = (c) => c.whatsapp_group || shortName(c.name);
   const cand = A.list.filter((c) => c.due >= Math.max(1, N(min)) && (c.oldest ?? 0) >= N(minAge) && (!fresh || !c.last_statement)).sort((x, y) => y.due - x.due);
-  const picked = cand.filter((c) => sel.has(c.id));
-  const tgl = (id) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const allOn = cand.length > 0 && cand.every((c) => sel.has(c.id));
+  const picked = cand.filter((c) => sel.has(c.id) && !blocked.has(c.id));
+  const tgl = (id) => !blocked.has(id) && setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
+  const free = cand.filter((c) => !blocked.has(c.id));
+  const allOn = free.length > 0 && free.every((c) => sel.has(c.id));
   const make = async () => {
     setBusy(true);
     try {
-      const rows = picked.map((c) => ({ customer_id: c.id, total: c.total, paid: c.total - c.due, due: c.due, lang, group_name: groupOf(c), message: dunMessage(tpl, lang, { ...c, paid: c.total - c.due }, A.td) }));
+      const net = (c) => c.total - N(c.returned);   // 累计采购要扣掉退货，不然退的货会被算成「已付」
+      const rows = picked.map((c) => ({ customer_id: c.id, total: net(c), paid: net(c) - c.due, due: c.due, lang, group_name: groupOf(c), message: dunMessage(tpl, lang, { ...c, total: net(c), paid: net(c) - c.due }, A.td) }));
       const b = await callValue(role, `select app.ar_statement_batch($1,$2,$3)`, [org, A.td, JSON.stringify(rows)]);
       toast(`已生成 ${rows.length} 条催账消息（批次 ${b}），在下面逐条复制到客户群`); setSel(new Set()); refresh();
     } catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(false); }
@@ -148,10 +211,11 @@ function Dun({ A }) {
             <button type="button" className="btn primary" disabled={!picked.length || busy} title={picked.length ? '' : '先在下面勾选客户'} onClick={make}>{picked.length ? `生成 ${picked.length} 条消息` : '生成消息'}</button>
           </div>
           <Grid id="ar-dun-pick" noTools maxHeight={360} rows={cand} empty="没有符合条件的客户" columns={[
-            { key: 'on', label: <input type="checkbox" aria-label="全选" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(cand.map((c) => c.id)))} />, w: 44, sortable: false, render: (c) => <input type="checkbox" aria-label={`选 ${c.name}`} checked={sel.has(c.id)} onChange={() => tgl(c.id)} onClick={(e) => e.stopPropagation()} /> },
+            { key: 'on', label: <input type="checkbox" aria-label="全选" checked={allOn} onChange={() => setSel(allOn ? new Set() : new Set(free.map((c) => c.id)))} />, w: 44, sortable: false, render: (c) => <input type="checkbox" aria-label={`选 ${c.name}`} disabled={blocked.has(c.id)} checked={sel.has(c.id) && !blocked.has(c.id)} onChange={() => tgl(c.id)} onClick={(e) => e.stopPropagation()} /> },
             { key: 'code', label: '编码', w: 78, render: (c) => <b className="mono">{c.code}</b> },
             { key: 'name', label: '客户', w: 170, render: (c) => <CustLink id={c.id} name={c.name} /> },
             { key: 'due', label: '未付 XOF', w: 120, type: 'money', value: (c) => c.due, render: (c) => <b className="red-t2">{money(c.due)}</b> },
+            { key: 'block', label: '能不能发', w: 200, value: (c) => (blocked.has(c.id) ? '先处理' : '可以'), render: (c) => (blocked.has(c.id) ? <Pill tone="red" title="这些没处理完，欠款数还会变，现在发对账客户会不认。到「没了结的」页签处理">先处理：{[...new Set(blocked.get(c.id))].join('、')}</Pill> : <Pill tone="green">可以发</Pill>) },
             { key: 'oldest', label: '最老', w: 80, type: 'number', value: (c) => c.oldest ?? '', render: (c) => (c.oldest == null ? '' : `${c.oldest} 天`) },
             { key: 'group', label: 'WhatsApp 群名', w: 190, value: groupOf, render: (c) => <GroupCell c={c} /> },
             { key: 'last_statement', label: '上次对账', w: 150, value: (c) => c.last_statement || '', render: (c) => (c.last_statement ? <>{dDate(c.last_statement)} <Pill tone={ST[c.last_statement_status]?.[0]}>{ST[c.last_statement_status]?.[1]}</Pill></> : <span className="muted">没发过</span>) },
@@ -319,7 +383,10 @@ function Handover({ A }) {
     left join app.employees f on f.id = h.from_employee_id left join app.employees t on t.id = h.to_employee_id left join app.employees s on s.id = h.supervisor_employee_id where h.org_id = $1 order by h.created_at desc limit 50`, [org])]), [org, tick]);
   const [from, setFrom] = useState(''); const [to, setTo] = useState(''); const [sup, setSup] = useState(''); const [note, setNote] = useState(''); const [open, setOpen] = useState(null); const [rej, setRej] = useState('');
   const emps = (data?.[0] || []).map((e) => ({ v: e.id, l: e.short_name || e.full_name }));
+  const openAll = useOpen();
+  const openN = (cid) => (openAll || []).filter((x) => x.customer_id === cid && x.kind !== 'no_statement').length;
   const mine = A.list.filter((c) => c.owner_id === from).sort((x, y) => y.due - x.due);
+  const mineOpen = mine.reduce((t, c) => t + openN(c.id), 0);
   const canDecide = hasAny(role, ['country_manager']);
   const submit = async () => { try { await call(role, `select app.ar_handover_submit($1,$2,$3,$4,$5)`, [org, from, to, sup || null, note]); toast('交接提交了，等国家经理 / 中方审核；审核通过客户才移给接任人'); setFrom(''); setTo(''); setNote(''); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   const decide = async (h, ok) => { try { await call(role, `select app.ar_handover_decide($1,$2,$3)`, [h.id, ok, ok ? null : rej]); toast(ok ? `${h.from_name} 名下的客户已移给 ${h.to_name}` : '交接退回了'); setOpen(null); setRej(''); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
@@ -343,7 +410,9 @@ function Handover({ A }) {
             { key: 'last_statement', label: '最近对账', w: 110, render: (c) => dDate(c.last_statement) || <span className="red-t2">没对过</span> },
             { key: 'last_confirmed', label: '客户确认过', w: 110, render: (c) => dDate(c.last_confirmed) || <span className="muted">没有</span> },
             { key: 'last_collect', label: '最近催收', w: 110, render: (c) => dDate(c.last_collect) },
+            { key: 'open', label: '没了结', w: 90, type: 'number', value: (c) => openN(c.id), render: (c) => (openN(c.id) ? <Pill tone="red">{openN(c.id)} 件</Pill> : '') },
           ]} />
+          {mineOpen > 0 && <div className="ar-alarm" role="alert" style={{ marginTop: 10 }}><b>他名下还有 {mineOpen} 件没了结的事</b>（退货、差异、没签收、多付…）。交接前先在「没了结的」页签里选他的名字，一件一件处理完；带着半截的事交出去，接任的人对不上账。</div>}
         </>}
         <div className="actbar" style={{ marginTop: 12 }}><button type="button" className="btn primary" disabled={!from || !to} title="先选交出的人和接任的人" onClick={submit}>提交交接</button></div></div></div>
       <div className="card"><div className="card-h"><h2>交接记录</h2></div>
@@ -498,8 +567,10 @@ export function CustomerAr({ id }) {
        from app.deals d where d.customer_id = $1 and d.credit_released_at is not null order by d.credit_released_at desc limit 20`, [id]),
     q(Q.employees, [org])]), [id, org, tick]);
   const [filing, setFiling] = useState(false); const [add, setAdd] = useState(null);
+  const openAll = useOpen();
   const c = A?.list.find((x) => x.id === id);
   if (!c || !data) return null;
+  const mine = (openAll || []).filter((x) => x.customer_id === id);
   const [sts, cols, rels, emps] = data;
   const saveCol = async () => { try { await call(role, `select app.ar_collection_add($1,$2)`, [id, JSON.stringify(add)]); toast('催收记录记下了'); setAdd(null); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
@@ -508,6 +579,7 @@ export function CustomerAr({ id }) {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button type="button" className="btn sm" onClick={() => setFiling(true)}>备案 / 额度</button><button type="button" className="btn sm" onClick={() => setAdd({ on_date: today(), method: '电话' })}>＋ 催收记录</button></div></div>
       <div className="card-b">
         {c.ar.alarm && <div className="ar-alarm" role="alert"><b>没备案却有欠款 {money(c.due)} XOF。</b>制度：没备案的客户一律现结。</div>}
+        {mine.length > 0 && <div className="ar-open"><b>{mine.length} 件没了结</b>{mine.map((x, i) => <div key={i} className="ar-line"><Pill tone={dayTone(x.days)}>{x.days} 天</Pill><b>{OPEN_KIND[x.kind]?.[0]}</b>{x.deal_id && <DealLink id={x.deal_id} no={x.biz_no} />}{x.amount != null && <span>{money(x.amount)}</span>}<span className="small muted">{OPEN_KIND[x.kind]?.[2]}</span></div>)}</div>}
         <div className="ar-buckets">{BUCKETS.map((b, i) => <div key={i}><span className="muted small">{b[2]}</span><b className={c.ar.buckets[i] && BT[i] ? `${BT[i]}-t2` : ''}>{c.ar.buckets[i] ? money(c.ar.buckets[i]) : '—'}</b></div>)}
           <div><span className="muted small">超范围</span><b className={c.ar.outAmt ? 'red-t2' : ''}>{c.ar.outAmt ? money(c.ar.outAmt) : '—'}</b></div></div>
         <div className="ar-two" style={{ marginTop: 12 }}>

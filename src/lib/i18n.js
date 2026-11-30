@@ -17,6 +17,7 @@ const D = {
   '联动工资': ['Pay link', 'Lien avec la paie'], '时效准确奖扣': ['KPI bonus/penalty', 'Prime/pénalité KPI'], '重算时效准确奖扣': ['Recalc KPI bonus', 'Recalculer prime KPI'], '时效达标': ['On-time', 'Dans les délais'], '找货被改': ['Pick corrections', 'Corrections préparation'], '奖扣 XOF': ['Bonus XOF', 'Prime XOF'], '怎么算的': ['How', 'Calcul'],
   '放外面': ['Show as chip', 'En bouton'], '不卖': ['Not sold', 'Non vendu'], '种类：顺序 / 放外面 / 不卖': ['Types: order / chips / not sold', 'Types : ordre / boutons / non vendus'],
   // 11-30 应收与催账
+  '没了结的': ['Open items', 'En suspens'], '出库没签收': ['Unsigned', 'Non signés'], '收款没确认': ['Unverified', 'Non vérifiés'], '多付的钱挂着': ['Overpaid', 'Trop-perçu'], '本月没对账': ['No statement', 'Sans relevé'], '可以发': ['OK to send', 'OK'],
   '应收与催账': ['Receivables', 'Créances'], '应收看板': ['Overview', 'Vue d’ensemble'], '催账': ['Reminders', 'Relances'], '备案': ['HQ filing', 'Dossier HQ'], '交接': ['Handover', 'Passation'],
   '扣款测算': ['Penalty calc', 'Calcul des pénalités'], '飞书核对': ['Feishu check', 'Contrôle Feishu'], '未付总额': ['Total due', 'Total dû'], '超额度': ['Over limit', 'Hors plafond'],
   '未备案却有欠款': ['Unfiled but owing', 'Non déclaré avec dette'], '多付待处理': ['Overpaid', 'Trop-perçu'], '未备案': ['Not filed', 'Non déclaré'], '审批中': ['Pending', 'En cours'], '已备案': ['Filed', 'Déclaré'], '已驳回': ['Rejected', 'Refusé'],
