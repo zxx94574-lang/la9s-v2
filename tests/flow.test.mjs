@@ -112,7 +112,7 @@ test('撤销出库（发货失败）：货回原仓并重新预占，应收冲�
   const ship2 = await t.shipAll(d);
   assert.equal(await t.due(d), 0, '再次出库时预付自动抵扣');
   assert.equal(await t.balance(t.ids.camaraAbobo), 0);
-  await t.as(U.manager, `select app.mark_received($1)`, [ship2]);
+  await t.as(U.admin, `select app.mark_received($1)`, [ship2]);
   await rejects(t.as(U.manager, `select app.void_shipment($1,'x')`, [ship2]), /已签收/);
 });
 

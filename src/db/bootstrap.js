@@ -324,7 +324,7 @@ export async function seedDemo(db) {
 
   // 金蝶: 第一张已出库单签收 → 已保存待提交
   const ob = (await db.query(`select k.id, k.shipment_id from app.kingdee_outbox k order by k.updated_at limit 2`)).rows;
-  for (const o of ob) await as(USERS.hotline, `select app.mark_received($1)`, [o.shipment_id]);
+  for (const o of ob) await as(USERS.admin, `select app.mark_received($1)`, [o.shipment_id]);
   if (ob[0]) await as(USERS.finance, `select app.kd_step($1,'save','XSCKD-DEMO-0001')`, [ob[0].id]);
 
   // ── 0014 演示 (虚构): 销售询单 (一张自动通过、一张等审批)、采购 / 物资申请、采购备注识别、打卡地点和打卡记录 ──

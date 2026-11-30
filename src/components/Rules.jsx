@@ -4,7 +4,7 @@
 //   home = 主位置: page = 页面路由 (总表「去设置 ›」跳过去并自动打开那里的 ⚙); step = 在每张订单的某一步 (没有固定页面, 总表里就地改).
 import React, { useEffect, useRef, useState } from 'react';
 import { q, call } from '../db/client.js';
-import { useApp, useData, MoneyIn, usePopBus, useOutside, Info, Assumed } from './ui.jsx';
+import { useApp, useData, MoneyIn, usePopBus, useOutside, Info, Assumed, Modal } from './ui.jsx';
 import { WorkMap, AREAS, AREA, goArea } from './WorkMap.jsx';
 import { PermPanel, ExportPanel, DocSettings } from './SettingsPanels.jsx';
 import { IconLibrary } from './Icons.jsx';
@@ -43,7 +43,7 @@ export const RULES = [
   ['wo.max', 'writeoff_rules', 'max_xof', '抹零：一张单最多抹多少', 100, 'XOF', 'num', { step: '每张单的「收款」' }],
   ['draft.lines', 'draft_rules', 'min_lines', '草稿：选了客户、填够几行才自动存', 5, '行', 'num', { page: 'orders', anchor: 'orders-drafts', where: '订单总览 · 草稿' }],
   ['draft.days', 'draft_rules', 'days', '草稿：几天没人动自动删', 7, '天', 'num', { page: 'orders', anchor: 'orders-drafts', where: '订单总览 · 草稿' }],
-  ['po.eta_days', 'po_rules', 'eta_days', '采购单：预计到港前几天开始提醒仓库 / 国内采购', 7, '天', 'num', { page: 'po', where: '采购单与到货' }],
+  ['po.remind_days', 'po_rules', 'remind_days', '采购单：预计到港前几天开始提醒仓库 / 国内采购', 7, '天', 'num', { page: 'po', where: '采购单与到货' }],
   ['want.days', 'want_rules', 'days', '想要：登记后几天还没到货就失效', 14, '天', 'num', { page: 'unmet', anchor: 'wants', where: '未满足需求 · 想要' }],
   ['price.warn', 'price_rules', 'warn_pct', '改价：单价偏离档位价超过多少标黄（要留意）', 5, '%', 'num', { page: 'pricing', anchor: 'pricing-rules', where: '物料与定价' }],
   ['price.odd', 'price_rules', 'odd_pct', '改价：单价偏离客户档位价超过多少算「异价单」', 10, '%', 'num', { page: 'pricing', anchor: 'pricing-rules', where: '物料与定价' }],
@@ -97,7 +97,7 @@ export const META = {
   'price.cny': { area: 'quote', short: '人民币报价只给 S 档', src: 'Frank 11-18 定', apply: '建报价选人民币时', effect: '非 S 档客户不让选，中方可单张破例' },
   'draft.lines': { area: 'quote', short: '草稿自动存 · 至少几行', src: '新订单页', apply: '选了客户、填够这么多行', effect: '自动存成草稿' },
   'draft.days': { area: 'quote', short: '草稿几天没动自动删', src: '订单总览 · 草稿', apply: '所有草稿', effect: '到天数自动删掉' },
-  'po.eta_days': { area: 'po', short: '到港前几天提醒', src: '采购单预计到港日', apply: '没收完的采购单', effect: '进仓库主管 / 国内采购的待办' },
+  'po.remind_days': { area: 'po', short: '到港前几天提醒', src: '采购单预计到港日', apply: '没收完的采购单', effect: '进仓库主管 / 国内采购的待办' },
   'want.days': { area: 'po', short: '想要几天失效', src: '登记想要 / 下单没供够', apply: '每一条想要', effect: '过期不再算进备货，到货也不再问', me: true },
   'check.qty': { area: 'ship', short: '必抽检 · 一行数量 >', src: 'Claude 先定', apply: '复检时每一行', effect: '这一行必须选抽检结果才能勾', me: 1 },
   'check.price': { area: 'ship', short: '必抽检 · 单价 >', src: 'Claude 先定', apply: '复检时每一行', effect: '同上', me: 1 },

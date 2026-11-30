@@ -139,7 +139,7 @@ export default function Todo() {
       (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status in ('ordered','shipped') and r.eta is not null and r.eta <= current_date + 5) as pr_eta,
       (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status = 'submitted') as pr_new,
       (select count(*) from app.purchase_orders po where po.org_id = $1 and po.status = 'open' and po.eta is not null
-         and po.eta <= current_date + coalesce((select (value->>'eta_days')::int from app.org_settings where org_id = $1 and key = 'po_rules'), 7)
+         and po.eta <= current_date + coalesce((select nullif(value->>'remind_days', '')::int from app.org_settings where org_id = $1 and key = 'po_rules'), 7)
          and exists (select 1 from app.po_lines l where l.po_id = po.id and l.qty_received + l.closed_qty < l.qty)) as po_eta,
       (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status in ('submitted','draft') and r.offered_at is null and r.kind <> 'supplies') as cn_offer,
       (select count(*) from app.v_po_ledger g where g.org_id = $1 and g.goods_cny > g.paid_cny + 0.5) as cn_unpaid,

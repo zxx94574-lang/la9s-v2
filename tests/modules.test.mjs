@@ -123,7 +123,7 @@ test('金蝶三步: 签收后才能保存; 保存要单号; 提交和审核不�
   await t.shipAll(d);
   const o = (await t.one(`select k.id, k.shipment_id from app.kingdee_outbox k join app.shipments s on s.id=k.shipment_id where s.deal_id=$1`, [d]));
   await rejects(t.as(U.finance, `select app.kd_step($1,'save','XSCK1')`, [o.id]), /签收后/);
-  await t.as(U.hotline, `select app.mark_received($1)`, [o.shipment_id]);
+  await t.as(U.admin, `select app.mark_received($1)`, [o.shipment_id]);
   await rejects(t.as(U.finance, `select app.kd_step($1,'save','')`, [o.id]), /单号/);
   await t.as(U.finance, `select app.kd_step($1,'save','XSCK1')`, [o.id]);
   await t.as(U.manager, `select app.kd_step($1,'submit')`, [o.id]);

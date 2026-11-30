@@ -131,7 +131,7 @@ test('分批出库 20 + 40：库存、预占、应收各只记一次；发货信
   assert.equal(await t.balance(t.ids.camaraAbobo), 60 * 3300);
   const ob = await t.one(`select status from app.kingdee_outbox where shipment_id=$1`, [s1]);
   assert.equal(ob.status, 'await_receipt');
-  await t.as(U.hotline, `select app.mark_received($1)`, [s1]);
+  await t.as(U.admin, `select app.mark_received($1)`, [s1]);
   assert.equal((await t.one(`select status from app.kingdee_outbox where shipment_id=$1`, [s1])).status, 'ready');
 });
 
