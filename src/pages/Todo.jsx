@@ -325,6 +325,7 @@ function OpenReturns() {
         <div><span className="pill red">↩ 退货没走完</span> <b style={{ fontSize: 15 }}>{r.customer_name}</b></div>
         <div className="small muted"><DealLink id={r.deal_id} no={r.rt_no} /> · 原单 {r.biz_no} · 收货 {r.received_at ? dt(r.received_at) : dt(r.requested_at)}</div>
       </div>
-      <Pill tone={P[r.pending]?.[1] || 'gray'}>{P[r.pending]?.[0] || r.pending}</Pill>
+      {r.pending === 'reconcile' && r.decided_at ? (dDate(r.decided_at) < today() ? <Pill tone="red">超过当天没对账 · 这位客户出不了货</Pill> : <Pill tone="amber">今天要跟客户对清（要凭证）</Pill>)
+        : <Pill tone={P[r.pending]?.[1] || 'gray'}>{P[r.pending]?.[0] || r.pending}</Pill>}
     </div>));
 }

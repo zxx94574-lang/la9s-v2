@@ -1363,7 +1363,7 @@ function ReturnRecon({ r, deal, act, role }) {
                 onClick={() => act('退货对账完成，这张退货单结束', `select app.return_reconciled($1,$2)`, [r.id, reconProof]).then(() => setReconProof(''), () => {})}>对账完成 ✓</button>
             </div>
           ) : <div className="hint">等热线 / 主管放客户对账凭证并点对账完成。</div>}
-          {!doneRecon && <div className="hint" style={{ marginTop: 6 }}>对完账这张退货单才算完成，没对完会一直挂在待办里。{!allInspected ? '还有没检验完的行：不影响对账完成，会单独挂在仓库待办里。' : ''}</div>}
+          {!doneRecon && <div className="hint" style={{ marginTop: 6 }}><b>退货必须批准当天跟客户对清、留凭证。</b>过了当天没对完，这位客户出不了货，直到对清（中方可放行）。{!allInspected ? '还有没检验完的行：不影响对账完成，会单独挂在仓库待办里。' : ''}</div>}
           {doneRecon && !allInspected && <div className="why" style={{ marginTop: 6 }}>账已对完；还有行没检验 → 到上面 ② 的「检验」里填好货 / 坏货数量</div>}
         </div>
       )}

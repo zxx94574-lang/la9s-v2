@@ -40,7 +40,7 @@ export function useAr() {
 export const OPEN_KIND = {
   return_wait: ['退货等中方批', '退货', '打开订单 → 退货那一步，中方批或不批'],
   return_inspect: ['退货批了，货还没检', '退货', '打开订单 → 退货那一步，仓库检好货 / 坏货'],
-  return_recon: ['退货没跟客户对账', '退货', '打开订单 → 退货那一步，把退货后的 Balance 发给客户确认'],
+  return_recon: ['退货没跟客户对账', '退货', '打开订单 → 退货那一步，把退货后的 Balance 发给客户，放客户确认截图，点「对账完成」。必须批准当天做完；过了当天这位客户出不了货'],
   disc_open: ['收货差异没处理', '差异', '打开订单 → 签收那一步，中方定认不认'],
   unsigned: ['出库没签收', '签收', '跟客户确认收到的数量，在订单上填签收（没签收的单不能对账）'],
   receipt_unverified: ['收款没确认到账', '收款', '到「收款与冲账」确认这笔钱到没到'],
@@ -54,6 +54,9 @@ export function useOpen() {
   return data;
 }
 const dayTone = (d) => (d > 14 ? 'red' : d > 3 ? 'amber' : 'gray');
+// 退货对账必须当天：过了批准那天就是红的
+const itemTone = (x) => (x.kind === 'return_recon' ? (x.days >= 1 ? 'red' : 'amber') : dayTone(x.days));
+const itemName = (x) => (x.kind === 'return_recon' && x.days >= 1 ? '退货超过当天没对账' : OPEN_KIND[x.kind]?.[0]);
 
 const AgeBar = ({ ar }) => (ar.due > 0 ? <span className="ar-bar" title={BUCKETS.map((b, i) => `${b[2]} ${money(ar.buckets[i])}`).join('\n')}>
   {ar.buckets.map((v, i) => (v > 0 ? <i key={i} className={`ar-b${i}`} style={{ flexGrow: v }} /> : null))}</span> : null);
@@ -137,7 +140,7 @@ function OpenItems({ A, setTab }) {
   const rows = base.filter((x) => !g || OPEN_KIND[x.kind]?.[1] === g).map((x, i) => ({ ...x, id: `${x.kind}-${x.customer_id}-${x.deal_id || ''}-${x.ref || ''}-${i}` }));
   const grp = (k) => base.filter((x) => OPEN_KIND[x.kind]?.[1] === k);
   const cell = (k, label, sub) => { const r = grp(k); const old = r.reduce((m, x) => Math.max(m, x.days), 0);
-    return { k: label, v: qty(r.length), unit: '件', sub: r.length ? `${sub} · 最久 ${old} 天` : sub, tone: r.some((x) => x.days > 14) ? 'red' : r.length ? 'amber' : null, on: g === k, onClick: () => setG(g === k ? '' : k) }; };
+    return { k: label, v: qty(r.length), unit: '件', sub: r.length ? `${sub} · 最久 ${old} 天` : sub, tone: r.some((x) => itemTone(x) === 'red') ? 'red' : r.length ? 'amber' : null, on: g === k, onClick: () => setG(g === k ? '' : k) }; };
   const todo = (x) => (x.deal_id ? go('deal/' + x.deal_id) : x.kind === 'no_statement' ? setTab('dun') : x.kind === 'receipt_unverified' ? go('receipts') : go('customer/' + x.customer_id));
   const csv = async () => { await saveFile(`没了结的-${A.td}.csv`, new Blob(['\ufeff' + toCsv([['挂了几天', '什么事', 'Code', '客户', '负责销售', '订单', '单号', '金额 XOF', '从哪天起', '下一步'],
     ...rows.map((x) => [x.days, OPEN_KIND[x.kind]?.[0], x.code, x.name, x.owner || '', x.biz_no || '', x.ref || '', x.amount ?? '', dDate(x.since), OPEN_KIND[x.kind]?.[2]])])], { type: 'text/csv;charset=utf-8' })); };
@@ -150,8 +153,8 @@ function OpenItems({ A, setTab }) {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><Choice value={who} onChange={setWho} options={[...owners, { v: '-', l: '没人负责的' }]} flat={false} placeholder="全部销售员" empty="全部销售员" />
           <button type="button" className="btn sm" disabled={!rows.length} onClick={csv}>导出 CSV</button></div></div>
         <Grid id="ar-open" pin="name" mFirst={['days', 'what']} rows={rows} empty="没有拖着的事 ✓" onRowClick={todo} columns={[
-          { key: 'days', label: '挂了', w: 84, type: 'number', value: (x) => x.days, render: (x) => <Pill tone={dayTone(x.days)}>{x.days} 天</Pill> },
-          { key: 'what', label: '什么事', w: 190, value: (x) => OPEN_KIND[x.kind]?.[0], render: (x) => <b>{OPEN_KIND[x.kind]?.[0]}</b> },
+          { key: 'days', label: '挂了', w: 84, type: 'number', value: (x) => x.days, render: (x) => <Pill tone={itemTone(x)}>{x.days} 天</Pill> },
+          { key: 'what', label: '什么事', w: 190, value: itemName, render: (x) => <b className={x.kind === 'return_recon' && x.days >= 1 ? 'red-t2' : ''}>{itemName(x)}</b> },
           { key: 'name', label: '客户', w: 170, render: (x) => <CustLink id={x.customer_id} name={x.name} /> },
           { key: 'owner', label: '负责销售', w: 90, render: (x) => (x.owner_id ? <EmpLink id={x.owner_id} name={x.owner} /> : <span className="muted">没人</span>) },
           { key: 'amount', label: '金额 XOF', w: 120, type: 'money', value: (x) => N(x.amount), render: (x) => (x.amount != null ? money(x.amount) : '') },
@@ -500,6 +503,8 @@ function PolicyModal({ pol: p0, onClose }) {
           <h4>出库这道闸</h4>
           <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={!!p.cash_first} onChange={(e) => setP({ ...p, cash_first: e.target.checked })} />
             <span>没备案的客户按现结：<b>没付清不让出库</b><div className="small muted">打开那一刻起，所有没备案的客户都要先收全款才能出库（协议客户除外；中方可以在订单上放行并写原因）。现在是{p0.cash_first ? '开' : '关'}的。</div></span></label>
+          <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={p.return_same_day !== false} onChange={(e) => setP({ ...p, return_same_day: e.target.checked })} />
+            <span>退货必须当天对清：<b>过了批准当天没对账，这位客户不让出库</b><div className="small muted">对账要放客户确认的截图。对清了自动放开；中方可以在订单上放行并写原因。</div></span></label>
           <h4>利息</h4>
           <FRow label="月利率 %"><input className="in" inputMode="decimal" style={{ width: 100 }} value={p.interest_pct} onChange={(e) => setP({ ...p, interest_pct: e.target.value.replace(/[^\d.]/g, '') })} /></FRow>
           <h4>本金按账龄扣</h4>
@@ -579,7 +584,7 @@ export function CustomerAr({ id }) {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button type="button" className="btn sm" onClick={() => setFiling(true)}>备案 / 额度</button><button type="button" className="btn sm" onClick={() => setAdd({ on_date: today(), method: '电话' })}>＋ 催收记录</button></div></div>
       <div className="card-b">
         {c.ar.alarm && <div className="ar-alarm" role="alert"><b>没备案却有欠款 {money(c.due)} XOF。</b>制度：没备案的客户一律现结。</div>}
-        {mine.length > 0 && <div className="ar-open"><b>{mine.length} 件没了结</b>{mine.map((x, i) => <div key={i} className="ar-line"><Pill tone={dayTone(x.days)}>{x.days} 天</Pill><b>{OPEN_KIND[x.kind]?.[0]}</b>{x.deal_id && <DealLink id={x.deal_id} no={x.biz_no} />}{x.amount != null && <span>{money(x.amount)}</span>}<span className="small muted">{OPEN_KIND[x.kind]?.[2]}</span></div>)}</div>}
+        {mine.length > 0 && <div className="ar-open"><b>{mine.length} 件没了结</b>{mine.map((x, i) => <div key={i} className="ar-line"><Pill tone={itemTone(x)}>{x.days} 天</Pill><b>{itemName(x)}</b>{x.deal_id && <DealLink id={x.deal_id} no={x.biz_no} />}{x.amount != null && <span>{money(x.amount)}</span>}<span className="small muted">{OPEN_KIND[x.kind]?.[2]}</span></div>)}</div>}
         <div className="ar-buckets">{BUCKETS.map((b, i) => <div key={i}><span className="muted small">{b[2]}</span><b className={c.ar.buckets[i] && BT[i] ? `${BT[i]}-t2` : ''}>{c.ar.buckets[i] ? money(c.ar.buckets[i]) : '—'}</b></div>)}
           <div><span className="muted small">超范围</span><b className={c.ar.outAmt ? 'red-t2' : ''}>{c.ar.outAmt ? money(c.ar.outAmt) : '—'}</b></div></div>
         <div className="ar-two" style={{ marginTop: 12 }}>
