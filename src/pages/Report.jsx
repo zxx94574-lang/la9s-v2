@@ -98,7 +98,8 @@ export default function Report() {
     const bySales = groupBy((r) => owner[r.customer_id] || '没归属');
     const prevCus = {}; for (const r of pick(`${addMonth(month, -1)}-01`, lastDay(addMonth(month, -1)))) prevCus[r.customer_id] = (prevCus[r.customer_id] || 0) + c(N(r.revenue));
     const byCus = groupBy((r) => r.customer_id).map((x) => ({ ...x, name: rows.find((r) => r.customer_id === x.k)?.customer_name, prev: prevCus[x.k] || 0 }));
-    const newCus = (data.custs || []).filter((x) => ymd(x.created_at) >= a && ymd(x.created_at) <= b).length;
+    // 新客户 = 这个月建档、而且这个月真的买了（整库导入的老客户建档日期都是导入那天，不能都算新客户）
+    const newCus = (data.custs || []).filter((x) => ymd(x.created_at) >= a && ymd(x.created_at) <= b && cur.cus.has(x.id)).length;
     const lost = Object.keys(prevCus).filter((k) => !cur.cus.has(k)).length;
     const ld = Number(b.slice(8)); const cut = td < b ? td : b;
     const weeks = [[1, 8], [9, 15], [16, 22], [23, ld]].map(([x, y], i) => { const wa = `${month}-${String(x).padStart(2, '0')}`, wb = `${month}-${String(y).padStart(2, '0')}`; return { i: i + 1, x, y, started: wa <= cut, w: agg(pick(wa, wb)).v, acc: agg(pick(a, wb < cut ? wb : cut)).v }; });

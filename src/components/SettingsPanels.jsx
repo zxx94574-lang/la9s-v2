@@ -1,6 +1,6 @@
 // 设置里的两块 (第九版 11-07): ① 数据导出 (整库 JSON + Excel, 留记录不留文件)  ② 发货文件 (海关 PDF、G&S 抬头 / logo、大单阈值)
 import React, { useState } from 'react';
-import { q, call, REAL } from '../db/client.js';
+import { q, call, REAL, TEST, restoreDump } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, FileDrop, Modal, Info } from './ui.jsx';
 import Grid from './Grid.jsx';
@@ -39,9 +39,38 @@ export function ExportPanel() {
         <button type="button" className="btn sm" disabled={!!busy} onClick={() => run('xlsx')}>只要 Excel</button>
         {busy && <span className="small muted">{busy}</span>}
       </div>
+      {role === 'admin' && <RestorePanel />}
       {role === 'admin' && log?.length > 0 && <div className="small muted" style={{ marginTop: 6 }}>最近导出：{log.slice(0, 3).map((l) => `${dt(l.at)} ${l.who || ''} ${l.kind}${l.detail?.rows ? ` ${Number(l.detail.rows).toLocaleString()} 行` : ''}`).join('；')}</div>}
     </div>
   );
+}
+
+// 11-30 导入整库：真实版「导出整库」的 JSON 拖进来 → 这个浏览器里的数据整库换成文件里的（客户、员工、物料、采购单、订单、收款… 全部）
+function RestorePanel() {
+  const [file, setFile] = useState(null); const [busy, setBusy] = useState(''); const [peek, setPeek] = useState(null); const [err, setErr] = useState('');
+  const pick = async ([f]) => {
+    setErr(''); setPeek(null); setFile(null); if (!f) return;
+    try { setBusy('正在读文件…'); const j = JSON.parse(await f.text()); if (!j?.data) throw new Error('这不是「导出整库」的 JSON 文件');
+      const n = Object.values(j.data).reduce((a, r) => a + (Array.isArray(r) ? r.length : 0), 0);
+      setPeek({ j, n, t: Object.keys(j.data).length, at: j.exported_at, real: j.real, cust: j.data.customers?.length || 0, emp: j.data.employees?.length || 0, prod: j.data.products?.length || 0, po: j.data.purchase_orders?.length || 0, deals: j.data.deals?.length || 0 }); setFile(f);
+    } catch (e) { setErr(e.message || String(e)); } finally { setBusy(''); }
+  };
+  const go = async () => {
+    setBusy('正在导入…（不要关网页）');
+    try { const r = await restoreDump(peek.j, (t) => setBusy(`正在导入 ${t}…`)); setBusy(`导好了：${r.tables} 张表、${r.rows.toLocaleString()} 行，马上刷新…`); setTimeout(() => window.location.reload(), 900); }
+    catch (e) { setBusy(''); setErr(`没导进去，原来的数据没动：${e.message || e}`); }
+  };
+  return (<div style={{ marginTop: 10 }}>
+    <label>导入整库 <Info>把「导出整库」导出来的 JSON 原样导回来：{TEST ? '真实版里导出 → 拖到这里，测试版就和真实版一模一样（客户、员工、物料、采购单、订单、收款、选项…全部），在这里随便试，真实版不受影响。' : '换电脑、浏览器数据丢了，用最近一次的备份恢复。'}这个浏览器里现在的数据会整个换掉；导的过程中出错会整个退回，原来的不动。</Info></label>
+    <FileDrop accept=".json,application/json" onFiles={pick} compact label="把导出整库的 JSON 拖到这里，或点击选择" />
+    {peek && <div className="banner" style={{ marginTop: 6 }}>{file?.name}：{peek.at ? `${String(peek.at).slice(0, 16).replace('T', ' ')} 导出的${peek.real ? '真实数据' : ''}，` : ''}{peek.t} 张表、{peek.n.toLocaleString()} 行（客户 {peek.cust} · 员工 {peek.emp} · 物料 {peek.prod} · 采购单 {peek.po} · 订单 {peek.deals}）
+      <span className="grow" /><button type="button" className="btn sm primary" disabled={!!busy} onClick={() => setPeek((p) => ({ ...p, ask: true }))}>导入</button></div>}
+    {peek?.ask && <Modal risk="red" title="整库换成这个文件？" onClose={() => setPeek((p) => ({ ...p, ask: false }))}
+      footer={<><button type="button" className="btn" onClick={() => setPeek((p) => ({ ...p, ask: false }))}>先不</button><button type="button" className="btn danger" disabled={!!busy} onClick={go}>确定，整库替换</button></>}>
+      <p>这个浏览器里{TEST ? '测试版' : ''}现在所有的数据（客户、员工、订单、收款、设置…）会全部换成文件里的 {peek.n.toLocaleString()} 行，换了不能撤回。{TEST ? '真实版不受影响。' : '要先确定这份文件是最新的备份。'}</p></Modal>}
+    {busy && <div className="small muted">{busy}</div>}
+    {err && <div className="small" style={{ color: 'var(--red)' }}>{err}</div>}
+  </div>);
 }
 
 const readB64 = (file) => new Promise((res, rej) => { const r = new FileReader(); r.onload = () => res(String(r.result).split(',')[1]); r.onerror = rej; r.readAsDataURL(file); });

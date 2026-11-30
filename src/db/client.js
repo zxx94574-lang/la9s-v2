@@ -4,7 +4,6 @@ import { PGlite } from '@electric-sql/pglite';
 import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { applyMigrations, seedDemo, USERS } from './bootstrap.js';
 import { seedReal } from './realSeed.js';
-import { seedScenarios } from './testScenarios.js';
 import { SOP_DEFAULTS } from './sopDefaults.js';
 
 // 真实数据版 (VITE_REAL=1): 同一套规则, 开局导入金蝶 / 飞书快照 (real-data.json, 不进代码仓库), 和演示版的浏览器数据完全分开
@@ -20,7 +19,8 @@ export const serverMe = () => srvMe;
 const files = import.meta.glob('../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true });
 const MIGRATIONS = Object.keys(files).sort().map((k) => [k.split('/').pop(), files[k]]);
 const SEED_VERSION = 'seed-15';
-const DB_NAME = TEST ? 'idb://la9s-test-v1' : REAL ? 'idb://la9s-real-v1' : 'idb://la9s-demo-v2';
+// 11-30 Frank「把真实版本的数据都倒进去、把测试的都删除、我要自己试」：测试版换新库（v2），开局 = 真实版同一份快照 + 员工包 + 批次包，不再生成测试场景；以后更新也不清空（跟真实版一样只补规则）
+const DB_NAME = TEST ? 'idb://la9s-test-v2' : REAL ? 'idb://la9s-real-v1' : 'idb://la9s-demo-v2';
 
 function hash(s) { let h = 0; for (let i = 0; i < s.length; i++) h = (Math.imul(31, h) + s.charCodeAt(i)) | 0; return String(h >>> 0); }
 const FINGERPRINT = hash(MIGRATIONS.map(([n, s]) => n + s).join('\n') + SEED_VERSION);
@@ -61,7 +61,6 @@ async function freshInstall(d) {
     const data = await (await fetch('./real-data.json', { cache: 'no-store' })).json();
     r = await seedReal(d, data.import, data.as_of);
     await d.query(`insert into public.demo_meta values ('snapshot',$1)`, [data.as_of]);
-    if (TEST) { const rep = await seedScenarios(d, r.org); await d.query(`insert into public.demo_meta values ('test_report',$1)`, [JSON.stringify(rep)]); }
   } else r = await seedDemo(d);
   await d.query(`insert into public.demo_meta values ('fingerprint',$1),('org',$2)`, [FINGERPRINT, r.org]);
   return r.org;
@@ -72,7 +71,7 @@ export async function openDb(onProgress = () => {}) {
   onProgress('正在启动数据库…');
   const opts = await pgliteOptions();
   try {
-    db = new PGlite(DB_NAME, { ...opts, relaxedDurability: TEST });   // 测试版: 写库不等落盘 (第一次生成几百张测试单从几分钟降到几十秒); 真实版照旧每次落盘
+    db = new PGlite(DB_NAME, opts);   // 11-30 测试版也装真实数据自己录，跟真实版一样每次落盘
     await db.waitReady;
   } catch (e) {
     console.warn('IndexedDB unavailable, using memory', e);
@@ -87,7 +86,7 @@ export async function openDb(onProgress = () => {}) {
     const m = Object.fromEntries(r.rows.map((x) => [x.k, x.v]));
     fp = m.fingerprint; org = m.org;
   }
-  if (fp && fp !== FINGERPRINT && REAL && !TEST) {
+  if (fp && fp !== FINGERPRINT && REAL) {
     // 真实数据版: 不清空, 只补新的规则 (迁移). 中方确认导入的数据和在系统里录的东西都留着.
     onProgress('系统升级中：只加新功能，已有数据不动…');
     await upgradeInPlace(fp);
@@ -98,7 +97,7 @@ export async function openDb(onProgress = () => {}) {
     else onProgress(REAL ? '首次打开：正在导入金蝶 / 飞书数据（约 2400 个物料，要等十几秒）…' : '首次打开：正在加载业务规则和演示数据…');
     org = await freshInstall(db);
   }
-  if (REAL && !TEST) await applyPacks(onProgress);
+  if (REAL) await applyPacks(onProgress);
   return { org, persistent };
 }
 
@@ -198,6 +197,47 @@ export const getOrg = () => org;
 export const isPersistent = () => persistent;
 
 // read (as superuser; the demo shows everything to keep screens simple)
+// 11-30 导入整库：把「导出整库」的 JSON 原样导回（真实版 → 测试版 / 换电脑 / 恢复备份）。整库替换，在一个事务里做，出错整个回滚
+export async function restoreDump(dump, onProgress = () => {}) {
+  if (SERVER) throw new Error('线上版不能在浏览器里导入整库');
+  const data = dump?.data; if (!data || typeof data !== 'object') throw new Error('这不是「导出整库」的 JSON 文件');
+  return exclusive(() => db.transaction(async (tx) => {
+    const cur = (await tx.query(`select table_name from information_schema.tables where table_schema = 'app' and table_type = 'BASE TABLE'`)).rows.map((r) => r.table_name);
+    const names = cur.filter((t) => Array.isArray(data[t]));
+    const newOrg = dump.org || data.orgs?.[0]?.id;
+    const oldOrg = (await tx.query(`select v from public.demo_meta where k = 'org'`)).rows[0]?.v;
+    await tx.exec(`set local session_replication_role = replica`);   // 导入时不跑触发器、不查外键（顺序无关，操作记录也不重复写）
+    if (names.length) await tx.exec(`truncate table ${names.map((t) => `app."${t}"`).join(', ')} cascade`);
+    const stats = [];
+    for (const t of names) {
+      const rows = data[t]; onProgress(`${t}（${rows.length}）`);
+      if (!rows.length) { stats.push({ t, n: 0 }); continue; }
+      const colsNow = (await tx.query(`select column_name, is_generated from information_schema.columns where table_schema = 'app' and table_name = $1`, [t])).rows;
+      const keys = new Set(); rows.forEach((r) => Object.keys(r).forEach((k) => keys.add(k)));
+      const cols = colsNow.filter((c) => c.is_generated !== 'ALWAYS' && keys.has(c.column_name)).map((c) => `"${c.column_name}"`);
+      if (!cols.length) { stats.push({ t, n: 0 }); continue; }
+      for (let i = 0; i < rows.length; i += 400) {
+        await tx.query(`insert into app."${t}" (${cols.join(',')}) overriding system value select ${cols.join(',')} from jsonb_populate_recordset(null::app."${t}", $1::jsonb)`, [JSON.stringify(rows.slice(i, i + 400))]);
+      }
+      stats.push({ t, n: rows.length });
+    }
+    // 编号接着往下排（自增 / identity 列）
+    const seqs = (await tx.query(`select c.table_name, c.column_name from information_schema.columns c where c.table_schema = 'app' and (c.is_identity = 'YES' or c.column_default like 'nextval%')`)).rows;
+    for (const s of seqs) { if (!names.includes(s.table_name)) continue; await tx.query(`select setval(pg_get_serial_sequence('app."${s.table_name}"', '${s.column_name}'), coalesce((select max("${s.column_name}") from app."${s.table_name}"), 0) + 1, false)`); }
+    // 导出文件里没有的新表（比这个备份新的功能）：里面系统自带的设置改挂到导进来的公司
+    if (newOrg && oldOrg && newOrg !== oldOrg) {
+      for (const t of cur.filter((x) => !names.includes(x))) {
+        const has = (await tx.query(`select 1 from information_schema.columns where table_schema = 'app' and table_name = $1 and column_name = 'org_id'`, [t])).rows.length;
+        if (has) await tx.query(`update app."${t}" set org_id = $1 where org_id = $2`, [newOrg, oldOrg]);
+      }
+      await tx.query(`update public.demo_meta set v = $1 where k = 'org'`, [newOrg]);
+      org = newOrg;
+    }
+    await tx.query(`insert into public.demo_meta values ('restored', $1) on conflict (k) do update set v = excluded.v`, [JSON.stringify({ at: new Date().toISOString(), from: dump.exported_at, real: !!dump.real, tables: names.length, rows: stats.reduce((a, x) => a + x.n, 0) })]);
+    return { tables: names.length, rows: stats.reduce((a, x) => a + x.n, 0), skipped: Object.keys(data).filter((k) => !cur.includes(k)) };
+  }));
+}
+
 export function q(sql, params = []) {
   if (SERVER) return srvExec(sql, params);
   return exclusive(async () => (await db.query(sql, params)).rows);
@@ -267,4 +307,4 @@ export async function callValue(role, sql, params) {
 }
 
 // 只在本机 localhost 的演示 / 测试构建里露一个测试口子 (线上和 artifact 都没有)
-if (!SERVER && typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) window.__la9sTest = { q, call: (...a) => call(...a) };
+if (!SERVER && typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) window.__la9sTest = { q, call: (...a) => call(...a), restore: (d) => restoreDump(d), dump: async () => { const m = await import('../lib/exportAll.js'); const x = await m.dumpAll(); return JSON.parse(JSON.stringify({ exported_at: new Date().toISOString(), real: true, org, data: x.data }, (k, v) => (typeof v === 'bigint' ? Number(v) : v))); } };

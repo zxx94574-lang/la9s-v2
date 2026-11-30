@@ -2626,9 +2626,9 @@ main.content.zoom-open { animation-duration: .4s !important; }
 .acc-card .t > span + span { margin-left: auto; }
 /* 11-29 自查：手机上 PeriodBar 里塞了按钮（资金账户 7 个）时一整行横着滑、后面的按钮看不见 → 日期按钮占一整行放上面，操作按钮换行排在下面 */
 @media (max-width: 760px) {
-  .content .pagehead .row.period-bar { flex-wrap: wrap !important; overflow: visible; row-gap: 8px; max-width: 100%; }
-  .content .pagehead .row.period-bar > .per-seg { flex: 0 0 100%; max-width: 100%; order: -2; overflow-x: auto; }
-  .content .pagehead .row.period-bar > .per-seg ~ * { order: -1; }
+  .content .row.period-bar { flex-wrap: wrap !important; overflow: visible; row-gap: 8px; max-width: 100%; }
+  .content .row.period-bar > .per-seg { flex: 0 0 100%; max-width: 100%; order: -2; overflow-x: auto; }
+  .content .row.period-bar > .per-seg ~ * { order: -1; }
 }
 .nw { white-space: nowrap; }   /* 一小段字不许从中间断开（「最长 2 / 天」） */
 /* 11-30 滚动分层第二版（lib/scrollLayers.js）：
@@ -2652,3 +2652,6 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
     .pe-win { max-height: 55dvh; }
   }
 }
+
+/* 11-30 自查：毛利分析等页签里的日期条（不在 pagehead 里）手机上日期按钮被切掉 → 同样换行；月报操作条的汇率输入允许换行 */
+@media (max-width: 760px) { .rp-acts { flex-wrap: wrap; row-gap: 6px; } .rp-acts label { white-space: normal; } }
