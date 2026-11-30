@@ -21,31 +21,11 @@ test('HQ 备案：主管提交要资料；通过 / 驳回只有中方；通过�
   assert.deepEqual(r, { hq_filing: 'approved', f: true, n: 2, d: 2 });
 });
 
-test('出库闸：打开「没备案 = 现结」后没付清不让出；付清 / 中方放行 / 协议客户 / 已备案 都能出；开关默认关', async () => {
+test('协议客户要写依据（出库闸：超额度 / 超账期在 v29，现金客户在 v114）', async () => {
   const t = await setup(); const c = t.ids.camaraAbobo;
-  await t.db.query(`update app.org_settings set value = '{"on":true}' where org_id=$1 and key='credit_gate'`, [t.ids.org]);
-  const mk = () => t.toConfirmed(c, [{ product_id: t.ids.bg6mCover, qty_req: 10 }]);   // 550 × 10 = 5,500
-  await t.shipAll(await mk());                                                          // 开关默认关：照旧能出
-  await t.db.query(`insert into app.org_settings (org_id, key, value) values ($1,'ar_policy','{"cash_first":true}')`, [t.ids.org]);
-  const d2 = await mk();
-  await rejects(t.shipAll(d2), /没有 HQ 备案，按现结/);
-  await t.val(U.finance, `select app.record_receipt2($1,$2)`, [t.ids.org, J({ customer_id: c, received_on: new Date().toISOString().slice(0, 10), currency: 'XOF', method: 'cash', mode: 'oldest', proof: 'x.jpg', amount_landed: 11000 })]);
-  await t.shipAll(d2);                                                                  // 上一单 + 这一单的钱都收了 → 能出
-  const d3 = await mk();
-  await rejects(t.shipAll(d3), /按现结/);
-  await rejects(t.as(U.manager, `select app.release_ship_gate($1,'credit','老客户')`, [d3]), /PERMISSION_DENIED/);
-  await t.as(U.admin, `select app.release_ship_gate($1,'credit','老客户，明天付')`, [d3]);
-  await t.shipAll(d3);
-  assert.ok(await t.one(`select 1 x from app.deal_events where deal_id=$1 and action='gate_released'`, [d3]), '例外放行留痕');
-  const d4 = await mk();
-  await rejects(t.shipAll(d4), /按现结/);
   await rejects(t.as(U.admin, `select app.set_customer_agreement($1,true,'')`, [c]), /要写依据/);
   await t.as(U.admin, `select app.set_customer_agreement($1,true,'2026 年度协议')`, [c]);
-  await t.shipAll(d4);                                                                  // 协议客户只提醒不拦
-  await t.as(U.admin, `select app.set_customer_agreement($1,false,null)`, [c]);
-  await t.as(U.admin, `select app.set_customer_terms($1,100000000,365,false,$2)`, [c, t.ids.sales]);
-  await t.as(U.admin, `select app.set_customer_filing($1,'approved','批了')`, [c]);
-  await t.shipAll(await mk());                                                          // 备了案、额度账期内 → 能出
+  assert.equal((await t.one(`select has_agreement h from app.customers where id=$1`, [c])).h, true);
 });
 
 test('对账 / 催账记录、催收记录、应收交接', async () => {

@@ -6,15 +6,15 @@ const N = (v) => Number(v || 0);
 export const AR_POLICY = {
   unsigned_days: 2, unverified_days: 2,   // 出库没签收 / 收款没确认到账 超过几天算「没了结」
   return_same_day: true,          // 退货必须收到当天跟客户对清（有凭证）；过了当天没对清，这位客户不让出库
-  cash_first: false,              // 没备案的客户按现结：没付清不让出库（开关，默认关——打开那天起所有没备案客户都要先款后货）
+  cash_overnight: true,           // 547（Frank 11-30）：没设账期 = 现金客户，当天结清；过夜没结清 → 红、紧急、不再出货（底线，中方也不能放行）
   interest_pct: 1,                // 月利率 %
   brackets: [                     // 本金按账龄扣（月）
     { lo: 0, hi: 1, pct: 0 }, { lo: 1, hi: 3, pct: 0 }, { lo: 3, hi: 6, pct: 50 },
     { lo: 6, hi: 9, pct: null }, { lo: 9, hi: 12, pct: 75 }, { lo: 12, hi: null, pct: 100 }],
   shares: [                       // 谁承担（name 空着 = 这个岗位现在没人；vacant_to = 没人时并给第几位）
-    { title: '业务总经理', name: '', pct: 20 },
-    { title: '中方国家经理', name: '', pct: 40 },
-    { title: '中方产品线销售经理', name: '', pct: 40, vacant_to: 1 }],
+    { title: '中方（国内）', name: '', pct: 20 },   // Frank 11-30：三方 = 国内、项目经理、项目主管；比例是 Claude 照制度原文先放的，可改
+    { title: '项目经理', name: '汪波', pct: 40 },
+    { title: '项目主管', name: 'Frank', pct: 40 }],
 };
 export const policyOf = (v) => ({ ...AR_POLICY, ...(v || {}), brackets: v?.brackets?.length ? v.brackets : AR_POLICY.brackets, shares: v?.shares?.length ? v.shares : AR_POLICY.shares });
 
@@ -23,13 +23,11 @@ export const monthsOf = (days) => Math.max(0, N(days)) / 30;
 export const bucketIx = (days) => { const m = monthsOf(days); const i = BUCKETS.findIndex(([lo, hi]) => m >= lo && (hi == null || m < hi)); return i < 0 ? BUCKETS.length - 1 : i; };
 export const daysBetween = (a, b) => Math.floor((new Date(`${String(b).slice(0, 10)}T00:00:00Z`) - new Date(`${String(a).slice(0, 10)}T00:00:00Z`)) / 864e5);
 
-// 信用类型：没备案 = 现结；备了案的有额度 = 额度、有账期 = 账期（两个都有就都管）
+// 信用类型（547）：没设账期也没设额度 = 现金客户（当天结清）；设了就是账期 / 额度。HQ 备案是另一回事（制度要求，单独一列）
+export const isCash = (c) => N(c.credit_days) === 0 && c.credit_limit == null;
 export function creditType(c) {
-  if (c.hq_filing !== 'approved') return 'cash';
-  if (c.credit_limit != null && c.credit_days != null) return 'both';
-  if (c.credit_limit != null) return 'limit';
-  if (c.credit_days != null) return 'days';
-  return 'cash';
+  const days = N(c.credit_days) > 0, lim = c.credit_limit != null;
+  return days && lim ? 'both' : lim ? 'limit' : days ? 'days' : 'cash';
 }
 export const CREDIT_TYPE = { cash: '现结', days: '账期', limit: '额度', both: '账期 + 额度' };
 export const FILING = { none: '未备案', pending: '审批中', approved: '已备案', rejected: '已驳回' };
@@ -55,10 +53,11 @@ export function customerAr(c, deals, today) {
       const take = Math.min(extra, d.due); out.push({ ...d, out: take, lateDays: d.age, why: '超额度' }); extra -= take;
     }
   }
+  const cash = isCash(c); const cashRows = cash ? rows.filter((d) => d.age >= 1) : [];   // 现金客户：过了夜还没结清的单
   const outAmt = out.reduce((t, d) => t + d.out, 0);
   const overLimit = filed && c.credit_limit != null ? Math.max(0, due - N(c.credit_limit)) : 0;
   const overdueAmt = filed ? out.filter((d) => d.why === '超账期').reduce((t, d) => t + d.out, 0) : 0;
-  return { type, filed, due, rows, buckets, oldest: rows[0]?.age ?? null, out, outAmt, overLimit, overdueAmt,
+  return { type, filed, due, rows, buckets, oldest: rows[0]?.age ?? null, out, outAmt, overLimit, overdueAmt, cash, cashOver: cashRows.reduce((t, d) => t + d.due, 0), cashOverN: cashRows.length,
     alarm: !filed && due > 0,                                   // 没备案却有欠款：制度里算国家经理重大失职，必须醒目
     near3m: rows.some((d) => monthsOf(d.age) >= 2.5 && monthsOf(d.age) < 3) };   // 快到 3 个月（3 个月起扣本金）
 }

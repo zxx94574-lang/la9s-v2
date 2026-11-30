@@ -2694,3 +2694,20 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 
 /* 深检 11-30：手机上并排的半格（发货日 | 预计到货…）标题太长时以前不换行，会顶出格子、压到隔壁并让弹窗左右晃 18px → 手机上标题允许换行，输入框照样底对齐 */
 @media (max-width: 640px) { .field > label, .field > .lbl { white-space: normal; height: auto; overflow-wrap: anywhere; } }
+
+/* 权限总表（11-30）：小方块，点一下变绿、再点取消——和选货一个手感 */
+.permb { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.permb-who { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.permb-who .chips { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.permb-sep { width: 1px; height: 22px; background: var(--line); margin: 0 4px; }
+.permb-sec { border-top: 1px solid var(--line-2); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.permb-h { font-weight: 700; color: var(--brand); font-size: 15px; }
+.permb-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 10px; align-items: start; }
+.permb-l { font-size: 12px; color: var(--muted); font-weight: 600; padding-top: 7px; }
+.permb-chips { display: flex; flex-wrap: wrap; gap: 6px; min-width: 0; }
+.pchip { border: 1px solid var(--line); background: #fff; color: var(--ink, #111); padding: 6px 11px; border-radius: 8px; font-size: 13px; cursor: pointer; min-height: 32px; text-align: left; transition: background .15s, border-color .15s, transform .1s; max-width: 100%; }
+.pchip:hover { border-color: var(--green); }
+.pchip:active { transform: scale(.95); }
+.pchip.on { background: var(--green-bg); border-color: var(--green); color: var(--green); font-weight: 600; }
+.pchip.lock { background: #f1f3f6; color: var(--muted); cursor: not-allowed; border-style: dashed; }
+@media (max-width: 640px) { .permb-row { grid-template-columns: 1fr; gap: 4px; } .permb-l { padding-top: 0; } .pchip { min-height: 38px; } }

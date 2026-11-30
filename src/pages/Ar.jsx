@@ -41,6 +41,7 @@ export const OPEN_KIND = {
   return_wait: ['退货等中方确认', '退货', '客户已经认了（或这张原则上不认）。中方打开订单 → 退货那一步，点「确认」或「不认」。没确认：账不减、这张退货单不关'],
   return_inspect: ['退货确认了，货还没检', '退货', '打开订单 → 退货那一步，仓库检好货 / 坏货'],
   return_recon: ['退货没跟客户对账', '退货', '打开订单 → 退货那一步，把退货后的 Balance 发给客户，放客户确认截图，点「对账完成」。必须收到退货当天做完；过了当天这位客户出不了货。对清以后中方才确认'],
+  cash_overdue: ['现金客户过夜没结清', '收款', '没设账期 = 现金客户，当天出的货当天结清。现在已经停发货：马上收清；确实要给账期，中方到客户档案设账期'],
   disc_open: ['收货差异没处理', '差异', '打开订单 → 签收那一步，中方定认不认'],
   unsigned: ['出库没签收', '签收', '跟客户确认收到的数量，在订单上填签收（没签收的单不能对账）'],
   receipt_unverified: ['收款没确认到账', '收款', '到「收款与冲账」确认这笔钱到没到'],
@@ -55,7 +56,7 @@ export function useOpen() {
 }
 const dayTone = (d) => (d > 14 ? 'red' : d > 3 ? 'amber' : 'gray');
 // 退货对账必须当天：过了收货那天就是红的；中方确认拖过一天也红
-const itemTone = (x) => (x.kind === 'return_recon' || x.kind === 'return_wait' ? (x.days >= 1 ? 'red' : 'amber') : dayTone(x.days));
+const itemTone = (x) => (x.kind === 'cash_overdue' ? 'red' : x.kind === 'return_recon' || x.kind === 'return_wait' ? (x.days >= 1 ? 'red' : 'amber') : dayTone(x.days));
 const itemName = (x) => (x.kind === 'return_recon' && x.days >= 1 ? '退货超过当天没对账' : OPEN_KIND[x.kind]?.[0]);
 
 const AgeBar = ({ ar }) => (ar.due > 0 ? <span className="ar-bar" title={BUCKETS.map((b, i) => `${b[2]} ${money(ar.buckets[i])}`).join('\n')}>
@@ -92,7 +93,7 @@ function Board({ A }) {
   const { go } = useApp();
   const [sf, setSf] = useState('');
   const owe = A.list.filter((c) => c.due > 0);
-  const F = { owe: (c) => c.due > 0, overdue: (c) => c.ar.overdueAmt > 0, limit: (c) => c.ar.overLimit > 0, alarm: (c) => c.ar.alarm, pre: (c) => c.due < 0 };
+  const F = { cash: (c) => c.ar.cashOver > 0, owe: (c) => c.due > 0, overdue: (c) => c.ar.overdueAmt > 0, limit: (c) => c.ar.overLimit > 0, alarm: (c) => c.ar.alarm, pre: (c) => c.due < 0 };
   const rows = (sf ? A.list.filter(F[sf]) : A.list.filter((c) => c.due !== 0)).sort((x, y) => y.due - x.due);
   const tg = (k) => () => setSf(sf === k ? '' : k);
   const sum = (f) => A.list.reduce((t, c) => t + f(c), 0);
@@ -107,7 +108,7 @@ function Board({ A }) {
     { key: 'oldest', label: '最老', w: 92, type: 'number', value: (c) => c.oldest ?? '', render: (c) => (c.oldest == null ? '' : c.ar.near3m ? <Pill tone="red">{c.oldest} 天 · 快 3 个月</Pill> : `${c.oldest} 天`) },
     ...BUCKETS.map((b, i) => ({ key: `m${i}`, label: b[2], w: 96, type: 'money', value: (c) => c.ar.buckets[i] || '', render: (c) => (c.ar.buckets[i] ? <span className={BT[i] ? `${BT[i]}-t2` : ''}>{money(c.ar.buckets[i])}</span> : '') })),
     { key: 'filing', label: 'HQ 备案', w: 112, value: (c) => (c.ar.alarm ? '未备案有欠款' : FILING[c.hq_filing]), render: (c) => <FilingPill c={c} /> },
-    { key: 'type', label: '信用', w: 150, value: (c) => CREDIT_TYPE[c.ar.type], render: (c) => <>{CREDIT_TYPE[c.ar.type]}{c.ar.filed && <span className="muted small"> {c.credit_limit != null ? `额度 ${money(c.credit_limit)}` : ''}{c.credit_days != null ? ` ${c.credit_days} 天` : ''}</span>}{c.has_agreement && <Pill tone="blue">协议 · 只提醒</Pill>}</> },
+    { key: 'type', label: '信用', w: 170, value: (c) => (c.ar.cashOver > 0 ? '现结 · 过夜没结清' : CREDIT_TYPE[c.ar.type]), render: (c) => <>{c.ar.cashOver > 0 ? <Pill tone="red">现结 · 过夜没结清 · 停发货</Pill> : CREDIT_TYPE[c.ar.type]}{c.ar.filed && <span className="muted small"> {c.credit_limit != null ? `额度 ${money(c.credit_limit)}` : ''}{c.credit_days != null ? ` ${c.credit_days} 天` : ''}</span>}{c.has_agreement && <Pill tone="blue">协议 · 只提醒</Pill>}</> },
     { key: 'out', label: '超范围', w: 110, type: 'money', value: (c) => c.ar.outAmt || '', render: (c) => (c.ar.outAmt ? <span className="red-t2">{money(c.ar.outAmt)}</span> : '') },
     { key: 'last_statement', label: '最近对账', w: 130, value: (c) => c.last_statement || '', render: (c) => (c.last_statement ? <>{dDate(c.last_statement)} <Pill tone={ST[c.last_statement_status]?.[0]}>{ST[c.last_statement_status]?.[1]}</Pill></> : <span className="muted">没发过</span>) },
     { key: 'promise_on', label: '答应付款', w: 130, value: (c) => c.promise_on || '', render: (c) => (c.promise_on ? <span className={dDate(c.promise_on) < A.td ? 'red-t2' : ''}>{dDate(c.promise_on)}{c.promise_amount ? ` · ${money(c.promise_amount)}` : ''}</span> : '') },
@@ -115,6 +116,8 @@ function Board({ A }) {
   return (
     <>
       <SumBar items={[
+        { k: '现金客户过夜没结清', v: qty(A.list.filter(F.cash).length), unit: '位', sub: `${money(sum((c) => c.ar.cashOver))} XOF · 已停发货`, tone: A.list.some(F.cash) ? 'red' : null, on: sf === 'cash', onClick: tg('cash'),
+          tip: '没设账期的客户都是现金客户：当天出的货当天结清。过了夜还有没结清的（差 1 块也算），这位客户就不再出货，收清才放开，中方也不能放行。确实要给账期，在客户档案里设账期。' },
         { k: '未付总额', v: money(sum((c) => Math.max(0, c.due))), unit: 'XOF', sub: `${owe.length} 位客户欠款`, tone: owe.length ? 'red' : null, on: sf === 'owe', onClick: tg('owe') },
         { k: '超账期', v: money(sum((c) => c.ar.overdueAmt)), unit: 'XOF', sub: `${A.list.filter(F.overdue).length} 位 · 有逾期就停发货`, tone: A.list.some(F.overdue) ? 'red' : null, on: sf === 'overdue', onClick: tg('overdue') },
         { k: '超额度', v: qty(A.list.filter(F.limit).length), unit: '位', sub: `超出 ${money(sum((c) => c.ar.overLimit))} XOF`, tone: A.list.some(F.limit) ? 'red' : null, on: sf === 'limit', onClick: tg('limit') },
@@ -502,8 +505,8 @@ function PolicyModal({ pol: p0, onClose }) {
       <div className="ar-two">
         <div className="stack" style={{ gap: 10 }}>
           <h4>出库这道闸</h4>
-          <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={!!p.cash_first} onChange={(e) => setP({ ...p, cash_first: e.target.checked })} />
-            <span>没备案的客户按现结：<b>没付清不让出库</b><div className="small muted">打开那一刻起，所有没备案的客户都要先收全款才能出库（协议客户除外；中方可以在订单上放行并写原因）。现在是{p0.cash_first ? '开' : '关'}的。</div></span></label>
+          <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={p.cash_overnight !== false} onChange={(e) => setP({ ...p, cash_overnight: e.target.checked })} style={{ marginTop: 3 }} />
+            <span>没设账期 = 现金客户：<b>当天结清，过夜没结清就标红、不再出货</b><div className="small muted">差 1 块也算。收清自动放开；这条中方也不能放行，要给账期就到客户档案里设。</div></span></label>
           <label className="row" style={{ gap: 8, alignItems: 'flex-start' }}><input type="checkbox" checked={p.return_same_day !== false} onChange={(e) => setP({ ...p, return_same_day: e.target.checked })} />
             <span>退货必须当天对清：<b>过了收到退货当天没对账，这位客户不让出库</b><div className="small muted">对账要放客户确认的截图。对清了自动放开；中方可以在订单上放行并写原因。</div></span></label>
           <h4>拖几天算「没了结」</h4>

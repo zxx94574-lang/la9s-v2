@@ -120,7 +120,7 @@ function Open({ c, me, admin, boss, rooms, items }) {
         {selfOpen && <div className="card-b"><Entry c={c} tasks={mine} rooms={rooms} lines={lines} products={data?.products || []} cats={data?.cats || []} free={!mine.length} items={items} /></div>}
       </div>
       {admin && <div className="card">
-        <div className="card-h" style={{ flexWrap: 'wrap', gap: 8 }}><h2>差异 <Info>系统数 = LA + 9S 两个仓合计。同一种货（编码甄别里定过）一个编码多、一个编码少能抵消的是「错码」；抵消不了的是真盘亏 / 盘盈。没盘到的编码按实物 0 算。确认后系统 = 实物、出货恢复；金蝶要录的单在「以前的盘点」里，财务录完点「金蝶已录完」。</Info></h2><span className="grow" />
+        <div className="card-h" style={{ flexWrap: 'wrap', gap: 8 }}><h2>差异 <Info>系统数 = LA + 9S 两个仓合计。系统（金蝶）有、实物没有的，和实物有、系统没有的，放进全公司一个池子互相抵：先抵同一种货（编码甄别里定过），再抵别的。抵得上的进池——以后出「实物有、金蝶没有」的货时，金蝶那边按 同品牌同种类 → 别的品牌同种类 → 别的种类 的顺序扣池里的编码；抵不上的才是真盘亏 / 盘盈。没盘到的编码按实物 0 算。确认后系统 = 实物、出货恢复；金蝶要录的单在「以前的盘点」里，财务录完点「金蝶已录完」。</Info></h2><span className="grow" />
           <button type="button" className="btn" onClick={() => setDiff(!diff)}>{diff ? '收起' : '看差异'}</button></div>
         {diff && <Diffs countId={c.id} />}
         <div className="card-b actbar">

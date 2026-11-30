@@ -28,7 +28,7 @@ export const RULES = [
   ['wh.comm', 'wh_commission', 'per_piece', '仓库提成：正确出货每片多少', 5, 'XOF', 'num', { page: 'kpi', anchor: 'kpi-wh', where: '时效与准确率 · 仓库提成' }],
   ['kpi.pay_on', 'kpi_pay', 'on', '时效 / 准确率联动工资（工资单「时效准确奖扣」一栏自动带出）', true, '', 'bool', { page: 'kpi', anchor: 'kpi-pay', where: '工资单 · 时效准确奖扣' }],
   ['kpi.pay_min', 'kpi_pay', 'min_n', '联动工资：一个月至少几段 / 几行才算（太少不奖不扣）', 10, '段', 'num', { page: 'kpi', anchor: 'kpi-pay', where: '工资单 · 时效准确奖扣' }],
-  ['kpi.pay_good', 'kpi_pay', 'good_rate', '时效达标率到多少算好', 90, '%', 'num', { page: 'kpi', anchor: 'kpi-pay', where: '工资单 · 时效准确奖扣' }],
+  ['kpi.pay_good', 'kpi_pay', 'good_rate', '时效达标率到多少才有奖（Frank 11-30：必须 100% 才有奖，可自己改）', 100, '%', 'num', { page: 'kpi', anchor: 'kpi-pay', where: '工资单 · 时效准确奖扣' }],
   ['kpi.pay_good_amt', 'kpi_pay', 'good_amt', '时效好 → 奖多少', 10000, 'XOF', 'num', { page: 'kpi', anchor: 'kpi-pay', where: '工资单 · 时效准确奖扣' }],
   ['kpi.pay_bad', 'kpi_pay', 'bad_rate', '时效达标率低于多少算差', 70, '%', 'num', { page: 'kpi', anchor: 'kpi-pay', where: '工资单 · 时效准确奖扣' }],
   ['kpi.pay_bad_amt', 'kpi_pay', 'bad_amt', '时效差 → 扣多少', 5000, 'XOF', 'num', { page: 'kpi', anchor: 'kpi-pay', where: '工资单 · 时效准确奖扣' }],

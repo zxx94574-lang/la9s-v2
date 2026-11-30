@@ -29,7 +29,7 @@ export default function Decisions() {
   const mine = (d) => (d.mode === 'approve' && d.status === 'pending' && d.can) || (d.mode === 'notify' && (!d.who.length || d.who.includes(data.me)) && !d.acked.includes(data.me) && !d.mine_req);
   const shown = rows.filter((d) => (f === 'mine' ? mine(d) : f === 'pending' ? d.status === 'pending' : true));
   const setMode = async (kind, patch) => {
-    const next = { ...data.modes, [kind]: { mode: 'self', who: [], ...(data.modes[kind] || {}), ...patch } };
+    const next = { ...data.modes, [kind]: { mode: 'notify', who: [], ...(data.modes[kind] || {}), ...patch } };
     try { await call(role, `select app.set_org_setting($1,'approval_modes',$2)`, [org, JSON.stringify(next)]); toast(`${DECISION_KINDS[kind]}：${DECISION_MODES.find((m) => m[0] === next[kind].mode)[1]}`); refresh(); } catch (e) { toast(friendlyError(e), 'err'); }
   };
   return (
@@ -37,7 +37,7 @@ export default function Decisions() {
       <div className="pagehead"><div><div className="eyebrow">Validation</div><h1>审批 <Info>重大的事要另一个人点头，但不是什么都走审批。每类决定选一种：<b>自己定</b>（中方谁定了都生效，留记录）/ <b>知会</b>（立即生效，同时推给指定的人「已阅」）/ <b>必须批准</b>（指定的人批了才生效，不能自己批自己）。批准人可以直接改报告里的数再批。</Info></h1></div>
         <Choice value={f} onChange={setF} options={[['mine', `要我处理 ${rows.filter(mine).length}`], ['pending', '所有等批'], ['all', '全部']]} /></div>
       <div className="card"><div className="card-h"><h2>每类决定怎么走</h2><Assumed>你 11-17 说清仓 / 改档位规则 / 核销坏账初始要汪波批准。我先全放成「自己定」：汪波还没账号的时候设成必须批准，事就卡住了。他开了账号你在这里点一下就行。</Assumed></div>
-        <div className="card-b stack" style={{ gap: 8 }}>{Object.entries(DECISION_KINDS).map(([k, label]) => { const m = data.modes[k] || { mode: 'self', who: [] }; return (
+        <div className="card-b stack" style={{ gap: 8 }}>{Object.entries(DECISION_KINDS).map(([k, label]) => { const m = data.modes[k] || { mode: 'notify', who: [] }; return (
           <div key={k} className="row" style={{ gap: 10, flexWrap: 'wrap' }}><b style={{ minWidth: 270 }}>{label}</b>
             <Choice value={m.mode} onChange={(v) => setMode(k, { mode: v })} options={DECISION_MODES} />
             {m.mode !== 'self' && <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}><span className="small muted">{m.mode === 'approve' ? '谁批' : '知会谁'}：</span>

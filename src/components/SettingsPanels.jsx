@@ -4,8 +4,8 @@ import { q, call, REAL, TEST, restoreDump } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, FileDrop, Modal, Info } from './ui.jsx';
 import Grid from './Grid.jsx';
-import { PERM_GROUPS, PERM_ROLES, defaultRoles } from '../lib/perm.js';
-import { ROLE_LABELS, rolesFor, hasAny } from '../lib/domain.js';
+import PermBoard from './PermBoard.jsx';
+import { hasAny } from '../lib/domain.js';
 import { saveFile } from '../lib/saveFile.js';
 import { friendlyError, dt } from '../lib/format.js';
 import { BL_TYPES_DEFAULT, GS_DEFAULT } from './Bl.jsx';
@@ -112,61 +112,19 @@ export function DocSettings() {
   );
 }
 
-// ③ 权限配置 (Frank 11-09 第 5 条): 动作 × 岗位, 中方勾谁能做; 中方永远全开. 存 org_settings 'perm_matrix', 改完立即生效 (App 每次 refresh 重读)
+// ③ 权限总表 (Frank 11-30: 一个总表, 小方块点一下变绿): components/PermBoard.jsx —— 页面 / 动作 / 客户端 三样并在一处
 export function PermPanel() {
-  const { org, role, toast, refresh } = useApp();
+  const { role } = useApp();
   const [open, setOpen] = useState(false);
-  const [m, setM] = useState(null);
   if (role !== 'admin') return null;
-  const load = async () => { const [r] = await q(`select value from app.org_settings where org_id = $1 and key = 'perm_matrix'`, [org]); setM(r?.value && typeof r.value === 'object' ? r.value : {}); setOpen(true); };
-  const save = async (next) => {
-    try { await call(role, `select app.set_org_setting($1,'perm_matrix',$2)`, [org, next ? JSON.stringify(next) : null]); setM(next || {}); toast(next ? '权限已保存，立即生效' : '已恢复默认'); refresh(); }
-    catch (e) { toast(friendlyError(e), 'err'); }
-  };
-  const rows = PERM_GROUPS.flatMap(([g, list]) => list.map(([k, l]) => ({ id: k, group: g, label: l })));
-  const toggle = (k, r, on) => { const cur = new Set(m && Array.isArray(m[k]) ? m[k] : defaultRoles(k)); on ? cur.add(r) : cur.delete(r); save({ ...(m || {}), [k]: [...cur] }); };
   return (
-    <div className="field"><label>权限表 <Info>每个动作谁能做，你勾；中方永远全开。改完立即生效。</Info></label>
-      <div className="row" style={{ gap: 8 }}>
-        <button type="button" className="btn sm" onClick={load}>打开权限表（动作 × 岗位）</button>
-      </div>
-      {open && <Modal title="权限配置 · 动作 × 岗位" wide onClose={() => setOpen(false)}
-        footer={<><button type="button" className="btn" onClick={() => save(null)}>恢复默认</button><span className="grow" /><button type="button" className="btn primary" onClick={() => setOpen(false)}>关闭</button></>}>
-        <div className="hint" style={{ marginBottom: 8 }}>格子里点一下切换 ✓ / —，改一格存一格。「销售主管」自动包含「销售员」能做的事。看不见的页面在侧栏配置里关。</div>
-        <Grid id="perm-matrix" noTools maxHeight={520} rows={rows} columns={[
-          { key: 'group', label: '模块', w: 120, value: (r) => r.group },
-          { key: 'label', label: '动作', w: 220, value: (r) => r.label, render: (r) => <><b>{r.label}</b> <span className="muted small mono">{r.id}</span></> },
-          ...PERM_ROLES.map((pr) => ({ key: pr, label: ROLE_LABELS[pr] || pr, w: 90, align: 'center', value: (r) => (rolesFor(r.id).includes(pr) ? '✓' : ''),
-            edit: (r) => ({ type: 'select', value: rolesFor(r.id).includes(pr) ? 'y' : 'n', options: [['y', '✓ 可以'], ['n', '— 不行']], onChange: (v) => toggle(r.id, pr, v === 'y') }) })),
-        ]} />
-        <PortalMatrix />
+    <div className="field"><label>权限总表 <Info>每个岗位能看哪些页、能做哪些事、客户端能看什么，都在这一张表里。中方永远全开。</Info></label>
+      <div className="row" style={{ gap: 8 }}><button type="button" className="btn sm" onClick={() => setOpen(true)}>打开权限总表</button></div>
+      {open && <Modal title="权限总表" wide onClose={() => setOpen(false)} footer={<><span className="grow" /><button type="button" className="btn primary" onClick={() => setOpen(false)}>关闭</button></>}>
+        <PermBoard />
       </Modal>}
     </div>
   );
-}
-
-// 393 (Frank 11-18): 权限表再加三列 —— 游客 / 客户老板 / 店员. 公司统一的默认; 单个客户在客户档案「客户账号能看什么」里还能单独开关 (那个优先)
-const PM_ROWS = [['stock', '看具体库存片数', '不勾 = 只看 有货 / 少量 / 可预订'], ['price', '看价格（只看他自己档位的价）', '游客没有档位，永远看不到价'], ['inquiry', '发询单', '关掉 = 这个入口不接询单，让他直接找销售员']];
-const PM_DEF = { stock: ['boss', 'clerk'], price: ['boss'], inquiry: ['guest', 'boss', 'clerk'] };
-const PM_WHO = [['guest', '游客'], ['boss', '客户老板'], ['clerk', '店员']];
-function PortalMatrix() {
-  const { org, role, toast, refresh } = useApp();
-  const { data } = useData(async () => (await q(`select value from app.org_settings where org_id = $1 and key = 'portal_matrix'`, [org]))[0]?.value || {}, [org]);
-  if (!data) return null;
-  const has = (k, w) => (Array.isArray(data[k]) ? data[k] : PM_DEF[k]).includes(w);
-  const toggle = async (k, w, on) => { const cur = new Set(Array.isArray(data[k]) ? data[k] : PM_DEF[k]); if (on) cur.add(w); else cur.delete(w);
-    try { await call(role, `select app.set_org_setting($1,'portal_matrix',$2)`, [org, JSON.stringify({ ...data, [k]: [...cur] })]); toast('已保存，客户端下次打开就按这个'); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
-  return (
-    <div style={{ marginTop: 14 }}>
-      <div className="pd-h">客户端：游客 / 客户老板 / 店员</div>
-      <div className="hint" style={{ marginBottom: 8 }}>这是全公司的默认。某一个客户要例外，在他的客户档案「客户账号能看什么」里单独开关（那个优先）。「我的订单 / 我的对账 / 我的门店」这几页谁能看，在侧栏配置里按老板 / 店员开关。成本、别的档位价、别人的成交价，这三种人永远看不到。</div>
-      <Grid id="portal-matrix" noTools rows={PM_ROWS.map(([id, label, tip]) => ({ id, label, tip }))} columns={[
-        { key: 'label', label: '能做什么', w: 260, render: (r) => <><b>{r.label}</b><div className="small muted">{r.tip}</div></> },
-        ...PM_WHO.map(([w, l]) => ({ key: w, label: l, w: 110, align: 'center', value: (r) => (has(r.id, w) ? '✓' : ''),
-          edit: (r) => (r.id === 'price' && w === 'guest' ? null : { type: 'select', value: has(r.id, w) ? 'y' : 'n', options: [['y', '✓ 可以'], ['n', '— 不行']], onChange: (v) => toggle(r.id, w, v === 'y') }),
-          render: (r) => (r.id === 'price' && w === 'guest' ? <span className="muted small">永远不行</span> : has(r.id, w) ? '✓' : '—') })),
-      ]} />
-    </div>);
 }
 
 // 规则参数: 11-19 起分散到各页 ⚙ (components/Rules.jsx), 这里不再放.

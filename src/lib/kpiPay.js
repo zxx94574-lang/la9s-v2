@@ -6,7 +6,7 @@ import { q } from '../db/client.js';
 import { workMinutes } from './worktime.js';
 import { SEGS, KPI_TARGET } from '../pages/Kpi.jsx';
 
-export const KPI_PAY_DEFAULT = { on: true, min_n: 10, good_rate: 90, good_amt: 10000, bad_rate: 70, bad_amt: 5000, acc_good_amt: 5000, acc_bad_per100: 5, acc_bad_amt: 5000 };
+export const KPI_PAY_DEFAULT = { on: true, min_n: 10, good_rate: 100, good_amt: 10000, bad_rate: 70, bad_amt: 5000, acc_good_amt: 5000, acc_bad_per100: 5, acc_bad_amt: 5000 };
 const fmt = (n) => Number(n || 0).toLocaleString('en-US');
 
 export async function kpiPayRows(org, month) {

@@ -26,8 +26,11 @@ import { optTag } from '../lib/tableOptions.js';
 // 页签 (Frank 11-08): 全部 / 本地备货客户 / FOB / 潜客回收 / 欠款预警 / 今天跟进 / 按销售员 (+ 中方的「选项设置」)
 const TABS = [['all', '全部'], ['local', '本地备货客户'], ['fob', 'FOB'], ['prospect', '潜客回收'], ['warn', '欠款预警'], ['follow', '今天跟进'], ['byowner', '按销售员'], ['opts', '选项设置']];
 
+// 547 (Frank 11-30): 没设账期也没设上限 = 现金客户, 当天结清; 过夜没结清 → 红, 不再出货
+export const isCashCust = (c) => Number(c.credit_days || 0) === 0 && c.credit_limit == null;
 export function creditWarn(c) {
   const w = [];
+  if (isCashCust(c) && Number(c.oldest_days || 0) >= 1) { w.push(`现金客户过夜没结清（最老 ${c.oldest_days} 天）· 停发货`); return w; }
   if (c.over_limit) w.push(`超上限 ${money(c.balance - c.credit_limit)}`);
   if (c.over_days) w.push(`最老一笔 ${c.oldest_days} 天未付（账期 ${c.credit_days} 天）`);
   return w;
@@ -104,7 +107,7 @@ export default function Customers() {
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Fiches clients</div><h1>客户档案 <RuleGear anchor="cust-rules" title="欠款 / 拿货量规则" ids={['credit.on', 'rep.on', 'vol.pct']} /></h1>
-        <div className="sub">正式客户、潜客、回收客户都在这里。欠款超上限或超账期只提醒，不自动停货；档位、正式编码、上限和账期只有中方能改。</div></div>
+        <div className="sub">正式客户、潜客、回收客户都在这里。没设账期的都是现金客户：当天结清，过夜没结清就不再出货。设了上限 / 账期的超了要中方放行；档位、正式编码、上限和账期只有中方能改。</div></div>
         {can(role, 'prospect') && <button type="button" className="btn primary" onClick={() => setNewP(true)}>＋ 新潜客</button>}
       </div>
       <div className="card">
@@ -201,7 +204,7 @@ export function CustomerDrawer({ id, onClose }) {
               <dt>客户类别</dt><dd>{c.status === 'prospect' ? <Pill tone="amber">潜客</Pill> : c.status === 'active' ? <Pill tone="green">正式</Pill> : <Pill>停用</Pill>} {SUPPLY[c.supply] || SUPPLY.local} · {KIND[c.kind]}{c.recycle_type ? ` · ${c.recycle_type}` : ''}</dd>
               <dt>归属销售员</dt><dd>{c.owner_employee_id ? <EmpLink id={c.owner_employee_id} name={c.owner} /> : '—（待认领）'}{ownerPhone ? <span className="muted small">　{fmtPhone(ownerPhone)}</span> : null}</dd>
               {price && <><dt>欠款</dt><dd><b className={Number(c.balance) > 0 ? 'red-t2' : ''}>{Number(c.balance) < 0 ? `预付 ${money(-c.balance)}` : money(c.balance || 0)}</b>{c.oldest_days ? <span className="muted small">　最老一笔 {c.oldest_days} 天</span> : null}</dd>
-                <dt>上限 / 账期</dt><dd>{c.credit_limit != null ? money(c.credit_limit) : '不限'} / {c.credit_days != null ? `${c.credit_days} 天` : '不限'}{c.has_agreement && <> <Pill tone="gray">有协议</Pill></>}{c.block_on_debt && <> <Pill tone="red">有欠款不出货</Pill></>}
+                <dt>上限 / 账期</dt><dd>{isCashCust(c) ? <Pill tone="gray">现金客户 · 当天结清</Pill> : <>{c.credit_limit != null ? money(c.credit_limit) : '没设上限'} / {Number(c.credit_days) > 0 ? `${c.credit_days} 天` : '没设账期'}</>}{c.has_agreement && <> <Pill tone="gray">有协议</Pill></>}{c.block_on_debt && <> <Pill tone="red">有欠款不出货</Pill></>}
                   {c.credit_limit != null && Number(c.credit_limit) > 0 && <LimitBar label="欠款 / 上限" v={Math.max(0, Number(c.balance || 0))} max={Number(c.credit_limit)} fmt={(x) => money(x)} />}
                   {c.credit_days != null && Number(c.credit_days) > 0 && <LimitBar label="最老一笔 / 账期" v={Number(c.oldest_days || 0)} max={Number(c.credit_days)} fmt={(x) => `${x} 天`} />}</dd></>}
               <dt>备注</dt><dd>{c.note || '—'}</dd>
@@ -274,7 +277,7 @@ function TermsModal({ c, emps, onClose }) {
     <Modal title={`欠款上限 / 账期 · ${c.name}`} onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" onClick={go}>保存</button></>}>
       <div className="stack">
-        <div className="hint">超上限或超账期只在订单、待办和这里提醒，不自动停货。空着 = 不限。</div>
+        <div className="hint"><b>两个都空着 = 现金客户</b>：当天出的货当天结清，过夜没结清（差 1 块也算）就标红、不再出货，中方也不能放行。设了账期 / 上限：超了出库会被拦，中方可以在订单上放行。</div>
         <div className="grid2">
           <div className="field"><label>欠款上限 XOF</label><MoneyIn className="in" inputMode="numeric" value={f.limit} onChange={num('limit')} placeholder="不限" /></div>
           <div className="field"><label>账期（天）</label><div className="row" style={{ gap: 6 }}><MoneyIn className="in" inputMode="numeric" value={f.days} onChange={num('days')} placeholder="不限" style={{ maxWidth: 90 }} />

@@ -7,7 +7,7 @@ const J = JSON.stringify;
 test('没了结的事按客户列全，处理完一件少一件', async () => {
   const t = await setup(); const c = t.ids.camaraAbobo;
   const items = async () => (await t.as(U.finance, `select * from app.ar_open_items($1)`, [t.ids.org])).filter((x) => x.customer_id === c);
-  const kinds = async () => (await items()).map((x) => x.kind).sort();
+  const kinds = async () => (await items()).map((x) => x.kind).filter((k) => k !== 'cash_overdue').sort();   // 0114: 现金客户过夜没结清另有一条, 在 v114 测
   assert.deepEqual(await kinds(), []);
   const d = await t.toConfirmed(c, [{ product_id: t.ids.bg6mCover, qty_req: 10 }]); const s = await t.shipAll(d);
   assert.deepEqual(await kinds(), ['no_statement'], '有欠款、这个月没对过账');

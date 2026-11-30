@@ -42,7 +42,8 @@ test('0095 审批三种模式: self 直接生效 / notify 生效 + 知会 / appr
   const A2 = '00000000-0000-0000-0000-0000000000a2';
   await t.db.query(`insert into app.members (user_id, org_id, roles) values ($1,$2,'{admin}')`, [A2, org]);
   const args = { product: t.ids.bg6mCover, price: 1000, from: new Date().toISOString().slice(0, 10), to: new Date(Date.now() + 7 * 864e5).toISOString().slice(0, 10), note: '清货', label: '清仓价' };
-  // self (没设置)
+  // self (0114 起没设置的默认是「知会」, 这里明着设成 self)
+  await t.as(U.admin, `select app.set_org_setting($1,'approval_modes',$2)`, [org, JSON.stringify({ promo: { mode: 'self' } })]);
   const r1 = await t.val(U.admin, `select app.decision_submit($1,'promo','清仓 BG6M 盖',null,$2)`, [org, JSON.stringify(args)]);
   assert.equal(r1.mode, 'self');
   // approve
