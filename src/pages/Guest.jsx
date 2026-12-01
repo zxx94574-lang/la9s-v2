@@ -66,7 +66,8 @@ export function CustomerLogin() {
             <button type="button" className="btn primary lg" disabled={busy || !f.login || !f.pw} onClick={login}>{busy ? '…' : '登录 · Se connecter'}</button>
             <button type="button" className="btn ghost sm" onClick={() => setForgot(true)}>{T('忘记密码 / 改密码', 'Mot de passe oublié')}</button>
             <div className="hint">还没有账号？先用「游客」询价，成为我们的客户后，LA&9S 会给你开账号。</div>
-            {!REAL && <div className="hint">演示账号：CAMARA <b className="mono">0700112233</b> / <b className="mono">demo1234</b></div>}
+            {SERVER && <button type="button" className="btn ghost sm" onClick={() => { window.location.hash = '#/'; }}>← 员工：回系统</button>}
+            {!REAL && !SERVER && <div className="hint">演示账号：CAMARA <b className="mono">0700112233</b> / <b className="mono">demo1234</b></div>}
           </div>
         ) : (
           <div className="stack" style={{ gap: 10, marginTop: 14 }}>

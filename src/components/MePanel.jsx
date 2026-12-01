@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom';
 import { q, SERVER, serverMe, customerSession, setCustomerSession } from '../db/client.js';
 import { USERS } from '../db/bootstrap.js';
 import { useApp, useData, Drawer, Modal, Choice } from './ui.jsx';
+import { doLogout } from './StaffLogin.jsx';
 import { ROLES } from '../lib/domain.js';
 import { t, LANGS } from '../lib/i18n.js';
 import { fmtPhone } from '../lib/phone.js';
@@ -193,7 +194,7 @@ export default function MePanel({ onClose, onSystem, lang, changeLang, homeOpts,
         </div>
         <div className="me-foot">
           {isAdminSelf && <button type="button" className="me-link" onClick={onSystem}><span>系统设置</span><small className="muted">规则 · 选项 · 布局 · 导出整库</small><span className="muted">›</span></button>}
-          {!va && <button type="button" className="me-link" onClick={() => { onClose(); go('login'); }}><span>退出登录</span><small className="muted">回登录页：员工 / 客户 / 游客</small><span className="muted">›</span></button>}
+          {!va && <button type="button" className="me-link" onClick={() => { onClose(); if (SERVER) doLogout(); else go('login'); }}><span>退出登录</span><small className="muted">{SERVER ? '回到工号登录页' : '回登录页：员工 / 客户 / 游客'}</small><span className="muted">›</span></button>}
         </div>
       </div>
       {view && <AvatarViewer uid={uid} name={name} editable={!va} onClose={() => setView(false)} />}
