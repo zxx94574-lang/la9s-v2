@@ -1,6 +1,6 @@
 // 设置里的两块 (第九版 11-07): ① 数据导出 (整库 JSON + Excel, 留记录不留文件)  ② 发货文件 (海关 PDF、G&S 抬头 / logo、大单阈值)
 import React, { useState } from 'react';
-import { q, call, REAL, TEST, restoreDump } from '../db/client.js';
+import { q, call, REAL, TEST, SERVER, restoreDump } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, FileDrop, Modal, Info } from './ui.jsx';
 import Grid from './Grid.jsx';
@@ -46,7 +46,8 @@ export function ExportPanel() {
 }
 
 // 11-30 导入整库：真实版「导出整库」的 JSON 拖进来 → 这个浏览器里的数据整库换成文件里的（客户、员工、物料、采购单、订单、收款… 全部）
-function RestorePanel() {
+function RestorePanel() { return SERVER ? null : <RestorePanelLocal />; }   // 服务器上不能在网页里整库替换（会把所有人的数据换掉）
+function RestorePanelLocal() {
   const [file, setFile] = useState(null); const [busy, setBusy] = useState(''); const [peek, setPeek] = useState(null); const [err, setErr] = useState('');
   const pick = async ([f]) => {
     setErr(''); setPeek(null); setFile(null); if (!f) return;

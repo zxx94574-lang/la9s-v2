@@ -353,7 +353,7 @@ export default function App() {
               </div>);
           })}
           {role === 'admin' && <button type="button" className="nav-item" style={{ marginTop: 8, color: 'var(--muted)' }} onClick={() => setNavEdit(true)}><span className="ico">⚙</span><span>调整侧栏</span></button>}
-          <div className="side-foot">{TEST ? '测试版 · 测试数据，和真实版分开' : REAL ? '真实数据快照版' : 'v2 浏览器演示版 · 数据全部虚构'}<br />规则 = 正式版同一套 SQL</div>
+          <div className="side-foot">{SERVER ? <>LA&9S 正式系统<br />数据在服务器上，大家看到的是同一份</> : <>{TEST ? '测试版 · 测试数据，和真实版分开' : REAL ? '真实数据快照版' : 'v2 浏览器演示版 · 数据全部虚构'}<br />规则 = 正式版同一套 SQL</>}</div>
           <div className="side-drag hide-m" onPointerDown={dragSide} title="拖动调宽度" />
         </aside>
 

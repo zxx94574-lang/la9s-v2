@@ -1,0 +1,25 @@
+# 每 30 分钟看一眼 la9s.com 和数据库还活着没；挂了这次运行会失败，GitHub 自动发邮件给仓库主人
+name: uptime
+on:
+  schedule:
+    - cron: '7,37 * * * *'
+  workflow_dispatch:
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: 网站
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /tmp/p.html -w '%{http_code}' --max-time 30 https://la9s.com/) && [ "$code" = "200" ] && grep -q 'assets/index-' /tmp/p.html && exit 0
+            sleep 20
+          done
+          echo "la9s.com 打不开（最后一次状态 $code）"; exit 1
+      - name: 数据库
+        run: |
+          for i in 1 2 3; do
+            code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 30 -H 'apikey: sb_publishable_g0YqrKOGILPtXFixvBR1Ug_dEois16f' https://jqtkftmcrgfozbilvyzg.supabase.co/auth/v1/health) && [ "$code" = "200" ] && exit 0
+            sleep 20
+          done
+          echo "数据库 / 登录服务没回应（最后一次状态 $code）"; exit 1
