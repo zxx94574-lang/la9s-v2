@@ -10,14 +10,20 @@ const sbc = () => (_sb ||= createClient(URL, KEY, { auth: { persistSession: true
 
 // 登录名 → 登录用的邮箱：工号（S001、s12…）→ 工号@staff.la9s.com（0116，中方在员工档案里设的密码）；带 @ 的原样用；别的是演示环境的岗位账号
 export const loginEmail = (id) => {
-  const s = String(id || '').trim().toLowerCase();
+  // 全角字符（中文输入法打出来的 Ｓ００）、中间的空格都先收拾掉；S 后面把字母 O 当成数字 0
+  let s = String(id || '').normalize('NFKC').replace(/\s+/g, '').toLowerCase();
   if (s.includes('@')) return s;
+  if (/^[a-z]{1,3}[o\d]{1,6}$/.test(s) && /o/.test(s.slice(1)) && /^[a-z]{1,3}/.test(s)) s = s.replace(/^([a-z]{1,3}?)([o\d]+)$/, (m, a, b) => a + b.replace(/o/g, '0'));
   if (/^[a-z]{0,3}\d{1,6}$/.test(s)) return `${s}@staff.la9s.com`;
   return `${s.replace(/_/g, '-')}@demo.la9s.com`;
 };
 export async function login(id, password) {
-  const { error } = await sbc().auth.signInWithPassword({ email: loginEmail(id), password });
-  if (error) throw new Error(/invalid/i.test(error.message) ? '工号或密码不对' : error.message);
+  const email = loginEmail(id);
+  let { error } = await sbc().auth.signInWithPassword({ email, password });
+  // 复制粘贴带进来的空格 / 全角字符：原样不对再收拾一下试一次
+  const p2 = String(password || '').normalize('NFKC').trim();
+  if (error && /invalid/i.test(error.message) && p2 && p2 !== password) ({ error } = await sbc().auth.signInWithPassword({ email, password: p2 }));
+  if (error) throw new Error(/invalid/i.test(error.message) ? `工号或密码不对（系统认到的工号：${email.split('@')[0].toUpperCase()}）` : /banned/i.test(error.message) ? '这个账号被锁住或已停用，请找中方' : error.message);
 }
 export async function logout() { await sbc().auth.signOut(); }
 
