@@ -105,7 +105,7 @@ test('体检：新加的表 / 视图 / 函数没守好就红', async () => {
     'complete_task', 'compute_payroll', 'create_quote_fx', 'create_quote_priced', 'decision_exec', 'edit_quote_fx', 'edit_quote_priced', 'fob_ship', 'issue_directive3', 'issue_directive4', 'issue_task',
     'punch', 'request_return', 'return_reconciled', 'set_promo', 'sign_receipt',                                                               // 只是转给带守卫的函数，被拒整笔回滚
     'ensure_remit_accounts',
-    'staff_change_password']);                                                                                                               // 只能改自己的，要原密码                                                                                                               // 0115 起不是中方 / 财务就什么都不做
+    'staff_change_password', 'staff_forgot']);                                                                                                               // 只能改自己的，要原密码                                                                                                               // 0115 起不是中方 / 财务就什么都不做
   const fns = await q(`select p.proname, prosrc src from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app' and p.prokind = 'f' and p.prosecdef and p.provolatile = 'v'
     and has_function_privilege('authenticated', p.oid, 'execute') and p.prorettype <> 'trigger'::regtype`);
   const weak = [...new Set(fns.filter((f) => !/require_role|has_role|perm_ok|is_member|_shop_check|portal_me\(|PERMISSION_DENIED/.test(f.src)).map((f) => f.proname))].filter((n) => !REVIEWED.has(n)).sort();

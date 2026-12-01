@@ -25,6 +25,8 @@ export async function login(id, password) {
   if (error && /invalid/i.test(error.message) && p2 && p2 !== password) ({ error } = await sbc().auth.signInWithPassword({ email, password: p2 }));
   if (error) throw new Error(/invalid/i.test(error.message) ? `工号或密码不对（系统认到的工号：${email.split('@')[0].toUpperCase()}）` : /banned/i.test(error.message) ? '这个账号被锁住或已停用，请找中方' : error.message);
 }
+// 忘记密码：记一条给中方的待办（0118）。工号对不对服务器都回同样的结果
+export async function forgot(id) { const { error } = await sbc().rpc('staff_forgot', { p_login: loginEmail(id).split('@')[0] }); if (error) throw new Error(error.message); }
 export async function logout() { await sbc().auth.signOut(); }
 
 const clean = (s) => s.trim().replace(/;+\s*$/, '');

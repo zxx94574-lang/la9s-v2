@@ -237,7 +237,7 @@ export default function App() {
   const ctx = useMemo(() => ({ org, role, go, refresh, tick, toast, lang, setRole, openArchive }), [org, role, go, refresh, tick, toast, lang, setRole, openArchive]);
 
   if (!boot.ready && SERVER && (boot.needLogin || boot.noMember)) return <StaffLogin noMember={boot.noMember} />;
-  if (boot.ready && SERVER && serverMe()?.mustChange && !pwDone) return <ChangePassword forced who={serverMe()?.staff?.name} onDone={() => setPwDone(true)} />;   // 0116：中方设的密码，第一次登录先换掉
+  if (boot.ready && SERVER && serverMe()?.mustChange && !pwDone) return <ChangePassword forced who={serverMe()?.staff?.name} login={serverMe()?.staff?.login} onDone={() => setPwDone(true)} />;   // 0116：中方设的密码，第一次登录先换掉
   if (lock) return <LockScreen lock={lock} demoSwitch={!SERVER ? () => { setLock(null); setRole('admin'); } : null} />;
   if (!boot.ready) {
     return (

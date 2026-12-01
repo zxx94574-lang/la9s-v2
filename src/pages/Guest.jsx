@@ -4,6 +4,7 @@
 //     「提交询价」要填电话 / 店名 / 城市 / 称呼 → 自动建潜客 (挂选的销售员) + 已报价单 → 热线马上跟进
 //     「复制清单图片」什么都不用填 → 一张清单图 (带销售员编号和时间, 不带价格), 自己发 WhatsApp 给销售员
 // 现在这版没有服务器: 登录在本浏览器里验证; 验证码没法真的发到手机, 演示时直接显示在页面上 (部署后改成 WhatsApp / 短信发).
+import PwInput from '../components/PwInput.jsx';
 import CatFilter from '../components/CatFilter.jsx';
 import { setViewAs } from '../lib/viewAs.js';
 import React, { useMemo, useRef, useState } from 'react';
@@ -61,7 +62,7 @@ export function CustomerLogin() {
             <div className="field"><label>{T('账号（手机号）', 'Téléphone / identifiant')}</label>
               <input className="in" autoComplete="username" inputMode="tel" value={f.login} onChange={(e) => setF({ ...f, login: e.target.value })} /></div>
             <div className="field"><label>{T('密码', 'Mot de passe')}</label>
-              <input className="in" type="password" autoComplete="current-password" value={f.pw} onChange={(e) => setF({ ...f, pw: e.target.value })} onKeyDown={(e) => e.key === 'Enter' && login()} /></div>
+              <PwInput value={f.pw} onChange={(v) => setF({ ...f, pw: v })} onKeyDown={(e) => e.key === 'Enter' && login()} labels={[T('看密码', 'Afficher'), T('藏起来', 'Masquer')]} /></div>
             <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={f.remember} onChange={(e) => setF({ ...f, remember: e.target.checked })} />{T('记住我，下次不用再登录', 'Rester connecté')}</label>
             <button type="button" className="btn primary lg" disabled={busy || !f.login || !f.pw} onClick={login}>{busy ? '…' : '登录 · Se connecter'}</button>
             <button type="button" className="btn ghost sm" onClick={() => setForgot(true)}>{T('忘记密码 / 改密码', 'Mot de passe oublié')}</button>

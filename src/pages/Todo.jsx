@@ -1,7 +1,7 @@
 import { PurchaseTodo } from './Po.jsx';
 import { useOpen, OPEN_KIND } from './Ar.jsx';
 import ApprovalInbox, { ReceiptDigest } from '../components/ApprovalInbox.jsx';
-import { DealLink, CustLink } from '../components/Archives.jsx';
+import { DealLink, CustLink, EmpLink } from '../components/Archives.jsx';
 import React, { useLayoutEffect, useRef, useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -179,6 +179,7 @@ export default function Todo() {
       slot('anomaly', <AnomalyHub />, true),
       !admin && slot('directives', <DirectiveBoard />, true),
       slot('returns', <OpenReturns />, true),
+      admin && <ResetReqLines key="pw_reset" />,
       mine('open_items') && <OpenItemsLine key="open_items" go={go} />,
       slot('money', <><DirectHeld /><PlanTodo /><PublicHeld urgentOnly /><RemitTodo /><MoneyUrgent /></>),
       slot('issues', <IssueList />),
@@ -350,5 +351,18 @@ function OpenReturns() {
       {r.pending === 'reconcile' && base(r) ? (dDate(base(r)) < today() ? <Pill tone="red">超过当天没对账 · 这位客户出不了货</Pill> : <Pill tone="amber">今天要跟客户对清（要凭证）</Pill>)
         : r.pending === 'decide' ? (dDate(r.reconciled_at || r.requested_at) < today() ? <Pill tone="red">{r.exc && !r.reconciled_at ? '原则上不认 · 等中方定，已过一天' : '客户已认 · 等中方确认，已过一天'}</Pill> : <Pill tone="amber">{r.exc && !r.reconciled_at ? '原则上不认 · 等中方定' : '客户已认 · 等中方确认'}</Pill>)
         : <Pill tone={P[r.pending]?.[1] || 'gray'}>{P[r.pending]?.[0] || r.pending}</Pill>}
+    </div>));
+}
+
+// 0118 (12-01)：员工在登录页点了「忘记密码」→ 中方这里出现，点名字去档案重设；他自己想起来了就点「不用了」
+function ResetReqLines() {
+  const { org, role, tick, toast, refresh, openArchive } = useApp();
+  const { data } = useData(() => call(role, `select * from app.staff_reset_open($1)`, [org]).catch(() => []), [org, role, tick]);
+  if (!data?.length) return null;
+  const drop = async (e, r) => { e.stopPropagation(); try { await call(role, `select app.staff_reset_dismiss($1)`, [r.id]); toast('好，不用重设'); refresh(); } catch (er) { toast(friendlyError(er), 'err'); } };
+  return data.map((r) => (
+    <div key={r.id} className="row between todo-row" onClick={() => openArchive?.({ kind: 'employee', id: r.employee_id })}>
+      <div><span className="pill red">忘记密码</span> <b style={{ fontSize: 15 }}><EmpLink id={r.employee_id} name={r.name} /></b> <span className="mono small">{r.login}</span> <span className="small muted">{dt(r.requested_at)} 在登录页点的 · 点开档案重设一个新密码告诉他</span></div>
+      <button type="button" className="btn sm" onClick={(e) => drop(e, r)}>不用了</button>
     </div>));
 }
