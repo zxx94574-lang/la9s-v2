@@ -12,7 +12,7 @@ test('工资按打卡: 有打卡的月份实到天数自动算; 迟到太久不�
   await t.as(U.admin, `select app.upsert_employee($1,$2,$3)`, [t.ids.org, t.ids.sales, JSON.stringify({ short_name: 'Koffi', full_name: 'koffi demo', base_salary: 260000 })]);
   await t.as(U.admin, `select app.set_attendance_rules($1,'{"start_time":"08:30","grace_min":10,"late_absent_min":120}')`, [t.ids.org]);
   // 直接造本月的打卡记录: 1 号准时, 2 号迟到 3 小时 (算旷工), 3 号准时
-  const m = (await t.one(`select date_trunc('month', current_date)::date as m`)).m;
+  const m = (await t.one(`select date_trunc('month', current_date - 5)::date as m`)).m;   // 每月头几天跑会失败（2 号还没到，不能申诉）→ 月初用上个月
   const ins = (day, time) => t.as(U.admin, `insert into app.attendance (org_id, employee_id, user_id, kind, at, ok) values ($1,$2,$3,'in', (($4::date + $5::time) at time zone 'Africa/Abidjan'), true)`, [t.ids.org, t.ids.sales, SALES, day, time]);
   const d = (n) => { const x = new Date(m); x.setUTCDate(n); return x.toISOString().slice(0, 10); };
   await ins(d(1), '08:20'); await ins(d(2), '11:40'); await ins(d(3), '08:35');

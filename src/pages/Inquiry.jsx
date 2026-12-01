@@ -149,7 +149,7 @@ function ConvertModal({ inq, catalog, categories, onClose }) {
     if (!inq.customer_id) return {};
     const ids = (inq.lines || []).map((l) => l.product_id).filter(Boolean);
     if (!ids.length) return {};
-    const rs = await call(role, `select p.id, app.tier_price(p.id, $1, 'XOF') as price from app.products p where p.id = any($2::uuid[])`, [inq.customer_id, ids]).catch(() => []);
+    const rs = await call(role, `select p.id, app.tier_price_staff(p.id, $1, 'XOF') as price from app.products p where p.id = any($2::uuid[])`, [inq.customer_id, ids]).catch(() => []);
     return Object.fromEntries(rs.map((r) => [r.id, r.price == null ? null : Number(r.price)]));
   }, [inq.id, org]);
   const [px, setPx] = useState({});

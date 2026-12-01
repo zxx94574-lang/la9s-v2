@@ -22,11 +22,7 @@ select p.id, p.code, p.model, p.variant, p.brand, p.shared_models, c.id as categ
      from app.stock_items s join app.warehouses w on w.id = s.warehouse_id
      where s.product_id = p.id and w.kind = 'local'), '[]') as stock,
   -- 中方用: 最贵的到岸成本 (当前成本 vs 各采购批次, 按最新汇率), 判断「会亏」; 员工界面不显示
-  (select greatest(
-     case when p.rmb_cost is not null and ps.rmb_per_xof > 0 then round((p.rmb_cost / ps.rmb_per_xof + coalesce(p.freight_xof, 0)) / ps.round_to) * ps.round_to end,
-     (select max(round((greatest(case b.currency when 'USD' then b.unit_price * ps.xof_per_usd when 'XOF' then b.unit_price else b.unit_price / ps.rmb_per_xof end, case when b.currency <> 'XOF' and b.pay_rate > 0 then b.unit_price * b.pay_rate else 0 end) + coalesce(b.freight_xof, p.freight_xof, 0)) / ps.round_to) * ps.round_to)
-        from app.v_batch_layers b where b.product_id = p.id and b.in_stock > 0))
-   from app.price_settings ps where ps.org_id = p.org_id) as cost_xof
+  (select x.cost_xof from app.v_cost_xof x where x.product_id = p.id) as cost_xof   /* 0115：算式挪到数据库里，只有能看成本的人查得到；别人是空的 */
 from app.products p join app.categories c on c.id = p.category_id
 where p.org_id = $1 and p.active
 order by c.sort, p.model`;
@@ -107,11 +103,7 @@ select l.*, p.code, p.brand, coalesce(p.model, l.req_model) as model, p.variant,
   (select pp.price from app.product_prices pp where pp.product_id = l.product_id and pp.tier = cu.tier and pp.currency = 'XOF') as tier_xof,
   (select pp.price from app.product_prices pp where pp.product_id = l.product_id and pp.tier = 'S' and pp.currency = 'XOF') as s_xof,
   dd.fx_rate,
-  (select greatest(
-     case when p.rmb_cost is not null and ps.rmb_per_xof > 0 then round((p.rmb_cost / ps.rmb_per_xof + coalesce(p.freight_xof, 0)) / ps.round_to) * ps.round_to end,
-     (select max(round((greatest(case b.currency when 'USD' then b.unit_price * ps.xof_per_usd when 'XOF' then b.unit_price else b.unit_price / ps.rmb_per_xof end, case when b.currency <> 'XOF' and b.pay_rate > 0 then b.unit_price * b.pay_rate else 0 end) + coalesce(b.freight_xof, p.freight_xof, 0)) / ps.round_to) * ps.round_to)
-        from app.v_batch_layers b where b.product_id = p.id and b.in_stock > 0))
-   from app.price_settings ps where ps.org_id = dd.org_id) as cost_xof,
+  (select x.cost_xof from app.v_cost_xof x where x.product_id = l.product_id) as cost_xof   /* 0115：算式挪到数据库里，只有能看成本的人查得到；别人是空的 */,
   (select coalesce(jsonb_agg(jsonb_build_object('result', pc.result, 'note', pc.note, 'at', pc.at) order by pc.at), '[]') from app.pick_checks pc where pc.deal_line_id = l.id) as checks,
   w.code as warehouse, s.bin, s.qty_on_hand, s.qty_reserved, s.qty_on_hand - s.qty_reserved as qty_available,
   (select string_agg(b.code || ' ' || i.qty, ' · ' order by i.qty desc) from app.bin_items i join app.bins b on b.id = i.bin_id where b.org_id = dd.org_id and i.product_id = l.product_id and i.qty > 0) as bins
@@ -341,11 +333,11 @@ select doc from (
 
 // 物料与定价 (中方): cost side + the four tier prices (locked = 一口价)
 export const productsPricing = `
-select p.id, p.code, p.model, p.variant, p.kingdee_name, p.brand, p.brand_group, p.cost_owner, c.name as category, p.shared_models,
-  p.rmb_cost, p.freight_xof, p.fee_s, p.fee_a, p.fee_b, p.fee_c, p.cost_updated_at,
+select p.id, p.code, p.model, p.variant, p.kingdee_name, p.brand, p.brand_group, pc.cost_owner, c.name as category, p.shared_models,
+  pc.rmb_cost, p.freight_xof, p.fee_s, p.fee_a, p.fee_b, p.fee_c, pc.cost_updated_at,
   coalesce((select jsonb_object_agg(pp.tier, jsonb_build_object('price', pp.price, 'locked', pp.locked)) from app.product_prices pp where pp.product_id = p.id and pp.currency = 'XOF'), '{}') as prices,
   (select coalesce(sum(s.qty_on_hand), 0) from app.stock_items s join app.warehouses w on w.id = s.warehouse_id where s.product_id = p.id and w.kind = 'local') as on_hand
-from app.products p join app.categories c on c.id = p.category_id
+from app.products p join app.categories c on c.id = p.category_id left join app.v_cost_products pc on pc.product_id = p.id
 where p.org_id = $1 and p.active
 order by c.sort, p.model`;
 
@@ -457,7 +449,7 @@ select e.*, e.joined_on::text as joined, e.resigned_on::text as resigned,
   (select count(*) from app.customers c where c.owner_employee_id = e.id and c.status = 'active') as customers,
   (select count(*) from app.employee_files f where f.employee_id = e.id and f.removed_at is null) as files,
   (e.ext_ref is null and e.full_name is null and exists (select 1 from app.members m where m.employee_id = e.id)) as is_account
-from app.employees e where e.org_id = $1 order by e.active desc, e.department, e.short_name`;
+from app.v_employees_full e where e.org_id = $1 order by e.active desc, e.department, e.short_name`;
 export const employeeFiles = `
 select id, kind, name, mime, data, w, h, created_at from app.employee_files where employee_id = $1 and removed_at is null order by created_at, name`;
 export const payrollMonths = `
@@ -599,10 +591,10 @@ select
   -- 仓库
   (select coalesce(sum(si.qty_on_hand),0) from app.stock_items si join app.warehouses w on w.id = si.warehouse_id where w.org_id = $1 and w.code in ('LA','9S')) as stock_pcs,
   (select count(distinct si.product_id) from app.stock_items si join app.warehouses w on w.id = si.warehouse_id where w.org_id = $1 and w.code in ('LA','9S') and si.qty_on_hand > 0) as stock_sku,
-  (select coalesce(sum(si.qty_on_hand * app.landed_cost(p.rmb_cost, p.freight_xof, ps)),0) from app.stock_items si join app.warehouses w on w.id = si.warehouse_id
-     join app.products p on p.id = si.product_id join app.price_settings ps on ps.org_id = w.org_id where w.org_id = $1 and w.code in ('LA','9S') and p.rmb_cost is not null) as stock_value,
-  (select coalesce(sum(si.qty_on_hand),0) from app.stock_items si join app.warehouses w on w.id = si.warehouse_id join app.products p on p.id = si.product_id
-     where w.org_id = $1 and w.code in ('LA','9S') and p.rmb_cost is null) as stock_pcs_nocost,
+  (select coalesce(sum(si.qty_on_hand * app.landed_cost(pc.rmb_cost, p.freight_xof, ps)),0) from app.stock_items si join app.warehouses w on w.id = si.warehouse_id
+     join app.products p on p.id = si.product_id join app.v_cost_products pc on pc.product_id = p.id join app.price_settings ps on ps.org_id = w.org_id where w.org_id = $1 and w.code in ('LA','9S') and pc.rmb_cost is not null) as stock_value,
+  (select case when app.can_see_cost($1) then (select coalesce(sum(si.qty_on_hand),0) from app.stock_items si join app.warehouses w on w.id = si.warehouse_id left join app.v_cost_products pc on pc.product_id = si.product_id
+     where w.org_id = $1 and w.code in ('LA','9S') and pc.rmb_cost is null) end) as stock_pcs_nocost,
   (select coalesce(sum(a.a181_365 + a.a365),0) from app.stock_aging a where a.org_id = $1 and a.as_of = (select max(as_of) from app.stock_aging where org_id = $1)) as stale_pcs,
   (select max(as_of)::text from app.stock_aging where org_id = $1) as aging_as_of,
   (select count(*) from app.deals d where d.org_id = $1 and d.status in ('reviewed','partial')) as to_ship,

@@ -8,9 +8,12 @@ const URL = import.meta.env.VITE_SB_URL, KEY = import.meta.env.VITE_SB_KEY;
 let _sb = null;
 const sbc = () => (_sb ||= createClient(URL, KEY, { auth: { persistSession: true, autoRefreshToken: true } }));
 
+// 登录名 → 登录用的邮箱：工号（S001、s12…）→ 工号@staff.la9s.com（0116，中方在员工档案里设的密码）；带 @ 的原样用；别的是演示环境的岗位账号
 export const loginEmail = (id) => {
   const s = String(id || '').trim().toLowerCase();
-  return s.includes('@') ? s : `${s.replace(/_/g, '-')}@demo.la9s.com`;
+  if (s.includes('@')) return s;
+  if (/^[a-z]{0,3}\d{1,6}$/.test(s)) return `${s}@staff.la9s.com`;
+  return `${s.replace(/_/g, '-')}@demo.la9s.com`;
 };
 export async function login(id, password) {
   const { error } = await sbc().auth.signInWithPassword({ email: loginEmail(id), password });
@@ -32,8 +35,16 @@ export async function exec(sql, params = []) {
 export async function openServer() {
   const { data } = await sbc().auth.getSession();
   if (!data?.session) { const e = new Error('请先登录'); e.needLogin = true; throw e; }
-  const rows = await exec('select org_id, roles from app.members where user_id = auth.uid()');
+  const rows = await exec('select org_id, roles, active from app.members where user_id = auth.uid()');
   if (!rows.length) { const e = new Error('这个账号还没有加入公司，请联系中方'); e.noMember = true; throw e; }
   const me = data.session.user;
-  return { org: rows[0].org_id, roles: [...new Set(rows.flatMap((r) => r.roles || []))], email: me.email, persistent: true };
+  // 0116：工号账号还要问一句「要不要先改密码」。停用 / 锁住的账号 members.active = false，上面那句就已经查不到自己了
+  let staff = null; try { staff = (await exec('select app.staff_me() as m'))[0]?.m || null; } catch { /* 老库没有这个函数 */ }
+  if (rows.every((r) => r.active === false)) { const e = new Error('这个账号已经停用，请联系中方'); e.noMember = true; throw e; }
+  return { org: rows[0].org_id, roles: [...new Set(rows.filter((r) => r.active !== false).flatMap((r) => r.roles || []))], email: me.email, persistent: true,
+    staff, mustChange: !!staff?.must_change };
+}
+export async function changePassword(oldPw, newPw) {
+  await exec('select app.staff_change_password($1,$2)', [oldPw, newPw]);
+  // 密码在数据库里已经换了；当前这次登录接着用，不用重新登
 }

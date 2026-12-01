@@ -70,7 +70,7 @@ export function PriceHistory({ customerId, customerName, productIds = [], curren
     where d.customer_id = $1 and d.status in ${DONE} and l.unit_price > 0
     order by d.created_at desc, p.model limit 800`, [customerId]), [customerId]);
   const admin = role === 'admin';
-  const { data: costs } = useData(() => (admin && current?.length ? q(`select p.id, app.landed_cost(p.rmb_cost, p.freight_xof, ps) as cost from app.products p join app.price_settings ps on ps.org_id = p.org_id where p.id = any($1::uuid[]) and p.rmb_cost > 0`, [current.map((c) => c.product_id)]).catch(() => []) : Promise.resolve([])), [customerId, admin]);
+  const { data: costs } = useData(() => (admin && current?.length ? q(`select p.id, app.landed_cost(pc.rmb_cost, p.freight_xof, ps) as cost from app.products p join app.v_cost_products pc on pc.product_id = p.id join app.price_settings ps on ps.org_id = p.org_id where p.id = any($1::uuid[]) and pc.rmb_cost > 0`, [current.map((c) => c.product_id)]).catch(() => []) : Promise.resolve([])), [customerId, admin]);
   const costOf = Object.fromEntries((costs || []).map((c) => [c.id, c.cost == null ? null : N(c.cost)]));
   const set = useMemo(() => new Set(productIds), [productIds]);
   const rows = (data || []).filter((r) => tab !== 'only' || set.has(r.product_id));

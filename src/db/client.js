@@ -251,11 +251,27 @@ export async function flush() {
   try { if (db.fs?.syncToFs) await db.fs.syncToFs(); else await db.syncToFs(); } catch (e) { console.warn('flush failed', e); }
 }
 // 这句会不会改数据：不是 select / with 开头的一律算会；select 里调了会写的函数（volatile）也算会
+// 「照服务器跑」(12-01)：服务器上每一句都是用登录员工那个数据库角色跑的——只能读他该看的行、只能调对外的函数。
+// 浏览器版平时用超级用户跑（什么都看得到），所以权限上的洞在本地看不出来。本机打开这个开关（localStorage la9s.strict = 1）后，
+// 读和写都换成 authenticated 角色 + 当前岗位的身份，跟服务器一模一样；用来在上线前把「员工不该看到的」和「页面在服务器上会报错的」都找出来。
+const STRICT = !SERVER && typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname) && (() => { try { return localStorage.getItem('la9s.strict') === '1'; } catch { return false; } })();
+let curRole = 'admin';
+export const setCurrentRole = (r) => { curRole = r || 'admin'; };
+export const isStrict = () => STRICT;
+const uidOf = (role) => (role === 'boss' && custUid ? custUid : USERS[role] || '');
+const runTagged = async (sql, params) => { try { return (await db.query(sql, params)).rows; } catch (e) { e.__sql = String(sql).replace(/\s+/g, ' ').slice(0, 160); throw e; } };
+async function asUser(uid, onBehalf, fn) {
+  await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('app.on_behalf', $2, false)`, [uid, onBehalf || '']);
+  if (STRICT) await db.exec(`set role authenticated`);
+  try { return await fn(); }
+  catch (e) { if (STRICT && e?.__sql !== undefined) (window.__strictErrs ||= []).push({ sql: e.__sql, msg: String(e.message).slice(0, 200) }); throw e; }
+  finally { if (STRICT) await db.exec(`reset role`); await db.query(`select set_config('request.jwt.claim.sub', '', false), set_config('app.on_behalf', '', false)`); }
+}
 const needFlush = async (sql) => !/^\s*(select|with)\b/i.test(sql) || isWrite(sql);
 export async function q(sql, params = []) {
   if (SERVER) return srvExec(sql, params);
   const w = await needFlush(sql);
-  const rows = await exclusive(async () => (await db.query(sql, params)).rows);
+  const rows = await exclusive(async () => (STRICT ? asUser(uidOf(curRole), '', () => runTagged(sql, params)) : (await db.query(sql, params)).rows));
   if (w) await flush();
   return rows;
 }
@@ -276,10 +292,7 @@ export const customerSession = () => { try { return JSON.parse(localStorage.getI
 // 不登录也能用的动作 (登录、改密码、游客询价): 用空身份调用, 只能走 SQL 里对外开放的函数
 export function callAnon(sql, params = []) {
   if (SERVER) return Promise.reject(new Error('线上演示环境暂不开放客户 / 游客入口'));
-  return exclusive(async () => {
-    await db.query(`select set_config('request.jwt.claim.sub', '', false)`);
-    return (await db.query(sql, params)).rows;
-  });
+  return exclusive(() => asUser('', '', () => runTagged(sql, params)));
 }
 
 // 中方「以别人的身份查看」（11-28 Frank）：默认只看 —— 会改数据的一律拦下；解锁后用中方本人的身份写（创建人 = 中方）。
@@ -310,13 +323,8 @@ export async function call(role, sql, params = []) {
 let viewWho = null;   // () => 正在以谁的身份看（名字）
 export const setViewWho = (fn) => { viewWho = fn; };
 async function callAs(role, sql, params, onBehalf = '') {
-  const uid = role === 'boss' && custUid ? custUid : USERS[role];
   const w = await needFlush(sql);
-  const rows = await exclusive(async () => {
-    await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('app.on_behalf', $2, false)`, [uid, onBehalf]);
-    try { return (await db.query(sql, params)).rows; }
-    finally { await db.query(`select set_config('request.jwt.claim.sub', '', false), set_config('app.on_behalf', '', false)`); }
-  });
+  const rows = await exclusive(() => asUser(uidOf(role), onBehalf, () => runTagged(sql, params)));
   if (w) await flush();
   return rows;
 }

@@ -2,9 +2,9 @@ import { AskButton, NewMenu } from './components/AskBox.jsx';
 import { ActionSheet, MoreSheet } from './components/MobileSheet.jsx';
 import { installScrollLayers } from './lib/scrollLayers.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { openDb, resetDemo, q, call, isPersistent, REAL, TEST, SERVER, serverMe, setCustomerSession, customerSession } from './db/client.js';
+import { openDb, resetDemo, q, call, isPersistent, REAL, TEST, SERVER, serverMe, setCustomerSession, customerSession, setCurrentRole } from './db/client.js';
 import { logout } from './db/server.js';
-import { StaffLogin } from './components/StaffLogin.jsx';
+import { StaffLogin, ChangePassword } from './components/StaffLogin.jsx';
 import { CustomerLogin, GuestShop, MustChange } from './pages/Guest.jsx';
 import * as Q from './db/queries.js';
 import Kpi from './pages/Kpi.jsx';
@@ -83,6 +83,8 @@ export default function App() {
   useInstantTips();      // 442: 鼠标提示马上出
   useStickyPagehead();   // 426: 所有页面的表头往下滑时冻结
   const [role, setRoleState] = useState(() => store.get('la9s.role', 'admin'));
+  const [pwDone, setPwDone] = useState(false);
+  setCurrentRole(role);   // 「照服务器跑」模式下，读数据也用当前岗位的身份（client.js STRICT）
   const [tick, setTick] = useState(0);
   const [toast, toastView] = useToasts();
   useExplainDisabled(toast);   // 11-27: 点灰掉的主按钮 → 说还差什么
@@ -235,6 +237,7 @@ export default function App() {
   const ctx = useMemo(() => ({ org, role, go, refresh, tick, toast, lang, setRole, openArchive }), [org, role, go, refresh, tick, toast, lang, setRole, openArchive]);
 
   if (!boot.ready && SERVER && (boot.needLogin || boot.noMember)) return <StaffLogin noMember={boot.noMember} />;
+  if (boot.ready && SERVER && serverMe()?.mustChange && !pwDone) return <ChangePassword forced who={serverMe()?.staff?.name} onDone={() => setPwDone(true)} />;   // 0116：中方设的密码，第一次登录先换掉
   if (lock) return <LockScreen lock={lock} demoSwitch={!SERVER ? () => { setLock(null); setRole('admin'); } : null} />;
   if (!boot.ready) {
     return (

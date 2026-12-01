@@ -4,6 +4,7 @@
 import React, { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { q, call } from '../db/client.js';
+import { hasAny } from '../lib/domain.js';
 import { useApp, useData, Info, Choice, usePopBus } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { Fold } from './DashBlocks.jsx';
@@ -71,7 +72,7 @@ export function useMetricData(from, to, extra = {}) {
       safe(q(`select v.id, v.at, v.result, c.id as customer_id, c.name as customer_name, coalesce(e.short_name, e.full_name) as emp
         from app.visits v join app.customers c on c.id = v.customer_id left join app.employees e on e.id = v.employee_id where v.org_id = $1 and v.at >= $2::date and v.at < ($3::date + 1)`, [org, from, to])),
       admin ? safe(call(role, `select l.id, d.id as deal_id, d.biz_no, c.id as customer_id, c.name as customer_name, p.model, l.unit_price, l.price_manual,
-          app.tier_price(l.product_id, d.customer_id, 'XOF') as tier_price
+          app.tier_price_staff(l.product_id, d.customer_id, 'XOF') as tier_price
         from app.deal_lines l join app.deals d on d.id = l.deal_id join app.customers c on c.id = d.customer_id join app.products p on p.id = l.product_id
         where d.org_id = $1 and d.kind = 'normal' and d.status <> 'cancelled' and coalesce(d.currency, 'XOF') = 'XOF' and l.unit_price > 0
           and d.created_at >= $2::date and d.created_at < ($3::date + 1)`, [org, from, to])) : Promise.resolve([]),
@@ -83,7 +84,7 @@ export function useMetricData(from, to, extra = {}) {
         where r.org_id = $1 and r.verify_status = 'pending' and r.voided_at is null`, [org])),
       safe(q(`select po.id, po.po_no, po.eta, po.batch_name from app.purchase_orders po where po.org_id = $1 and po.status = 'open' and po.eta < current_date`, [org])),
       safe(q(`select count(distinct (employee_id, (at at time zone 'Africa/Abidjan')::date))::int as n from app.attendance where org_id = $1 and kind = 'in' and at >= $2::date and at < ($3::date + 1)`, [org, from, to])),
-      safe(call(role, `select * from app.attendance_anomalies($1, $2::date, $3::date)`, [org, from, to])),
+      hasAny(role, ['admin', 'manager', 'sales_manager', 'finance']) ? safe(call(role, `select * from app.attendance_anomalies($1, $2::date, $3::date)`, [org, from, to])) : [],   // 别的岗位没这个权限，不去问（服务器上每次都会被拒一次）
     ]);
     return { inq, quotes, follows, visits, lines, paid, pend, pos, att: att?.[0]?.n || 0, anom };
   }, [org, role, from, to, tick]);

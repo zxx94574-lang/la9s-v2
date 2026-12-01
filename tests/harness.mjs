@@ -76,6 +76,13 @@ export async function setup() {
     try { return (await db.query(sql, params)).rows; }
     finally { await db.query(`select set_config('request.jwt.claim.sub', '', false)`); }
   };
+  // 照服务器的样子跑：换成登录员工那个数据库角色（行级权限、列权限、函数执行权都生效）。tests/security 用
+  const asRole = async (uid, sql, params = []) => {
+    await db.query(`select set_config('request.jwt.claim.sub', $1, false)`, [uid || '']);
+    await db.exec(`set role authenticated`);
+    try { return (await db.query(sql, params)).rows; }
+    finally { await db.exec(`reset role`); await db.query(`select set_config('request.jwt.claim.sub', '', false)`); }
+  };
   const val = async (uid, sql, params) => Object.values((await as(uid, sql, params))[0])[0];
   const stockOf = async (id) => one(`select qty_on_hand, qty_reserved from app.stock_items where id=$1`, [id]);
   const balance = async (cust, cur = 'XOF') => Number((await one(`select coalesce(sum(amount),0) b from app.ar_entries where customer_id=$1 and currency=$2`, [cust, cur])).b);
@@ -104,5 +111,5 @@ export async function setup() {
     val(U.manager, `select app.ship($1,$2,'yango_moto','+2250700000000','Abobo marché','proof://yango.jpg',$3)`,
       [deal, at, items && JSON.stringify(items)]);
 
-  return { db, ids, as, val, one, stockOf, balance, due, lines, status, toConfirmed, shipAll };
+  return { db, ids, as, asRole, val, one, stockOf, balance, due, lines, status, toConfirmed, shipAll };
 }

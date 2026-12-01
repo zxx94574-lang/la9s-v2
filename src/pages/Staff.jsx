@@ -225,6 +225,7 @@ export function EmpModal({ e, opts, onClose }) {
 }
 
 // 11-18 (Frank 第 13 点): 工号 = 登录账号. 有工号就自动有账号位置, 默认锁住; 密码中方在这里手动输; 设了才能解锁. 只中方看得到这一块.
+const XROLES = ['manager', 'sales_manager', 'hotline', 'sales', 'picker', 'finance', 'country_manager'];
 function AccountBlock({ empId, empNo, active }) {
   const { role, toast, refresh, tick } = useApp();
   const [pw, setPw] = useState(''); const [show, setShow] = useState(false); const [busy, setBusy] = useState(false);
@@ -236,16 +237,19 @@ function AccountBlock({ empId, empNo, active }) {
     <div className="card" style={{ marginTop: 14 }}>
       <div className="card-h"><h2>登录账号</h2>{!a ? <Pill tone="gray">没有工号 = 没有账号</Pill> : a.locked ? <Pill tone="red">锁着</Pill> : <Pill tone="green">已开通</Pill>}
         <Info>工号就是登录账号。填了工号，系统自动留一个账号位置，默认锁着；你在这里输密码，再点「解锁」，这个人才登得进来。密码只能设 / 重设，存的是加密后的，谁也看不到原文。员工离职（停用）自动锁上。</Info>
-        <Assumed>现在的试用版还没有登录页（右上角切岗位）。账号、密码、锁已经真实存在数据库里；正式上线换成「工号 + 密码」登录时直接用这里设的，不用再录一遍。密码至少 6 位、连错 10 次自动锁，这两条是我定的。</Assumed></div>
+<Assumed>服务器版用这里的工号 + 密码登录（工号@staff 自动建好）；你设 / 重设密码后，员工第一次登录必须自己再改一次。浏览器单机版还是右上角切岗位，这里设的先存着。密码至少 6 位，员工自己改时至少 8 位；忘了只能找中方重设。</Assumed></div>
       {a ? <div className="card-b stack" style={{ gap: 10 }}>
         <FRow label="账号"><b className="mono">{a.login}</b><span className="small muted">（= 工号，改工号这里跟着变）</span></FRow>
         <FRow label="密码"><input className="in" type={show ? 'text' : 'password'} autoComplete="new-password" style={{ width: 200 }} placeholder={a.has_password ? '已设（输入新的 = 重设）' : '还没设，输入密码'} value={pw} onChange={(x) => setPw(x.target.value)} />
           <button type="button" className="btn sm ghost" onClick={() => setShow(!show)}>{show ? '隐藏' : '显示'}</button>
           <button type="button" className="btn sm primary" disabled={busy || pw.length < 6} title={pw.length < 6 ? '至少 6 位' : ''} onClick={() => run(a.has_password ? '密码已重设' : '密码已设好，账号还锁着，要用再点「解锁」', `select app.set_staff_password($1,$2)`, [empId, pw])}>{a.has_password ? '重设密码' : '设密码'}</button>
           {a.pass_set_at && <span className="small muted">上次设：{dt(a.pass_set_at)}</span>}</FRow>
+        <FRow label="额外岗位"><div className="permb-chips">{XROLES.map((r) => { const on = (a.extra_roles || []).includes(r); return (
+          <button key={r} type="button" className={`pchip ${on ? 'on' : ''}`} aria-pressed={on} disabled={busy} onClick={() => run(on ? '已去掉这个岗位' : '已加上这个岗位', `select app.set_staff_roles($1,$2)`, [empId, on ? (a.extra_roles || []).filter((x) => x !== r) : [...(a.extra_roles || []), r]])}>{on ? '✓ ' : ''}{ROLE_LABELS[r] || r}</button>); })}</div>
+          <Info>主岗位在上面档案的「系统岗位」里。这个人还要兼别的岗位，就在这里点亮（点一下变绿，再点取消）；登录后菜单和待办是几个岗位合起来的。</Info></FRow>
         <FRow label="状态">{a.locked
           ? <><span>锁着，登不进来</span><button type="button" className="btn sm" disabled={busy || !a.has_password || !active} title={!a.has_password ? '先设密码' : !active ? '已停用的员工不能解锁' : ''} onClick={() => run('已解锁，可以用工号 + 密码登录', `select app.set_staff_lock($1,false)`, [empId])}>解锁</button></>
-          : <><span>已开通{a.last_login_at ? `，上次登录 ${dt(a.last_login_at)}` : '，还没登录过'}</span><button type="button" className="btn sm danger" disabled={busy} onClick={() => run('已锁上', `select app.set_staff_lock($1,true)`, [empId])}>锁上</button></>}</FRow>
+          : <><span>已开通{a.last_login_at ? `，上次登录 ${dt(a.last_login_at)}` : ''}{a.must_change ? '，下次登录要先改密码' : ''}</span><button type="button" className="btn sm danger" disabled={busy} onClick={() => run('已锁上', `select app.set_staff_lock($1,true)`, [empId])}>锁上</button></>}</FRow>
       </div> : <div className="card-b small muted">{empNo ? '保存档案后这里会出现账号。' : '先在上面填工号并保存，这里会自动出现一个锁着的账号。'}</div>}
     </div>);
 }

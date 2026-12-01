@@ -7,10 +7,10 @@ import { q } from '../db/client.js';
 const N = (v) => Number(v || 0);
 
 export const STOCK_LOSS_SQL = `select m.at::date::text as d, case when w.kind = 'scrap' then 'scrap' else 'shrink' end as k,
-    sum((case when w.kind = 'scrap' then m.qty else -m.qty end) * coalesce(app.landed_cost_at(p.rmb_cost, p.freight_xof, ps.rmb_per_xof, ps.round_to), 0)) as v,
+    sum((case when w.kind = 'scrap' then m.qty else -m.qty end) * coalesce(app.landed_cost_at(pc.rmb_cost, p.freight_xof, ps.rmb_per_xof, ps.round_to), 0)) as v,
     sum(case when w.kind = 'scrap' then m.qty else -m.qty end) as n
   from app.stock_moves m join app.stock_items si on si.id = m.stock_item_id join app.warehouses w on w.id = si.warehouse_id
-  join app.products p on p.id = si.product_id left join app.price_settings ps on ps.org_id = w.org_id
+  join app.products p on p.id = si.product_id left join app.v_cost_products pc on pc.product_id = p.id left join app.price_settings ps on ps.org_id = w.org_id
   where w.org_id = $1 and m.at >= $2::date and m.at < ($3::date + 1)
     and ((m.reason = 'adjust' and w.kind in ('local', 'fob')) or (w.kind = 'scrap' and m.qty > 0))
   group by 1, 2`;
@@ -24,7 +24,7 @@ const MOVES_SQL = `select m.on_date::text as d, case when m.kind = 'bank_out' th
       and ((m.kind = 'expense' and m.status in ('approved', 'confirmed', 'pending') and coalesce(m.category, '') not like '%退款%') or (m.kind = 'bank_out' and m.status = 'unexplained'))`;
 const PAY_SQL = `select p.month::text as mon, coalesce(sum(coalesce(p.net, 0) + coalesce(p.cnps, 0)), 0) as v, count(*) as n
     from app.payroll p where p.org_id = $1 and p.month >= date_trunc('month', $2::date)::date and p.month <= $3::date group by 1`;
-const STAFF_SQL = `select coalesce(sum(coalesce(base_salary, 0) + coalesce(allowance, 0)), 0) as v, count(*) as n from app.employees where org_id = $1 and coalesce(active, true)`;
+const STAFF_SQL = `select coalesce(sum(coalesce(v.base_salary, 0) + coalesce(v.allowance, 0)), 0) as v, count(*) as n from app.employees e join app.v_pay_employees v on v.employee_id = e.id where e.org_id = $1 and coalesce(e.active, true)`;   // 0115：工资列走专用入口
 
 // 一次把 [a, b] 这段时间算开支要的原始数都取回来
 export async function loadOpex(org, a, b) {
