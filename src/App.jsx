@@ -4,7 +4,7 @@ import { installScrollLayers } from './lib/scrollLayers.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { openDb, resetDemo, q, call, isPersistent, REAL, TEST, SERVER, serverMe, setCustomerSession, customerSession, setCurrentRole } from './db/client.js';
 import { logout } from './db/server.js';
-import { StaffLogin, ChangePassword } from './components/StaffLogin.jsx';
+import { StaffLogin, ChangePassword, doLogout } from './components/StaffLogin.jsx';
 import { CustomerLogin, GuestShop, MustChange } from './pages/Guest.jsx';
 import * as Q from './db/queries.js';
 import Kpi from './pages/Kpi.jsx';
@@ -169,7 +169,8 @@ export default function App() {
   // 权限配置 (11-09): 开局和每次 refresh 读一遍, can() 立即按新配置走
   const [permTick, setPermTick] = useState(0);
   useEffect(() => { if (org) q(`select value from app.org_settings where org_id = $1 and key = 'price_rules'`, [org]).then((r) => setPriceRules(r[0]?.value)).catch(() => {}); }, [org, tick]);
-  useEffect(() => { if (org) q(`select value from app.org_settings where org_id = $1 and key = 'perm_matrix'`, [org]).then((r) => { setPermOverride(r[0]?.value || {}); setPermTick((x) => x + 1); }).catch(() => {}); Promise.all([loadAllOpts(org), loadGridAlign(org), q(`select value from app.org_settings where org_id = $1 and key = 'nav_icons'`, [org]).then((r) => setIconOverride(r[0]?.value || {})).catch(() => {})]).then(() => setPermTick((x) => x + 1)); }, [org, tick]);
+  // 没登录（org 还没有）时什么都不查：以前登录页上也会白发三句、被服务器拒（12-02 日志）
+  useEffect(() => { if (!org) return; q(`select value from app.org_settings where org_id = $1 and key = 'perm_matrix'`, [org]).then((r) => { setPermOverride(r[0]?.value || {}); setPermTick((x) => x + 1); }).catch(() => {}); Promise.all([loadAllOpts(org), loadGridAlign(org), q(`select value from app.org_settings where org_id = $1 and key = 'nav_icons'`, [org]).then((r) => setIconOverride(r[0]?.value || {})).catch(() => {})]).then(() => setPermTick((x) => x + 1)); }, [org, tick]);
   // 侧栏宽度: 拖右边缘 (180–380), 每个人自己的
   const dragSide = (e) => {
     e.preventDefault(); const x0 = e.clientX, w0 = sideW;
@@ -229,8 +230,10 @@ export default function App() {
     if (!SERVER || !boot.ready) return undefined;
     let hiddenAt = 0;
     const busy = () => { const a = document.activeElement; return !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) || document.documentElement.classList.contains('layer-lock') || !!document.querySelector('.modal, .drawer, .g-edit, .cell-edit'); };
-    const vis = () => { if (document.hidden) { hiddenAt = Date.now(); return; } if (hiddenAt && Date.now() - hiddenAt > 15e3 && !busy()) setTick((t) => t + 1); hiddenAt = 0; };
-    const t = setInterval(() => { if (!document.hidden && !busy()) setTick((x) => x + 1); }, 90e3);
+    // 账号被锁 / 停用以后，手上这次登录最长还能撑一小时（数据已经看不到，但页面还开着）→ 每 90 秒问一句「我还在吗」，不在就退回登录页
+    const alive = async () => { try { const m = (await q('select app.staff_me() as m'))[0]?.m; if (m && m.active === false) doLogout(); } catch { /* 网络抖一下不算 */ } };
+    const vis = () => { if (document.hidden) { hiddenAt = Date.now(); return; } if (hiddenAt && Date.now() - hiddenAt > 15e3) { alive(); if (!busy()) setTick((t) => t + 1); } hiddenAt = 0; };
+    const t = setInterval(() => { if (document.hidden) return; alive(); if (!busy()) setTick((x) => x + 1); }, 90e3);
     document.addEventListener('visibilitychange', vis);
     return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
   }, [boot.ready]);

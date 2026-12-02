@@ -30,11 +30,23 @@ export async function forgot(id) { const { error } = await sbc().rpc('staff_forg
 export async function logout() { await sbc().auth.signOut(); }
 
 const clean = (s) => s.trim().replace(/;+\s*$/, '');
+// 登录失效了（换了密码 / 账号被停 / 太久没用登录过期）：以前页面照旧开着、每句查询都悄悄失败，看起来像「数据没了」。
+// 现在：先让登录服务续一次；续不上就回登录页（12-02 从服务器日志里看到的：一台电脑挂着失效的登录，每分钟白发两句）。
+let hadSession = false, leaving = false;
+// 回登录页之前先把本机存的那份失效登录清掉，不然刷新后又拿它去试，变成反复刷新
+const toLogin = async () => { if (!hadSession || leaving || typeof window === 'undefined') return; leaving = true; try { await sbc().auth.signOut({ scope: 'local' }); } catch { /* 清不掉也照样回去 */ } window.location.reload(); };
+const deadAuth = (error, status) => status === 401 || /JWT|NOT_AUTHENTICATED|permission denied for function exec_sql/i.test(error?.message || '');
 export async function exec(sql, params = []) {
-  const { data, error } = await sbc().rpc('exec_sql', { q: clean(inlineSql(sql, params)) });
+  const q = clean(inlineSql(sql, params));
+  let { data, error, status } = await sbc().rpc('exec_sql', { q });
+  if (error && deadAuth(error, status)) {
+    const { data: r } = await sbc().auth.refreshSession().catch(() => ({ data: null }));
+    if (r?.session) ({ data, error, status } = await sbc().rpc('exec_sql', { q }));
+    else await toLogin();
+  }
   if (error) {
     const e = new Error(error.message || String(error));
-    if (/JWT|NOT_AUTHENTICATED/.test(e.message)) e.needLogin = true;
+    if (deadAuth(error, status)) e.needLogin = true;
     throw e;
   }
   return data || [];
@@ -43,11 +55,14 @@ export async function exec(sql, params = []) {
 export async function openServer() {
   const { data } = await sbc().auth.getSession();
   if (!data?.session) { const e = new Error('请先登录'); e.needLogin = true; throw e; }
+  hadSession = true;
+  sbc().auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') toLogin(); });   // 别的标签页退出 / 续不上：这边也回登录页
   const rows = await exec('select org_id, roles, active from app.members where user_id = auth.uid()');
   if (!rows.length) { const e = new Error('这个账号还没有加入公司，请联系中方'); e.noMember = true; throw e; }
   const me = data.session.user;
   // 0116：工号账号还要问一句「要不要先改密码」。停用 / 锁住的账号 members.active = false，上面那句就已经查不到自己了
   let staff = null; try { staff = (await exec('select app.staff_me() as m'))[0]?.m || null; } catch { /* 老库没有这个函数 */ }
+  exec('select app.staff_seen()').catch(() => {});   // 0120：记一下「上次登录」，不等它
   if (rows.every((r) => r.active === false)) { const e = new Error('这个账号已经停用，请联系中方'); e.noMember = true; throw e; }
   return { uid: me.id, org: rows[0].org_id, roles: [...new Set(rows.filter((r) => r.active !== false).flatMap((r) => r.roles || []))], email: me.email, persistent: true,
     staff, mustChange: !!staff?.must_change };
