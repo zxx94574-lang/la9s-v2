@@ -49,7 +49,7 @@ export async function openServer() {
   // 0116：工号账号还要问一句「要不要先改密码」。停用 / 锁住的账号 members.active = false，上面那句就已经查不到自己了
   let staff = null; try { staff = (await exec('select app.staff_me() as m'))[0]?.m || null; } catch { /* 老库没有这个函数 */ }
   if (rows.every((r) => r.active === false)) { const e = new Error('这个账号已经停用，请联系中方'); e.noMember = true; throw e; }
-  return { org: rows[0].org_id, roles: [...new Set(rows.filter((r) => r.active !== false).flatMap((r) => r.roles || []))], email: me.email, persistent: true,
+  return { uid: me.id, org: rows[0].org_id, roles: [...new Set(rows.filter((r) => r.active !== false).flatMap((r) => r.roles || []))], email: me.email, persistent: true,
     staff, mustChange: !!staff?.must_change };
 }
 export async function changePassword(oldPw, newPw) {

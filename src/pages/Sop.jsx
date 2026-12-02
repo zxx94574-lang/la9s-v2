@@ -1,8 +1,7 @@
 // 培训与 SOP: 每个岗位的操作规程, 每一步可以点进系统对应页面 (流程联动).
 // 员工看完点「我已读懂」; 中方改了 SOP 自动升版本, 大家要重新确认. 中法双语.
 import React, { useState } from 'react';
-import { q, call } from '../db/client.js';
-import { USERS } from '../db/bootstrap.js';
+import { q, call, myUid } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, Pill, Modal } from '../components/ui.jsx';
 import { ITEMS } from '../components/Nav.jsx';
@@ -15,7 +14,7 @@ export default function Sop() {
   const { org, role, toast, refresh, go } = useApp();
   const [dept, setDept] = useState(() => (MINE[role] ? MINE[role][0] : ''));
   const [edit, setEdit] = useState(null);
-  const { data } = useData(() => q(Q.sopList, [org, USERS[role]]), [org, role]);
+  const { data } = useData(() => q(Q.sopList, [org, myUid(role)]), [org, role]);
   if (!data) return <div className="empty">加载中…</div>;
   const rows = data.filter((d) => !dept || d.dept === dept || d.dept === '全员');
   const todo = data.filter((d) => !d.acked && (role === 'admin' || (MINE[role] || []).includes(d.dept) || d.dept === '全员')).length;

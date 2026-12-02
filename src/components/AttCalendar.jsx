@@ -2,8 +2,7 @@
 // 点某一天看当天明细 (几点上班下班、在哪), 有异议就在那一天直接申诉; 中方上面选员工, 还能给每个人设排班
 import { hasAny } from '../lib/domain.js';
 import React, { useState } from 'react';
-import { q, call } from '../db/client.js';
-import { USERS } from '../db/bootstrap.js';
+import { q, call, myUid } from '../db/client.js';
 import { useApp, useData, Modal, FRow, Info } from './ui.jsx';
 import { dDate, today, friendlyError, ymd } from '../lib/format.js';
 
@@ -49,7 +48,7 @@ export default function AttCalendar({ employeeId: fixed, pick = false, month: m0
   const [appeal, setAppeal] = useState(null);
   const [editSched, setEditSched] = useState(false);
   const { data } = useData(async () => {
-    const [mine] = await q(`select m.employee_id from app.members m where m.org_id = $1 and m.user_id = $2`, [org, USERS[role]]);
+    const [mine] = await q(`select m.employee_id from app.members m where m.org_id = $1 and m.user_id = $2`, [org, myUid(role)]);
     const myId = mine?.employee_id || null;
     const id = emp || fixed || myId;
     const [emps, [st]] = await Promise.all([

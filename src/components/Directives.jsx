@@ -3,8 +3,7 @@
 import { RuleGear } from './Rules.jsx';
 import { regBase } from '../lib/optRegistry.js';
 import React, { useEffect, useState } from 'react';
-import { q, call } from '../db/client.js';
-import { USERS } from '../db/bootstrap.js';
+import { q, call, myUid } from '../db/client.js';
 import { useApp, useData, Modal, FRow, Info, PhotoInput, Thumb, DatePicker, FileDrop, Choice, MoneyIn, MultiChoice, ConfirmBtn, TierPill } from './ui.jsx';
 import { EmpLink, DealLink } from './Archives.jsx';
 import { dt, dDate, friendlyError } from '../lib/format.js';
@@ -57,7 +56,7 @@ const isLate = (on) => !!on && dDate(on) < dDate(new Date());
 function useMine() {
   const { org, role } = useApp();
   return useData(async () => {
-    const [m] = await q(`select employee_id from app.members where org_id = $1 and user_id = $2`, [org, USERS[role]]);
+    const [m] = await q(`select employee_id from app.members where org_id = $1 and user_id = $2`, [org, myUid(role)]);
     if (!m?.employee_id) return { emp: null, rows: [] };
     const rows = await q(`${SEL} where d.org_id = $1 and d.assignee_employee_id = $2 and not d.is_template and d.status <> 'closed' order by d.urgent desc, d.created_at`, [org, m.employee_id]);
     return { emp: m.employee_id, rows, items: await loadItems(rows) };

@@ -4,8 +4,7 @@
 // 盘点只记「在哪个库位找到多少」, 不在盘点时挪货; 挪位放到盘完后 (库位图里「挪」)
 import { hasAny } from '../lib/domain.js';
 import React, { useMemo, useState } from 'react';
-import { q, call } from '../db/client.js';
-import { USERS } from '../db/bootstrap.js';
+import { q, call, myUid } from '../db/client.js';
 import { useApp, useData, FRow, Choice, MultiChoice, Info, ConfirmBtn, Assumed, Modal } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import CatFilter from '../components/CatFilter.jsx';
@@ -18,7 +17,7 @@ export function CountPanel({ rooms, items }) {
   const admin = role === 'admin'; const boss = hasAny(role, ['admin', 'manager']);
   const { data } = useData(async () => {
     const [[c], [me], hist] = await Promise.all([q(`select * from app.counts where org_id = $1 and status = 'open' order by started_at desc limit 1`, [org]),
-      q(`select employee_id from app.members where org_id = $1 and user_id = $2`, [org, USERS[role]]),
+      q(`select employee_id from app.members where org_id = $1 and user_id = $2`, [org, myUid(role)]),
       q(`select c.*, (select count(*) from app.count_lines l where l.count_id = c.id)::int as n, (select coalesce(sum(loss),0) from app.count_diffs d where d.count_id = c.id)::int as loss,
            (select coalesce(sum(gain),0) from app.count_diffs d where d.count_id = c.id)::int as gain, (select count(*) from app.count_diffs d where d.count_id = c.id and (pool_plus > 0 or pool_minus > 0))::int as pool
          from app.counts c where c.org_id = $1 and c.status <> 'open' order by c.started_at desc limit 20`, [org])]);
@@ -199,7 +198,7 @@ function Entry({ c, tasks, rooms, lines, products, cats, free, items = {} }) {
   const choose = (p) => { const d = here.find((l) => l.product_id === p.id); setSel(p.id); setN(d ? String(d.qty) : ''); };
   const rec = async () => { try { await call(role, `select app.count_add($1,$2,$3,$4,null)`, [c.id, bin, sel, Number(n)]); toast(`${bin} · ${P(sel)?.model} · ${n} 片`); setSel(''); setN(''); setKw(''); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   const elsewhere = sel ? lines.filter((l) => l.product_id === sel && l.bin !== bin) : [];
-  const my = lines.filter((l) => l.by_user === USERS[role]);
+  const my = lines.filter((l) => l.by_user === myUid(role));
   const row = (p, i) => { const d = here.find((l) => l.product_id === p.id); return (
     <button type="button" key={p.id} className={`ce-hit ${sel === p.id ? 'on' : ''} ${i === hi ? 'hi' : ''} ${d ? 'done' : ''}`} onClick={() => choose(p)} onMouseEnter={() => setHi(i)}>
       <b>{p.model}</b><span className="muted small">{p.category}{p.variant ? ` · ${p.variant}` : ''}</span><span className="mono small muted">{p.code}</span>

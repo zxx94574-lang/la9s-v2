@@ -1,8 +1,7 @@
 import DebtBanner from '../components/DebtBanner.jsx';
 import { useLastPrices, diffRows, LastPriceBar, PriceHistory } from '../components/LastPrice.jsx';
 import React, { useEffect, useRef, useState } from 'react';
-import { q, call, callValue } from '../db/client.js';
-import { USERS } from '../db/bootstrap.js';
+import { q, call, callValue, myUid } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, DatePicker, Modal, RateInput, Info, PageGear, Choice, PhotoInput, ConfirmBtn } from '../components/ui.jsx';
 import ProductDrawer from '../components/ProductDrawer.jsx';
@@ -60,12 +59,12 @@ export default function QuoteNew() {
   useEffect(() => {
     if (!customer || draftId || openId) return;
     let alive = true;
-    q(`select * from app.quote_drafts where org_id = $1 and customer_id = $2 and user_id = $3`, [org, customer, USERS[role]]).then(([d]) => { if (alive) setRestore(d || null); });
+    q(`select * from app.quote_drafts where org_id = $1 and customer_id = $2 and user_id = $3`, [org, customer, myUid(role)]).then(([d]) => { if (alive) setRestore(d || null); });
     return () => { alive = false; };
   }, [customer, org, role, draftId, openId]);
   const { data: dinfo } = useData(async () => {
     const [r] = await q(`select value from app.org_settings where org_id = $1 and key = 'draft_rules'`, [org]);
-    const ds = await q(`select d.*, c.name as customer_name from app.quote_drafts d join app.customers c on c.id = d.customer_id where d.org_id = $1 and d.user_id = $2 order by d.updated_at desc`, [org, USERS[role]]).catch(() => []);
+    const ds = await q(`select d.*, c.name as customer_name from app.quote_drafts d join app.customers c on c.id = d.customer_id where d.org_id = $1 and d.user_id = $2 order by d.updated_at desc`, [org, myUid(role)]).catch(() => []);
     return { min: Number(r?.value?.min_lines ?? 5), ds };
   }, [org, role]);
   const minLines = dinfo?.min || 5; const myDrafts = dinfo?.ds;

@@ -16,7 +16,8 @@ import { exec as srvExec, openServer } from './server.js';
 let srvMe = null;
 export const serverMe = () => srvMe;
 
-const files = import.meta.glob('../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true });
+// 服务器版不在浏览器里建库，用不到这 1 MB 多的迁移 SQL：条件是构建时就定死的常量，打包时整段会被去掉（12-02：首次打开少下载一大截）
+const files = SERVER ? {} : import.meta.glob('../../supabase/migrations/*.sql', { query: '?raw', import: 'default', eager: true });
 const MIGRATIONS = Object.keys(files).sort().map((k) => [k.split('/').pop(), files[k]]);
 const SEED_VERSION = 'seed-15';
 // 11-30 Frank「把真实版本的数据都倒进去、把测试的都删除、我要自己试」：测试版换新库（v2），开局 = 真实版同一份快照 + 员工包 + 批次包，不再生成测试场景；以后更新也不清空（跟真实版一样只补规则）
@@ -259,6 +260,9 @@ let curRole = 'admin';
 export const setCurrentRole = (r) => { curRole = r || 'admin'; };
 export const isStrict = () => STRICT;
 const uidOf = (role) => (role === 'boss' && custUid ? custUid : USERS[role] || '');
+// 「我是谁」：浏览器版 = 当前岗位那个演示身份；服务器版 = 登录的这个账号本人。页面里一律用这个，不要再写 USERS[role]
+// （12-02 深检：服务器上打卡记录 / 请假 / 草稿 / 给我的指令 / 我的盘点任务 / 「我的」资料原来都按演示身份查，查到的是别人）
+export const myUid = (role) => (SERVER ? (srvMe?.uid || '') : uidOf(role));
 const runTagged = async (sql, params) => { try { return (await db.query(sql, params)).rows; } catch (e) { e.__sql = String(sql).replace(/\s+/g, ' ').slice(0, 160); throw e; } };
 async function asUser(uid, onBehalf, fn) {
   await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('app.on_behalf', $2, false)`, [uid, onBehalf || '']);
@@ -268,7 +272,11 @@ async function asUser(uid, onBehalf, fn) {
   finally { if (STRICT) await db.exec(`reset role`); await db.query(`select set_config('request.jwt.claim.sub', '', false), set_config('app.on_behalf', '', false)`); }
 }
 const needFlush = async (sql) => !/^\s*(select|with)\b/i.test(sql) || isWrite(sql);
+// 只在本机：记下每一句查询，量「一页发了多少句、多少句是重复的」（服务器上一句 = 一次网络往返）
+const QLOG = (!SERVER && typeof window !== 'undefined' && /^(localhost|127\.0\.0\.1)$/.test(window.location.hostname)) ? (window.__qlog = []) : null;
+const qlog = (sql, params) => { if (QLOG) QLOG.push(`${sql.replace(/\s+/g, ' ').trim()} ¦ ${JSON.stringify(params)}`); };
 export async function q(sql, params = []) {
+  qlog(sql, params);
   if (SERVER) return srvExec(sql, params);
   const w = await needFlush(sql);
   const rows = await exclusive(async () => (STRICT ? asUser(uidOf(curRole), '', () => runTagged(sql, params)) : (await db.query(sql, params)).rows));
@@ -311,6 +319,7 @@ async function isWrite(sql) {
   return names.some((n) => VOL.get(n));
 }
 export async function call(role, sql, params = []) {
+  qlog(sql, params);
   if (SERVER) return srvExec(sql, params);   // 线上: 一律用登录账号本人的身份, 岗位只决定看到哪些菜单
   const g = viewGuard?.();
   if (g && await isWrite(sql)) {

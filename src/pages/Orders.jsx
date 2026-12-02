@@ -5,7 +5,7 @@ import { RuleGear } from '../components/Rules.jsx';
 import { DocPeek } from '../components/DocPeek.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { sumMargin, MarginPill, useMarginRules } from '../components/Margin.jsx';
-import { q } from '../db/client.js';
+import { q, myUid } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { TierPill, Light, useApp, useData, Pill, useOutside, usePeriod, PeriodBar } from '../components/ui.jsx';
 import { call } from '../db/client.js';
@@ -15,7 +15,6 @@ import Grid from '../components/Grid.jsx';
 
 import Inquiry from './Inquiry.jsx';
 import { OPEN_DRAFT } from './QuoteNew.jsx';
-import { USERS } from '../db/bootstrap.js';
 import { STATUS, TIERS, seesPrice, can, dealLight, stuckOf, LIGHT_LABEL, STEPS, reachedStep, dealPay } from '../lib/domain.js';
 import { money, qty, dt } from '../lib/format.js';
 
@@ -121,7 +120,7 @@ export default function Orders() {
     return [...m.values()].map((r) => ({ ...r, deal_n: r.deals.size, cust_n: r.custs.size })).sort((a, b) => b.pcs - a.pcs);
   }, [rows, olines, gridShown, fcat]);
   const counts = useMemo(() => { const c = { done: 0, active: 0, cancelled: 0 }; for (const d of data || []) c[dealLight(d)] += 1; return c; }, [data]);
-  const drafts = useData(() => q(`select qd.*, c.name as customer_name, c.code as customer_code, coalesce(e.short_name, e.full_name) as by_name from app.quote_drafts qd join app.customers c on c.id = qd.customer_id left join app.members m on m.user_id = qd.user_id and m.org_id = qd.org_id left join app.employees e on e.id = m.employee_id where qd.org_id = $1 ${role === 'admin' ? '' : 'and qd.user_id = $2'} order by qd.updated_at desc`, role === 'admin' ? [org] : [org, USERS[role]]), [org, role]).data || [];
+  const drafts = useData(() => q(`select qd.*, c.name as customer_name, c.code as customer_code, coalesce(e.short_name, e.full_name) as by_name from app.quote_drafts qd join app.customers c on c.id = qd.customer_id left join app.members m on m.user_id = qd.user_id and m.org_id = qd.org_id left join app.employees e on e.id = m.employee_id where qd.org_id = $1 ${role === 'admin' ? '' : 'and qd.user_id = $2'} order by qd.updated_at desc`, role === 'admin' ? [org] : [org, myUid(role)]), [org, role]).data || [];
   return (
     <>
       <div className="pagehead">

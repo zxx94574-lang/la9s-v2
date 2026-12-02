@@ -6,8 +6,7 @@ import { baseOf } from '../lib/optRegistry.js';
 import { readIntent, useIntent } from '../components/MobileSheet.jsx';
 import React, { useState } from 'react';
 import AttCalendar from '../components/AttCalendar.jsx';
-import { q, call } from '../db/client.js';
-import { USERS } from '../db/bootstrap.js';
+import { q, call, myUid } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, Pill, Modal, DatePicker, MonthPicker, Drawer, MoneyIn, Choice, PhotoInput, FRow, ConfirmBtn, RangePicker, Info, useKeep, clearKeep } from '../components/ui.jsx';
 import { OptNote } from '../components/Opts.jsx';
@@ -53,12 +52,12 @@ export default function Attendance() {
   const { data } = useData(async () => {
     const since = new Date(); since.setMonth(since.getMonth() - 2);
     const [myLv, dayLv, myRep] = await Promise.all([
-      q(`select l.* from app.leaves l where l.org_id = $1 and l.user_id = $2 and l.day >= date_trunc('month', current_date)::date order by l.day`, [org, USERS[role]]),
+      q(`select l.* from app.leaves l where l.org_id = $1 and l.user_id = $2 and l.day >= date_trunc('month', current_date)::date order by l.day`, [org, myUid(role)]),
       admin ? q(`select l.*, coalesce(e.short_name, e.full_name) as short_name from app.leaves l join app.employees e on e.id = l.employee_id where l.org_id = $1 and l.day = $2::date order by e.short_name`, [org, day]) : [],
-      q(`select r.day from app.late_reports r where r.org_id = $1 and r.user_id = $2 and r.day = (now() at time zone 'Africa/Abidjan')::date`, [org, USERS[role]])]);
-    const [mine, sites, dayRows, monthRows, [st], myAp, allAp] = await Promise.all([q(Q.attendanceMine, [org, USERS[role]]), q(Q.workSites, [org]),
+      q(`select r.day from app.late_reports r where r.org_id = $1 and r.user_id = $2 and r.day = (now() at time zone 'Africa/Abidjan')::date`, [org, myUid(role)])]);
+    const [mine, sites, dayRows, monthRows, [st], myAp, allAp] = await Promise.all([q(Q.attendanceMine, [org, myUid(role)]), q(Q.workSites, [org]),
       admin ? q(Q.attendanceDay, [org, day]) : [], admin ? q(Q.attendanceMonth, [org, month]) : [], q(Q.attendanceSettings, [org]),
-      q(Q.myAppeals, [org, USERS[role]]), admin ? q(Q.appeals, [org, since.toISOString().slice(0, 10)]) : []]);
+      q(Q.myAppeals, [org, myUid(role)]), admin ? q(Q.appeals, [org, since.toISOString().slice(0, 10)]) : []]);
     const [{ ps }] = await call(role, `select app.punch_state($1) as ps`, [org]);
     // 448: 下班打卡时提示还有几件待办没做完 (紧急 + 进行中, 按这个岗位算)
     const left = ps?.next === 'out' ? (await q(Q.orders, [org, '2000-01-01', '2999-12-31'])).filter((d) => todoFor(role, d) && todoLevel(d) !== 'green').length : 0;

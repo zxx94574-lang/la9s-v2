@@ -5,7 +5,7 @@
 //   底部：系统设置 ›（只有中方）· 退出登录
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { q, SERVER, serverMe, customerSession, setCustomerSession } from '../db/client.js';
+import { q, SERVER, serverMe, customerSession, setCustomerSession, myUid } from '../db/client.js';
 import { USERS } from '../db/bootstrap.js';
 import { useApp, useData, Drawer, Modal, Choice } from './ui.jsx';
 import { doLogout, ChangePassword } from './StaffLogin.jsx';
@@ -21,7 +21,7 @@ export function useViewAs() {
   useEffect(() => { const f = () => setV(getViewAs()); window.addEventListener('la9s:viewas', f); const iv = setInterval(f, 15e3); return () => { window.removeEventListener('la9s:viewas', f); clearInterval(iv); }; }, []);
   return v;
 }
-export const currentUid = (role) => (role === 'boss' && customerSession()?.user_id) || USERS[role];
+export const currentUid = (role) => (role === 'boss' && customerSession()?.user_id) || myUid(role);
 const avKey = (uid) => `la9s.avatar.${uid}`;
 export function getAvatar(uid) { try { return localStorage.getItem(avKey(uid)) || ''; } catch { return ''; } }
 function putAvatar(uid, d) { try { if (d) localStorage.setItem(avKey(uid), d); else localStorage.removeItem(avKey(uid)); } catch { /* 存不下 */ } window.dispatchEvent(new Event('la9s:avatar')); }
