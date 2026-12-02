@@ -1,6 +1,6 @@
 // 导出整库 (Frank 11-05 第 1 组: 上线前真实数据只在浏览器里 → 每周手动导到飞书云盘, 是唯一的 Plan B)
 // 两个文件: JSON (完整, 含照片, 以后能原样导回) + Excel (每张表一个工作表, 人看的). 留记录不留文件 (export_log).
-import { q } from '../db/client.js';
+import { q, SERVER, getOrg } from '../db/client.js';
 
 const SKIP = new Set(['account_otps']);   // 验证码不导
 const cellStr = (v) => {
@@ -23,7 +23,8 @@ export async function dumpAll(onProgress = () => {}) {
   const data = {}; const stats = [];
   for (const t of tables) {
     onProgress(t);
-    const rows = await q(`select * from app."${t}"`);
+    // 服务器上成本 / 工资列按列收回了，网页里直接 select * 会被拒 → 走只给中方的整表导出入口（0119）
+    const rows = SERVER ? ((await q(`select app.export_table($1,$2) as rows`, [getOrg(), t]))[0]?.rows || []) : await q(`select * from app."${t}"`);
     data[t] = rows; stats.push({ name: t, rows: rows.length });
   }
   return { data, stats };

@@ -1,6 +1,6 @@
 // 116 (体检第 2 组): 变更记录 + 系统健康 —— 改了哪个设置、谁、什么时候、改前 → 改后; 系统里各类数据多少、最近一次动是什么时候
 import React, { useMemo, useState } from 'react';
-import { call } from '../db/client.js';
+import { call, SERVER } from '../db/client.js';
 import { useApp, useData, Info, Choice } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import { ExportPanel } from '../components/SettingsPanels.jsx';
@@ -62,7 +62,7 @@ export function Health() {
   const Row = ({ k, v, sub, tone }) => <div className="hl-row"><span>{k}</span><b className={tone || ''}>{v}</b><small>{sub}</small></div>;
   return (
     <>
-      <div className="pagehead"><div><div className="eyebrow">Santé</div><h1>系统健康 <Info>上线前数据只在这台电脑的浏览器里，「导出整库」是唯一备份，至少每周一次。上线后这里会显示服务器每天备份的时间。</Info></h1></div></div>
+      <div className="pagehead"><div><div className="eyebrow">Santé</div><h1>系统健康 <Info>{SERVER ? '数据在服务器上，服务器每天自动备份一次、留 7 天。「导出整库」是你自己手里再留一份，建议每周导一次存到飞书云盘。' : '上线前数据只在这台电脑的浏览器里，「导出整库」是唯一备份，至少每周一次。上线后这里会显示服务器每天备份的时间。'}</Info></h1></div></div>
       {!h ? <div className="card"><div className="empty">加载中…</div></div> : <div className="card"><div className="card-b hl">
         <Row k="上次导出整库" v={backup ? dt(backup) : '从来没导过'} sub={bd == null ? '设置 → 导出整库' : `${bd} 天前`} tone={bd == null || bd > 7 ? 'red-t2' : ''} />
         <Row k="订单" v={qty(h.deals)} sub={h.last_deal ? `最近 ${dt(h.last_deal)}` : ''} />

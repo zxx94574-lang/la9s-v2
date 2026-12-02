@@ -8,25 +8,26 @@ const J = JSON.stringify;
 test('现金客户：当天能出；过夜没结清（差 1 块也算）→ 不出货、中方也放不了行、进「没了结的」最上面；收清 / 设了账期 → 放开', async () => {
   const t = await setup(); const c = t.ids.camaraAbobo;
   await t.db.query(`update app.org_settings set value = '{"on":true}' where org_id=$1 and key='credit_gate'`, [t.ids.org]);
+  const shipNow = (d) => t.shipAll(d, null, new Date().toISOString());   // 默认是「一小时前」，半夜 0–1 点跑会算成昨天，这条测的就是「当天」，所以用现在
   const mk = () => t.toConfirmed(c, [{ product_id: t.ids.bg6mCover, qty_req: 10 }]);   // 5,500
   const open = async () => (await t.as(U.finance, `select * from app.ar_open_items($1)`, [t.ids.org])).filter((x) => x.customer_id === c);
   const pay = (n) => t.val(U.finance, `select app.record_receipt2($1,$2)`, [t.ids.org, J({ customer_id: c, received_on: new Date().toISOString().slice(0, 10), currency: 'XOF', method: 'cash', mode: 'oldest', proof: 'x.jpg', amount_landed: n })]);
-  const d1 = await mk(); const s1 = await t.shipAll(d1);
-  await t.shipAll(await mk());                                         // 同一天第二单：还能出（当天结清就行）
+  const d1 = await mk(); const s1 = await shipNow(d1);
+  await shipNow(await mk());                                         // 同一天第二单：还能出（当天结清就行）
   assert.equal((await open()).some((x) => x.kind === 'cash_overdue'), false);
   await pay(5500 + 5499);                                              // 第一单收清，第二单差 1 块
   await t.db.query(`update app.shipments set shipped_at = shipped_at - interval '1 day' where deal_id in (select id from app.deals where customer_id = $1)`, [c]);
   const o = await open(); assert.equal(o[0].kind, 'cash_overdue', '排最上面'); assert.equal(Number(o[0].amount), 1); assert.equal(o[0].days, 1);
   const d3 = await mk();
-  await rejects(t.shipAll(d3), /现金客户（没设账期）[\s\S]*还差 1 没结清/);
+  await rejects(shipNow(d3), /现金客户（没设账期）[\s\S]*还差 1 没结清/);
   await t.as(U.admin, `select app.release_ship_gate($1,'credit','老客户')`, [d3]);
-  await rejects(t.shipAll(d3), /不能放行/);                            // 底线：放行也不出
+  await rejects(shipNow(d3), /不能放行/);                            // 底线：放行也不出
   await pay(1);
-  await t.shipAll(d3);
+  await shipNow(d3);
   await t.db.query(`update app.shipments set shipped_at = shipped_at - interval '1 day' where deal_id = $1`, [d3]);
-  const d4 = await mk(); await rejects(t.shipAll(d4), /现金客户/);
+  const d4 = await mk(); await rejects(shipNow(d4), /现金客户/);
   await t.as(U.admin, `select app.set_customer_terms($1,null,30,false,$2)`, [c, t.ids.sales]);   // 设了 30 天账期 → 不是现金客户了
-  await t.shipAll(d4);
+  await shipNow(d4);
   assert.equal((await open()).some((x) => x.kind === 'cash_overdue'), false);
   void s1;
 });

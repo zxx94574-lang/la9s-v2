@@ -223,6 +223,17 @@ export default function App() {
   useEffect(() => { if (lock && SERVER) logout().catch(() => {}); }, [lock]);   // 线上: 真的退出登录 (明天要重新登)
   const go = useCallback((path) => { location.hash = '#/' + path; }, []);
   const refresh = useCallback(() => setTick((t) => t + 1), []);
+  // 服务器版是多人同时用的：别人做了事（新报价、出库、收款）我这边也要看到。回到这个标签页时刷一次；开着的时候每 90 秒刷一次。
+  // 正在打字 / 开着弹窗 / 表格里在改的时候不刷，免得打断手上的事（数据是原地换，不闪、不回顶）。
+  useEffect(() => {
+    if (!SERVER || !boot.ready) return undefined;
+    let hiddenAt = 0;
+    const busy = () => { const a = document.activeElement; return !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) || document.documentElement.classList.contains('layer-lock') || !!document.querySelector('.modal, .drawer, .g-edit, .cell-edit'); };
+    const vis = () => { if (document.hidden) { hiddenAt = Date.now(); return; } if (hiddenAt && Date.now() - hiddenAt > 15e3 && !busy()) setTick((t) => t + 1); hiddenAt = 0; };
+    const t = setInterval(() => { if (!document.hidden && !busy()) setTick((x) => x + 1); }, 90e3);
+    document.addEventListener('visibilitychange', vis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', vis); };
+  }, [boot.ready]);
   // quiet = 客户自己登录 (不清登录状态, 不弹提示); 右上角手动切岗位 = 演示身份, 退出客户登录
   const setRole = useCallback((r, quiet) => {
     if (!quiet) setCustomerSession(null);
@@ -413,7 +424,7 @@ export default function App() {
       {settings && (
         <Modal title="系统设置" onClose={() => setSettings(false)}>
           <div className="stack">
-            <div className="small muted">{REAL ? '真实数据快照：在这里操作只存在本浏览器，不会写回金蝶 / 飞书。' : '演示版 · 虚构数据。'}数据保存在本浏览器，刷新不丢。</div>
+            <div className="small muted">{SERVER ? '数据在服务器上，所有人看到的是同一份。' : <>{REAL ? '真实数据快照：在这里操作只存在本浏览器，不会写回金蝶 / 飞书。' : '演示版 · 虚构数据。'}数据保存在本浏览器，刷新不丢。</>}</div>
             {role === 'admin' && <LayoutSwitch onDone={() => setSettings(false)} />}
             {role === 'admin' && <div className="field"><label>规则与系统参数 <Info>所有阈值、开关、权限表、发货文件都在这一页：顶上按订单流程和日常工作排好，点哪个环节只看那里的规则。</Info></label><div><button type="button" className="btn" onClick={() => { setSettings(false); go('rules'); }}>打开规则与系统参数 ›</button> <button type="button" className="btn" onClick={() => { try { sessionStorage.setItem('la9s.rules.area', 'sys'); } catch { /* */ } setSettings(false); go('rules'); }}>权限表 · 发货文件 ›</button> <button type="button" className="btn" onClick={() => { setSettings(false); go('options'); }}>选项设置 ›</button> <button type="button" className="btn" onClick={() => { setSettings(false); go('accounts'); }}>账号管理 ›</button></div></div>}
             <ExportPanel />

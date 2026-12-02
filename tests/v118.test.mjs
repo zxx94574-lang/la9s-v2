@@ -22,3 +22,15 @@ test('忘记密码：记一条 → 中方看得到 → 重设后了结', async (
   await rejects(t.as(U.manager, `select app.staff_reset_dismiss($1)`, [id]), /PERMISSION_DENIED/);
   await t.as(U.admin, `select app.staff_reset_dismiss($1)`, [id]); assert.equal(await n(), 0);
 });
+
+test('0119 导出整库：中方以员工的数据库角色也能整表导出（含成本列）；别人不行；只导本公司', async () => {
+  const t = await setup(); const org = t.ids.org;
+  await rejects(t.asRole(U.admin, `select * from app.products limit 1`), /permission denied/);
+  const rows = (await t.asRole(U.admin, `select app.export_table($1,'products') r`, [org]))[0].r;
+  assert.ok(rows.length > 0); assert.ok('rmb_cost' in rows[0], '成本列在导出里');
+  assert.equal(rows.length, (await t.one(`select count(*)::int n from app.products where org_id = $1`, [org])).n);
+  for (const tb of ['employees', 'shipment_lines', 'fob_lines', 'staff_accounts', 'currencies', 'orgs']) await t.asRole(U.admin, `select app.export_table($1,$2)`, [org, tb]);
+  await rejects(t.asRole(U.manager, `select app.export_table($1,'products')`, [org]), /PERMISSION_DENIED/);
+  await rejects(t.asRole(U.admin, `select app.export_table($1,'account_otps')`, [org]), /NOT_FOUND/);
+  await rejects(t.asRole(U.admin, `select app.export_table($1,'nope; drop table x')`, [org]), /NOT_FOUND/);
+});

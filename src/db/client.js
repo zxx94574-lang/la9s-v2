@@ -291,7 +291,7 @@ export const customerSession = () => { try { return JSON.parse(localStorage.getI
 
 // 不登录也能用的动作 (登录、改密码、游客询价): 用空身份调用, 只能走 SQL 里对外开放的函数
 export function callAnon(sql, params = []) {
-  if (SERVER) return Promise.reject(new Error('线上演示环境暂不开放客户 / 游客入口'));
+  if (SERVER) return Promise.reject(new Error('客户下单 / 游客入口还没开放'));
   return exclusive(() => asUser('', '', () => runTagged(sql, params)));
 }
 
