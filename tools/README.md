@@ -1,5 +1,7 @@
 # tools：部署和检查脚本（12-02 从容器搬进仓库，新对话直接用）
 
+**12-03 起发网页不用钥匙**：推到 main → Cloudflare 自动构建发布 la9s.com。数据库走 Supabase 连接器。下面的钥匙只在连接器 / 自动发布都坏了时备用。
+
 脚本里的路径还是原来的：`/home/claude/deploy2`、`/home/claude/e2e`、`/home/claude/keys`。新容器里先：
 
     mkdir -p /home/claude/deploy2 /home/claude/e2e /home/claude/keys
