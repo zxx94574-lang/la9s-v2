@@ -2745,3 +2745,12 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .pwin-eye:hover { color: var(--brand); background: var(--line-2); } .pwin-eye[aria-pressed="true"] { color: var(--brand); }
 .pwin.big .pwin-eye { right: 7px; width: 40px; height: 40px; }
 .login-2nd { min-height: 52px; padding: 0 18px; font-size: 15px; border-radius: 11px; }
+
+/* 12-03 Frank：冻结表头（Grid 按页面滚动把表头往下挪，贴着顶栏）；挪下来时盖在表身上面、带一条阴影分开 */
+.grid table.t thead th { transform: translateY(var(--hy, 0px)); }
+.grid table.t thead th:not(.rowhead) { z-index: 7; }
+.grid table.t.head-float thead th { box-shadow: 0 1px 0 #d9dee8, 0 4px 8px -4px #0f2a5230; }
+/* 行号格：⋮⋮ / 勾选框 / 行号 / ↗ 从左往右排，宽度固定，行号位数不同也对齐 */
+.t td.rowhead { text-align: left; padding-left: 6px; }
+.t td.rowhead .rnum { min-width: 0; font-variant-numeric: tabular-nums; }
+.selbar { flex-wrap: wrap; }

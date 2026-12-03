@@ -159,7 +159,9 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const app = useApp() || {};
   // 388 (Frank 11-18, 全站): 删了就没了的动作 (rowActions 里 danger: true) —— 必须先勾选 (不按光标在哪一行算), 再弹确认框写清楚删的是哪几条. 这种表自动带勾选列.
   const [ownSel, setOwnSel] = useState(() => new Set()); const [dangerAsk, setDangerAsk] = useState(null);
-  const selectable = selectableProp || (rowActions?.some((a) => a.danger) ? { selected: ownSel, onChange: setOwnSel } : undefined);
+  // 12-03 Frank：勾选框全站统一 —— 每张表都有（页面传 selectable={false} 才不要）；勾了就出「已选 N 行」操作条
+  const selectable = selectableProp === false ? undefined : (selectableProp || { selected: ownSel, onChange: setOwnSel });
+  const [dangerCode, setDangerCode] = useState('');
   const [tbl, setTbl] = useState({ opts: null, attrs: {} });
   const [optOpen, setOptOpen] = useState(false);
   const [tblTick, setTblTick] = useState(0);
@@ -327,10 +329,10 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const nFilters = liveConds.length + (String(gf.q || '').trim() ? 1 : 0) + (groupCol ? 1 : 0);
   // 332 (Frank 11-16): 每张表都能导出 Excel —— 导的是「现在看到的」(筛选后的行、没隐藏的列); 主管级以上; 列本来就是按岗位给的, 员工看不到的价格导出里也没有; 留导出记录
   const canExport = ['admin', 'manager', 'sales_manager', 'finance'].includes(app.role) && rows.length > 0;
-  const exportXlsx = async () => {
+  const exportXlsx = async (only) => {
     try {
       const cols = vis.filter((c) => c.label && typeof c.label === 'string');
-      const out = (groupCol ? allShown : shown);
+      const out = Array.isArray(only) ? only : (groupCol ? allShown : shown);
       const aoa = [cols.map((c) => c.label), ...out.map((r) => cols.map((c) => { const v = cellValue(c, r); if (v == null) return ''; if (isNumCol(c) && v !== '' && !Number.isNaN(Number(v))) return Number(v); return typeof v === 'object' ? String(renderedText(c, r) ?? '') : v; }))];
       const XLSX = await import('xlsx');
       const ws = XLSX.utils.aoa_to_sheet(aoa); ws['!cols'] = cols.map((c, i) => ({ wch: Math.min(40, Math.max(8, ...aoa.slice(0, 200).map((row) => String(row[i] ?? '').length + 2))) }));
@@ -777,7 +779,25 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const actList = actRow ? rowActions.filter((a) => !a.danger && (!a.when || a.when(actRow))) : [];
   const dangerActs = (rowActions || []).filter((a) => a.danger);
   const checkedRows = selectable?.selected?.size ? shown.filter((r) => selectable.selected.has(rowKey(r))) : [];
+  // 12-03 Frank：勾了行就有操作 —— 复制 / 导出所选 / 删除（只有这张表本来就允许删的才有）/ 取消
+  const copyRows = async (rs) => {
+    const cols = vis.filter((c) => c.label && typeof c.label === 'string');
+    const txt = (c, r) => { const v = cellValue(c, r); return String(v == null ? '' : (typeof v === 'object' || (c.render && v === '')) ? (renderedText(c, r) ?? '') : v).replace(/[\t\n]+/g, ' '); };
+    const lines = [cols.map((c) => c.label).join('\t'), ...rs.map((r) => cols.map((c) => txt(c, r)).join('\t'))];
+    try { await navigator.clipboard.writeText(lines.join('\n')); flash(`已复制 ${rs.length} 行（含表头），可以直接粘到 Excel`); } catch { flash('浏览器不让复制'); }
+  };
+  const canDelHere = !!onDelete || dangerActs.length > 0;
   const dangerBtns = dangerActs.map((a) => { const rs = checkedRows.filter((r) => !a.when || a.when(r)); return <button type="button" key={a.label} className="btn sm danger ghost" disabled={!rs.length} title={rs.length ? '' : '先在行号旁勾选要处理的行'} onClick={() => setDangerAsk({ a, rs })}>{a.label}{rs.length ? `（选中的 ${rs.length} 条）` : ''}</button>; });
+  const selBar = checkedRows.length > 0 ? (
+    <span className="row selbar" style={{ gap: 4 }}>
+      <span className="pill blue">已选 {checkedRows.length} 行</span>
+      <button type="button" className="btn sm" onClick={() => copyRows(checkedRows)}>复制</button>
+      {canExport && <button type="button" className="btn sm hide-m" onClick={() => exportXlsx(checkedRows)}>⇩ 导出所选</button>}
+      {dangerBtns}
+      {onDelete && <button type="button" className="btn sm danger" title="删掉勾选的行；删错了点「撤销」" onClick={() => { const rs = checkedRows; setSel(null); selectable.onChange(new Set()); onDelete(rs[0], shown.indexOf(rs[0]), rs); }}>🗑 删 {checkedRows.length} 行</button>}
+      {!canDelHere && <Info>这张表不能直接删行：这里的数是由单据算出来的（比如库存靠出入库、盘点变动），要改去对应的单据里改，系统会留下记录。</Info>}
+      <button type="button" className="btn sm ghost" onClick={() => selectable.onChange(new Set())}>取消选择</button>
+    </span>) : dangerBtns;
   const delRows = useMemo(() => {
     if (!onDelete) return [];
     if (selectable?.selected?.size) return shown.filter((r) => selectable.selected.has(rowKey(r)));
@@ -797,6 +817,23 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   if (api) api.current = { select: (rowK, colK, dr = 0) => { const r = shown.findIndex((x) => rowKey(x) === rowK) + dr; const c = vis.findIndex((x) => x.key === colK); if (r >= 0 && r < shown.length && c >= 0) { setSel({ a: [r, c], b: [r, c] }); anchor.current = [r, c]; } } };
   // Frank 11-09 16:15 定: 鼠标滚轮 = 上下滚页面 (不动表格左右); 按住 Shift 滚轮 = 表格左右滚; 触控板横滑照旧
   const twRef = useRef(null);
+  // 12-03 Frank：行号那一格按「⋮⋮ + 勾选框 + 行号位数 + ↗」算宽，四位数行号也不和勾选框叠在一起
+  const rhW = Math.round(14 + (selectable ? 20 : 0) + Math.max(2, String(shown.length).length) * 8 + (onRowClick ? 26 : 0) + 8);
+  // 12-03 Frank：冻结表头 —— 整页往下滑时表头贴在顶栏下面（表格外框要左右滑，CSS sticky 管不到整页，所以按滚动位置把表头往下挪）
+  useEffect(() => {
+    if (maxHeight) return undefined;
+    const t = tableRef.current; if (!t || t.closest('.modal, .drawer, [role=dialog]')) return undefined;
+    let raf = 0;
+    const upd = () => { raf = 0; const tb = t.tHead; if (!tb) return;
+      const bars = [document.querySelector('header.top'), document.querySelector('.content .pagehead')]; let top = 0; for (const b of bars) { if (!b) continue; const cs = getComputedStyle(b); if (cs.position === 'sticky' || cs.position === 'fixed') top = Math.max(top, b.getBoundingClientRect().bottom); }   /* 顶栏 + 钉住的页面标题条，表头贴在它们下面 */
+      const r = t.getBoundingClientRect(); const room = r.height - tb.offsetHeight - 36;
+      const off = room > 0 ? Math.min(Math.max(0, top - r.top), room) : 0;
+      t.style.setProperty('--hy', `${Math.round(off)}px`); t.classList.toggle('head-float', off > 0); };
+    const on = () => { if (!raf) raf = requestAnimationFrame(upd); };
+    window.addEventListener('scroll', on, { capture: true, passive: true }); window.addEventListener('resize', on);
+    upd();
+    return () => { window.removeEventListener('scroll', on, { capture: true }); window.removeEventListener('resize', on); if (raf) cancelAnimationFrame(raf); };
+  }, [maxHeight, shown.length]);
   // 11-26 Frank：有自己上下滚动条的表（maxHeight），点中表格后上下滑才滑表格；点外面就恢复成滑页面
   const [twOn, setTwOn] = useState(false);
   useEffect(() => {
@@ -854,29 +891,31 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
       {gpanel && <GroupPanel at={gpanel} cols={filterCols} groups={Array.isArray(gf.groups) && gf.groups.length ? gf.groups : groupDefs} setGroups={setGroups} onClose={() => setGpanel(null)} />}
       {tip && createPortal(<div className="cell-tip" style={{ left: tip.left, top: tip.top }}>{tip.text}</div>, document.body)}
       {zoom && createPortal(<div className="cell-zoom" style={{ left: zoom.left, top: zoom.top, minWidth: zoom.minWidth, minHeight: zoom.minHeight }}>{zoom.text}</div>, document.body)}
-      {dangerAsk && <Modal title={`${dangerAsk.a.label}？`} risk="yellow" onClose={() => setDangerAsk(null)} footer={<><button type="button" className="btn" onClick={() => setDangerAsk(null)}>不动</button><button type="button" className="btn danger" onClick={async () => { const { a, rs } = dangerAsk; setDangerAsk(null); for (const r of rs) await a.run(r); selectable?.onChange?.(new Set()); }}>{dangerAsk.a.label} {dangerAsk.rs.length} 条</button></>}>
+      {dangerAsk && <Modal title={`${dangerAsk.a.label}？`} risk="yellow" onClose={() => { setDangerAsk(null); setDangerCode(''); }} footer={<><button type="button" className="btn" onClick={() => { setDangerAsk(null); setDangerCode(''); }}>不动</button><button type="button" className="btn danger" disabled={dangerAsk.rs.length >= 5 && dangerCode.trim() !== String(dangerAsk.rs.length)} onClick={async () => { const { a, rs } = dangerAsk; setDangerAsk(null); setDangerCode(''); for (const r of rs) await a.run(r); selectable?.onChange?.(new Set()); }}>{dangerAsk.a.label} {dangerAsk.rs.length} 条</button></>}>
         <div className="stack" style={{ gap: 6 }}><div className="small muted">{dangerAsk.a.warn || '这个动作撤不回来。要处理的是下面这几条：'}</div>
           {dangerAsk.rs.slice(0, 12).map((r) => <div key={rowKey(r)} className="small">· {dangerAsk.a.describe ? dangerAsk.a.describe(r) : (r.name || r.biz_no || r.customer_name || r.label || rowKey(r))}</div>)}
-          {dangerAsk.rs.length > 12 && <div className="small muted">…还有 {dangerAsk.rs.length - 12} 条</div>}</div>
+          {dangerAsk.rs.length > 12 && <div className="small muted">…还有 {dangerAsk.rs.length - 12} 条</div>}
+          {dangerAsk.rs.length >= 5 && <label className="field req" style={{ marginTop: 6 }}><span className="small">一次处理 {dangerAsk.rs.length} 条，防手滑：请输入数字 <b>{dangerAsk.rs.length}</b> 确认</span><input className="in" inputMode="numeric" autoFocus value={dangerCode} onChange={(e) => setDangerCode(e.target.value)} /></label>}</div>
       </Modal>}
       {panel && <FilterPanel at={panel} cols={filterCols} isNum={isNumCol} optionsOf={optionsOf} conds={filters} setConds={setFilters} any={gf.any} setAny={(v) => setGf((g) => ({ ...g, any: v }))} onClose={() => setPanel(null)} />}
       {optOpen && <TableOptionsModal table={table} opts={tbl.opts} builtin={baseColumns.filter((c) => c.label).map((c) => c.label)} onClose={() => setOptOpen(false)} onSaved={() => { setOptOpen(false); setTblTick((x) => x + 1); }} />}
-      {noTools && onDelete && delRows.length > 0 && (
+      {noTools && onDelete && !checkedRows.length && delRows.length > 0 && (
         <div className="grid-tools" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn sm danger" onClick={() => { const rs = delRows; setSel(null); if (selectable?.onChange) selectable.onChange(new Set()); onDelete(rs[0], shown.indexOf(rs[0]), rs); }}>🗑 删 {delRows.length} 行</button>
         </div>)}
+      {noTools && !rowActions?.length && checkedRows.length > 0 && <div className="grid-tools">{selBar}</div>}
       {noTools && rowActions?.length > 0 && (
         <div className="grid-tools">{actRow ? (
           <span className="row-acts"><span className="small">第 {shown.indexOf(actRow) + 1} 行：</span>
             {actList.map((a) => <button type="button" key={a.label} className={`btn sm ${a.tone || 'primary'}`} onClick={() => a.run(actRow)}>{a.label}</button>)}
             {!actList.length && <span className="small muted">这一行现在没有要做的</span>}</span>
-        ) : <span className="small muted row-acts-hint">点一行来操作<Info>点中表里的一行，这里就会出现这一行能做的事：{rowActions.filter((a) => !a.danger).map((a) => a.label).join('、')}。</Info></span>}{dangerBtns}</div>)}
+        ) : <span className="small muted row-acts-hint">点一行来操作<Info>点中表里的一行，这里就会出现这一行能做的事：{rowActions.filter((a) => !a.danger).map((a) => a.label).join('、')}。</Info></span>}{selBar}</div>)}
       {!noTools && compactTools && !toolsOpen && (
         <div className="grid-tools mini">{rowActions?.length > 0 && (actRow ? (
           <span className="row-acts"><span className="small">第 {shown.indexOf(actRow) + 1} 行：</span>
             {actList.map((a) => <button type="button" key={a.label} className={`btn sm ${a.tone || 'primary'}`} onClick={() => a.run(actRow)}>{a.label}</button>)}
             {!actList.length && <span className="small muted">这一行现在没有要做的</span>}</span>
-        ) : <span className="small muted row-acts-hint">点一行来操作<Info>点中表里的一行，这里就会出现这一行能做的事：{rowActions.filter((a) => !a.danger).map((a) => a.label).join('、')}。</Info></span>)}<span className="grow" />{nFilters > 0 && <span className="pill blue">筛出 {shown.length}/{rows.length} 行</span>}<button type="button" className="btn sm ghost" title="筛选 / 搜索 / 显示哪些列" onClick={() => setToolsOpen(true)}>⏷ ☷</button></div>)}
+        ) : <span className="small muted row-acts-hint">点一行来操作<Info>点中表里的一行，这里就会出现这一行能做的事：{rowActions.filter((a) => !a.danger).map((a) => a.label).join('、')}。</Info></span>)}{checkedRows.length > 0 && selBar}<span className="grow" />{nFilters > 0 && <span className="pill blue">筛出 {shown.length}/{rows.length} 行</span>}<button type="button" className="btn sm ghost" title="筛选 / 搜索 / 显示哪些列" onClick={() => setToolsOpen(true)}>⏷ ☷</button></div>)}
       {!noTools && (!compactTools || toolsOpen) && (
         <div className="grid-tools">
           {tools}
@@ -897,7 +936,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
               {actList.map((a) => <button type="button" key={a.label} className={`btn sm ${a.tone || 'primary'}`} onClick={() => a.run(actRow)}>{a.label}</button>)}
               {!actList.length && <span className="small muted">这一行现在没有要做的</span>}</span>
           ) : <span className="small muted row-acts-hint">点一行来操作<Info>点中表里的一行，这里就会出现这一行能做的事：{rowActions.filter((a) => !a.danger).map((a) => a.label).join('、')}。</Info></span>)}
-          {dangerBtns}
+          {selBar}
           <span className="grow" />
           {msg && <span className="pill green">{msg}</span>}
           {fillTargets.length > 1 && (
@@ -916,7 +955,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
             <button type="button" className="btn sm" onClick={hideCols}>隐藏这{colSel.size > 1 ? ' ' + colSel.size + ' ' : ''}列</button>
             <button type="button" className="btn sm ghost" onClick={() => { setColSel(new Set()); setSel(null); }}>取消</button></span>}
           {sel && <button type="button" className="btn sm" onClick={async () => { const n = await copySel(true); flash(n < 0 ? '浏览器不让复制' : `已复制 ${n} 行（含表头）`); }}>复制所选</button>}
-          {onDelete && delRows.length > 0 && <button type="button" className="btn sm danger" title="删掉选中的行（勾选的行，或点行号选中的行）；删错了可撤销" onClick={() => { const rs = delRows; setSel(null); if (selectable?.onChange) selectable.onChange(new Set()); onDelete(rs[0], shown.indexOf(rs[0]), rs); }}>🗑 删 {delRows.length} 行</button>}
+          {onDelete && !checkedRows.length && delRows.length > 0 && <button type="button" className="btn sm danger" title="删掉选中的行（勾选的行，或点行号选中的行）；删错了可撤销" onClick={() => { const rs = delRows; setSel(null); if (selectable?.onChange) selectable.onChange(new Set()); onDelete(rs[0], shown.indexOf(rs[0]), rs); }}>🗑 删 {delRows.length} 行</button>}
           {vis.some(isFill) && <span className="hide-m"><Info>这张表可以像 Excel 一样用：⌘/Ctrl+V 粘贴整列 · ⌘/Ctrl+D 向下填充 · ⌘Z 撤销 · 拖表头边线调宽、双击自适应。</Info></span>}
           {slimTools && !toolsOpen && nFilters === 0 && <button type="button" className="btn sm ghost" title="筛选 / 搜索这张表" aria-label="筛选 / 搜索这张表" onClick={() => setToolsOpen(true)}>⏷</button>}
           {canExport && (!slimTools || toolsOpen) && <button type="button" className="btn sm hide-m" title="把现在看到的行和列导出成 Excel（筛选 / 隐藏列之后的样子）；会记一条导出记录" onClick={exportXlsx}>⇩ 导出</button>}
@@ -957,10 +996,10 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
       <input ref={proxyRef} className="kb-proxy" aria-hidden="true" tabIndex={-1} inputMode="decimal" readOnly={false} onChange={() => {}} value="" />
       <div className={`tw ${maxHeight ? (twOn ? 'tw-v tw-on' : 'tw-v') : ''} ${slid ? 'slid' : ''}`} ref={twRef} onPointerDown={maxHeight && !twOn ? () => setTwOn(true) : undefined} style={{ ...(maxHeight ? { maxHeight } : null), ...(narrow && (cardPref ?? autoCards) ? { display: 'none' } : null) }}>
         {drag?.block && drag.x != null && <i className="col-drop" style={{ left: drag.x }} />}
-        <table className="t" ref={tableRef} style={{ '--rh': `${selectable ? 64 : 40}px` }} onMouseOver={cellOver} onMouseLeave={cellOut}>
+        <table className="t" ref={tableRef} style={{ '--rh': `${rhW}px` }} onMouseOver={cellOver} onMouseLeave={cellOut}>
           <thead>
             <tr>
-              <th className="rowhead" style={{ width: selectable ? 64 : 40 }}>{selectable ? <label className="selall" title="全选 / 全不选"><input type="checkbox" checked={allSel} onChange={() => selectable.onChange(allSel ? new Set() : new Set(shown.map(rowKey)))} />全选</label> : <span className="muted">#</span>}</th>
+              <th className="rowhead" style={{ width: rhW, minWidth: rhW }}>{selectable ? <label className="selall" title="全选 / 全不选"><input type="checkbox" checked={allSel} onChange={() => selectable.onChange(allSel ? new Set() : new Set(shown.map(rowKey)))} />全选</label> : <span className="muted">#</span>}</th>
               {vis.map((c) => {
                 const fill = isFill(c);
                 const f = liveConds.some((x) => x.key === c.key);
