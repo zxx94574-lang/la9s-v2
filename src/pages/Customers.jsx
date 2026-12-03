@@ -20,11 +20,14 @@ import { AccountPanel, ACC } from '../components/Account.jsx';
 import { can, seesPrice, TIERS, STATUS, hasAny } from '../lib/domain.js';
 import { DealLink, EmpLink } from '../components/Archives.jsx';
 import { money, qty, dDate, dt, today, friendlyError } from '../lib/format.js';
-import { SUPPLY, customerOptions, optLabel, selOpts } from '../lib/customerOptions.js';
+import { SUPPLY, customerOptions, optLabel, selOpts, zonesOf, marketsOf } from '../lib/customerOptions.js';
 import { optTag } from '../lib/tableOptions.js';
 
 // 页签 (Frank 11-08): 全部 / 本地备货客户 / FOB / 潜客回收 / 欠款预警 / 今天跟进 / 按销售员 (+ 中方的「选项设置」)
-const TABS = [['all', '全部'], ['local', '本地备货客户'], ['fob', 'FOB'], ['prospect', '潜客回收'], ['warn', '欠款预警'], ['follow', '今天跟进'], ['byowner', '按销售员'], ['opts', '选项设置']];
+// 12-03 Frank：回收客户并进来 —— 「潜客」「回收」分开两个页签；「待认领」= 离职员工名下的客户（还没分给别人）
+const TABS = [['all', '全部'], ['local', '本地备货客户'], ['fob', 'FOB'], ['prospect', '潜客'], ['recycle', '回收'], ['unclaimed', '待认领'], ['warn', '欠款预警'], ['follow', '今天跟进'], ['byowner', '按销售员'], ['opts', '选项设置']];
+// 是否成交：买过备件（正式客户 / 有订单）或者回收那边成交过
+export const dealt = (c) => c.status === 'active' || c.has_deal || Number(c.recycle_orders || 0) > 0;
 
 // 547 (Frank 11-30): 没设账期也没设上限 = 现金客户, 当天结清; 过夜没结清 → 红, 不再出货
 export const isCashCust = (c) => Number(c.credit_days || 0) === 0 && c.credit_limit == null;
@@ -59,7 +62,9 @@ export default function Customers() {
     all: () => true,
     local: (c) => c.status === 'active' && c.supply !== 'fob',
     fob: (c) => c.supply === 'fob',
-    prospect: (c) => c.status === 'prospect' || c.kind !== 'spare',
+    prospect: (c) => c.status === 'prospect',
+    recycle: (c) => c.kind !== 'spare' || c.source === 'recycle',
+    unclaimed: (c) => !c.owner_employee_id && !!c.former_owner,
     opts: () => true,
     warn: (c) => c.over_limit || c.over_days,
     follow: (c) => c.next_follow && dDate(c.next_follow) <= td,
@@ -76,17 +81,26 @@ export default function Customers() {
       edit: (c) => (canEdit ? { type: 'select', value: c.supply || 'local', options: Object.entries(SUPPLY), onChange: (v, m) => saveCell(c, 'supply', v, m) } : null),
       render: (c) => (c.supply === 'fob' ? <Pill tone="blue">FOB</Pill> : SUPPLY.local) },
     { key: 'city', label: '城市', w: 100, value: (c) => optLabel(O.cities, c.city), ...optTag(O.cities, (c) => c.city), edit: sel('city', O.cities) },
-    { key: 'market', label: '市场', w: 100, hidden: true, value: (c) => optLabel(O.markets, c.market), ...optTag(O.markets, (c) => c.market), edit: sel('market', O.markets) },
+    { key: 'zone', label: '区', w: 100, value: (c) => optLabel(O.zones, c.zone), ...optTag(O.zones, (c) => c.zone),
+      edit: (c) => (canEdit ? { type: 'select', value: c.zone || '', options: selOpts(zonesOf(O, c.city), c.zone), onChange: (v, m) => saveCell(c, 'zone', v, m) } : null) },
+    { key: 'market', label: '市场', w: 120, value: (c) => optLabel(O.markets, c.market), ...optTag(O.markets, (c) => c.market),
+      edit: (c) => (canEdit ? { type: 'select', value: c.market || '', options: selOpts(marketsOf(O, c.zone, c.city), c.market), onChange: (v, m) => saveCell(c, 'market', v, m) } : null) },
     { key: 'shop_type', label: '店铺类型', w: 100, value: (c) => optLabel(O.shop_types, c.shop_type), ...optTag(O.shop_types, (c) => c.shop_type), edit: sel('shop_type', O.shop_types) },
     { key: 'follow_status', label: '跟进状态', w: 100, value: (c) => optLabel(O.follow_statuses, c.follow_status), ...optTag(O.follow_statuses, (c) => c.follow_status), edit: sel('follow_status', O.follow_statuses) },
     { key: 'contact_name', label: '收货人', w: 110, value: (c) => c.contact_name || '', edit: txt('contact_name') },
     { key: 'phone', label: '电话', w: 150, value: (c) => c.phone || '', render: (c) => (c.phone && !normPhone(c.phone).valid ? <span title="位数不对，出库时会卡住，点一下改">{fmtPhone(c.phone)} <span className="pill red">位数不对</span></span> : fmtPhone(c.phone)), edit: (c) => (canEdit ? { type: 'text', value: c.phone || '', onChange: (v, m) => { const n = normPhone(v); if (!n.valid) return toast(`电话位数不对：${v}（+${n.cc} 要 ${n.need} 位）`, 'err'); saveCell(c, 'phone', n.formatted, m); } } : null) },
     { key: 'address', label: '地址', w: 160, hidden: true, value: (c) => c.address || '', edit: txt('address') },
-    { key: 'kind', label: '类型', w: 90, value: (c) => KIND[c.kind], render: (c) => (c.kind === 'spare' ? KIND.spare : <Pill tone="blue">{KIND[c.kind]}</Pill>) },
+    { key: 'kind', label: '类型', w: 100, value: (c) => KIND[c.kind], render: (c) => (c.kind === 'spare' ? KIND.spare : <Pill tone="blue">{KIND[c.kind]}</Pill>) },
+    { key: 'dealt', label: '是否成交', w: 90, value: (c) => (dealt(c) ? '已成交' : '未成交'),
+      render: (c) => (dealt(c) ? <Pill tone="green">已成交</Pill> : <Pill tone="gray">未成交</Pill>) },
+    { key: 'source', label: '来源', w: 80, value: (c) => (c.source === 'recycle' ? '回收' : ''), render: (c) => (c.source === 'recycle' ? <Pill tone="t-teal">回收</Pill> : '') },
+    { key: 'recycle_orders', label: '回收单数', w: 90, type: 'number', hidden: tab !== 'recycle', value: (c) => Number(c.recycle_orders || 0) || null },
+    { key: 'recycle_last', label: '最近回收', w: 100, hidden: tab !== 'recycle', value: (c) => c.recycle_last || '', render: (c) => (c.recycle_last ? dDate(c.recycle_last) : '') },
+    { key: 'recycle_code', label: '原回收编码', w: 100, hidden: true, value: (c) => c.recycle_code || '' },
     { key: 'tier', label: '档位', w: 130, value: (c) => (c.status === 'prospect' ? '潜客' : TIERS[c.tier]),
       edit: (c) => (role === 'admin' && c.status === 'active' ? { type: 'select', value: c.tier || '', options: Object.entries(TIERS), onChange: (v, m) => saveCell(c, 'tier', v, m) } : null),
       render: (c) => (c.status === 'prospect' ? <Pill tone="gray">潜客</Pill> : <TierPill tier={c.tier} />) },
-    { key: 'owner', label: '归属销售员', w: 110, value: (c) => c.owner || '',
+    { key: 'owner', label: '归属', w: 120, value: (c) => c.owner || (c.former_owner ? '待认领' : ''), render: (c) => (c.owner || (c.former_owner ? <span title={`原来归 ${c.former_owner}（已离职）`}><Pill tone="amber">待认领</Pill></span> : <span className="muted">（无归属）</span>)),
       edit: (c) => (canEdit ? { type: 'select', value: c.owner_employee_id || '', options: [['', '（无归属）'], ...data.emps.map((e) => [e.id, e.short_name])], onChange: (v, m) => saveCell(c, 'owner_employee_id', v, m) } : null) },
     ...(role === 'admin' ? [{ key: 'acc', label: '下单账号', w: 150, value: (c) => (c.acc ? `${ACC[c.acc.status][0]} ${c.acc.login}` : '没开账号'),
       render: (c) => (c.acc ? <span className="row" style={{ gap: 4 }}><Pill tone={ACC[c.acc.status][1]}>{ACC[c.acc.status][0]}</Pill><span className="mono small">{c.acc.login}</span>{Number(c.acc.unacked) > 0 && <Pill tone="amber">改了密码</Pill>}</span> : <span className="muted small">没开</span>) }] : []),
@@ -202,6 +216,8 @@ export function CustomerDrawer({ id, onClose }) {
             <div className="arch-h">我们给他定的</div>
             <dl className="facts">
               <dt>客户类别</dt><dd>{c.status === 'prospect' ? <Pill tone="amber">潜客</Pill> : c.status === 'active' ? <Pill tone="green">正式</Pill> : <Pill>停用</Pill>} {SUPPLY[c.supply] || SUPPLY.local} · {KIND[c.kind]}{c.recycle_type ? ` · ${c.recycle_type}` : ''}</dd>
+              {(Number(c.recycle_orders) > 0 || c.recycle_code || c.source === 'recycle') && <><dt>回收</dt><dd>{Number(c.recycle_orders) > 0 ? <>成交 {c.recycle_orders} 单 · {qty(c.recycle_qty)} 件 · {dDate(c.recycle_first)} → {dDate(c.recycle_last)}</> : '还没成交'}{c.recycle_code ? <span className="muted small"> · 原回收编码 {c.recycle_code}</span> : ''}{c.source === 'recycle' && <> <Pill tone="t-teal">来源：回收</Pill></>}</dd></>}
+              {!c.owner_employee_id && c.former_owner && <><dt>归属</dt><dd><Pill tone="amber">待认领</Pill> <span className="muted small">原来归 {c.former_owner}（已离职）</span></dd></>}
               <dt>归属销售员</dt><dd>{c.owner_employee_id ? <EmpLink id={c.owner_employee_id} name={c.owner} /> : '—（待认领）'}{ownerPhone ? <span className="muted small">　{fmtPhone(ownerPhone)}</span> : null}</dd>
               {price && <><dt>欠款</dt><dd><b className={Number(c.balance) > 0 ? 'red-t2' : ''}>{Number(c.balance) < 0 ? `预付 ${money(-c.balance)}` : money(c.balance || 0)}</b>{c.oldest_days ? <span className="muted small">　最老一笔 {c.oldest_days} 天</span> : null}</dd>
                 <dt>上限 / 账期</dt><dd>{isCashCust(c) ? <Pill tone="gray">现金客户 · 当天结清</Pill> : <>{c.credit_limit != null ? money(c.credit_limit) : '没设上限'} / {Number(c.credit_days) > 0 ? `${c.credit_days} 天` : '没设账期'}</>}{c.has_agreement && <> <Pill tone="gray">有协议</Pill></>}{c.block_on_debt && <> <Pill tone="red">有欠款不出货</Pill></>}

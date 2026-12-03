@@ -1,5 +1,6 @@
 // 客户档案 / 热线回访 / 销售拜访 shared pieces (Frank 2026-10-29).
 // 回访结果用选项不手打; 下次跟进日期一键 (明天 / 3 天 / 一周 / 自选); 新潜客自动临时编码.
+import LocPick from './LocPick.jsx';
 import React, { useState } from 'react';
 
 import { OptChoice, optName, optCfg } from './Opts.jsx';
@@ -66,12 +67,12 @@ export function CallModal({ customer, onClose, onDone }) {
 // 新潜客 (热线 / 销售): 店名 + 电话必填, 自动临时编码 T-…
 export function ProspectModal({ onClose, onDone, kind = 'spare' }) {
   const { org, role, toast, refresh } = useApp();
-  const [f, setF] = useState({ name: '', phone: '', city: '', market: '', shop_type: '', kind });
+  const [f, setF] = useState({ name: '', phone: '', city: '', zone: '', market: '', shop_type: '', kind });
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target ? e.target.value : e }));
   const save = async () => {
     try {
       const [{ id }] = await call(role, `select app.create_prospect($1,$2,$3,$4,$5) as id`, [org, f.name, f.phone || '', f.city,
-        JSON.stringify({ market: f.market || null, shop_type: f.shop_type || null, shop_photo: f.shop_photo || null, kind: f.kind, source: 'hotline' })]);
+        JSON.stringify({ market: f.market || null, zone: f.zone || null, shop_type: f.shop_type || null, shop_photo: f.shop_photo || null, kind: f.kind, source: 'hotline' })]);
       const [c] = await q(`select id, code, temp_code, name, city, phone, kind, tier, status from app.customers where id = $1`, [id]);
       toast(`已建潜客 ${c.temp_code} ${c.name}`); refresh(); onDone?.(c); onClose();
     } catch (e) { toast(friendlyError(e), 'err'); }
@@ -84,8 +85,7 @@ export function ProspectModal({ onClose, onDone, kind = 'spare' }) {
       <div className="grid2">
         <div className="field req"><label>客户名（人名 / 店名）</label><input className="in" autoFocus value={f.name} onChange={set('name')} /></div>
         <div className="field"><label>电话（可以先不填）</label><PhoneInput value={f.phone} onChange={(v) => setF((x) => ({ ...x, phone: v }))} /></div>
-        <div className="field"><label>城市 / 区</label><input className="in" value={f.city} onChange={set('city')} placeholder="Adjamé / Yopougon …" /></div>
-        <div className="field"><label>市场</label><input className="in" value={f.market} onChange={set('market')} placeholder="Roxy / Siporex …" /></div>
+        <LocPick value={f} onChange={(x) => setF((o) => ({ ...o, city: x.city || '', zone: x.zone || '', market: x.market || '' }))} />
         <div className="field"><label>客户类型</label><div className="seg">{Object.entries(KIND).map(([v, l]) => <button type="button" key={v} className={f.kind === v ? 'on' : ''} onClick={() => set('kind')(v)}>{l}</button>)}</div></div>
         <div className="field"><label>店铺类型（给中方参考）</label><div className="chips">{[['WHOLESALE', '批发店'], ['RETAIL', '零售店'], ['REPAIR', '维修店']].map(([v, l]) =>
           <button type="button" key={v} className={`chip ${f.shop_type === v ? 'on' : ''}`} onClick={() => set('shop_type')(f.shop_type === v ? '' : v)}>{l}</button>)}</div>

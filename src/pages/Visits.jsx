@@ -1,6 +1,8 @@
 // 销售拜访 (Frank 2026-10-29): 照飞书 Fiche de visite 的字段. 新店现场建潜客 (临时编码), 门店照片必拍.
 import { CustLink } from '../components/Archives.jsx';
 import { baseOf } from '../lib/optRegistry.js';
+import LocPick from '../components/LocPick.jsx';
+import { hasAny as hasAnyRole } from '../lib/domain.js';
 import React, { useEffect, useState } from 'react';
 import { takeWorkCust } from '../lib/dirWork.js';
 import { OptChoice } from '../components/Opts.jsx';
@@ -60,7 +62,7 @@ function VisitModal({ onClose, initCust }) {
   const ks = initCust ? null : 'visit';
   const [mode, setMode] = useKeep(ks, 'mode', initCust ? 'old' : 'new');
   const [cust, setCust] = useKeep(ks, 'cust', initCust || '');
-  const [p, setP] = useKeep(ks, 'p', { name: '', phone: '', city: '', market: '', shop_type: '' });
+  const [p, setP] = useKeep(ks, 'p', { name: '', phone: '', city: '', zone: '', market: '', shop_type: '' });
   const [f, setF] = useKeep(ks, 'f', { photo: '', location: '', activity: '', products_wanted: '', monthly_qty: '', buys_from: '', transport: '', nearby_suppliers: '', result: '', note: '', next_follow_on: '' });
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
@@ -79,9 +81,9 @@ function VisitModal({ onClose, initCust }) {
       let id = cust;
       if (mode === 'new') {
         [{ id }] = await call(role, `select app.create_prospect($1,$2,$3,$4,$5) as id`, [org, p.name, p.phone, p.city,
-          JSON.stringify({ market: p.market || null, shop_type: p.shop_type || null, source: 'visit', location: f.location || null })]);
+          JSON.stringify({ market: p.market || null, zone: p.zone || null, shop_type: p.shop_type || null, source: 'visit', location: f.location || null })]);
       }
-      await call(role, `select app.log_visit($1,$2,$3)`, [id, f.result, JSON.stringify(f)]);
+      await call(role, `select app.log_visit($1,$2,$3)`, [id, f.result, JSON.stringify({ ...f, city: p.city || null, zone: p.zone || null, market: p.market || null })]);
       toast(mode === 'new' ? `已建潜客并记录拜访：${p.name.toUpperCase()}` : '已记录拜访'); if (ks) clearKeep(ks); refresh(); onClose();
     } catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(false); }
   };
@@ -92,13 +94,16 @@ function VisitModal({ onClose, initCust }) {
       <div className="stack">
         <div className="seg">{[['new', '新店（建潜客）'], ['old', '老客户 / 已有潜客']].map(([v, l]) => <button type="button" key={v} className={mode === v ? 'on' : ''} onClick={() => setMode(v)}>{l}</button>)}</div>
         {mode === 'old' ? (
-          <div className="field req"><label>客户</label>{customers && <CustomerSelect onlyActive={false} customers={customers.map((c) => ({ ...c, code: c.code || c.temp_code }))} value={cust} onChange={setCust} />}</div>
+          <div className="grid2">
+            <div className="field req" style={{ gridColumn: '1 / -1' }}><label>客户 <span className="muted small">（{hasAnyRole(role, ['sales', 'recycler']) && !hasAnyRole(role, ['manager', 'sales_manager', 'hotline', 'recycle_manager']) ? '只列你名下的客户，可以搜名字 / 电话 / 编码' : '可以搜名字 / 电话 / 编码'}）</span></label>{customers && <CustomerSelect onlyActive={false} customers={customers.map((c) => ({ ...c, code: c.code || c.temp_code }))} value={cust}
+              onChange={(id) => { setCust(id); const c = customers.find((x) => x.id === id); if (c) setP((o) => ({ ...o, city: c.city || '', zone: c.zone || '', market: c.market || '' })); }} />}</div>
+            {cust && <LocPick value={p} onChange={(x) => setP((o) => ({ ...o, city: x.city || '', zone: x.zone || '', market: x.market || '' }))} />}
+          </div>
         ) : (
           <div className="grid2">
             <div className="field req"><label>店名</label><input className="in" value={p.name} onChange={setPv('name')} /></div>
             <div className="field req"><label>电话</label><PhoneInput value={p.phone} onChange={(v) => setP((x) => ({ ...x, phone: v }))} /></div>
-            <div className="field"><label>城市 / 区</label><input className="in" value={p.city} onChange={setPv('city')} /></div>
-            <div className="field"><label>市场</label><input className="in" value={p.market} onChange={setPv('market')} /></div>
+            <LocPick value={p} onChange={(x) => setP((o) => ({ ...o, city: x.city || '', zone: x.zone || '', market: x.market || '' }))} />
             <div className="field"><label>店铺类型</label><div className="chips">{['Wholesale shop', 'Retail shop', 'Repair shop'].map((v) =>
               <button type="button" key={v} className={`chip ${p.shop_type === v ? 'on' : ''}`} onClick={() => setPv('shop_type')(p.shop_type === v ? '' : v)}>{v}</button>)}</div></div>
           </div>)}

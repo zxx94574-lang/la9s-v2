@@ -2754,3 +2754,6 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .t td.rowhead { text-align: left; padding-left: 6px; }
 .t td.rowhead .rnum { min-width: 0; font-variant-numeric: tabular-nums; }
 .selbar { flex-wrap: wrap; }
+/* 12-03 地点三层：一行三格，窄了自动换行 */
+.loc-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; grid-column: 1 / -1; }
+.loc-pick .field { margin: 0; }

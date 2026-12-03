@@ -55,7 +55,8 @@ export const OPT_REG = {
   inq_yango: { title: '询单 · Yango', sec: '询单', home: 'orders', kind: 'opts', used: ['询单'] },
 
   // ── 客户 ──
-  markets: { title: '市场', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'markets', defaults: () => DEFAULT_CUSTOMER_OPTIONS.markets, used: ['客户档案 · 市场'] },
+  zones: { title: '区', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'zones', defaults: () => DEFAULT_CUSTOMER_OPTIONS.zones, used: ['客户档案 · 区', '拜访 · 区', '新潜客 · 区'] },
+  markets: { title: '市场', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'markets', defaults: () => DEFAULT_CUSTOMER_OPTIONS.markets, used: ['客户档案 · 市场', '拜访 · 市场', '新潜客 · 市场'] },
   shop_types: { title: '店铺类型', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'shop_types', defaults: () => DEFAULT_CUSTOMER_OPTIONS.shop_types, used: ['客户档案 · 店铺类型'], upper: true },
   follow_statuses: { title: '跟进状态', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'follow_statuses', defaults: () => DEFAULT_CUSTOMER_OPTIONS.follow_statuses, used: ['客户档案 · 跟进状态'], upper: true },
   shop_pay: { title: '门店收银 · 付款方式', sec: '客户门店', home: 'customers', kind: 'opts', used: ['客户门店 · 收银'] },
