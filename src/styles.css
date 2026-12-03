@@ -668,11 +668,13 @@ ul.plain { margin: 6px 0 0; padding-left: 16px; }
 .t tr.drop-below td { box-shadow: inset 0 -2px 0 #0447b0; }
 .t td.rowhead .rnum { display: inline-block; min-width: 18px; }
 .t td.rowhead input[type=checkbox] { margin: 0 4px 0 0; vertical-align: middle; }
-.t td.rowhead .rgrip { cursor: grab; color: #c3cad6; margin-right: 2px; letter-spacing: -2px; opacity: 0; touch-action: none; }
-.t tr:hover td.rowhead .rgrip, .t td.rowhead.sel .rgrip { opacity: 1; }
+/* 12-03 Frank：⋮⋮ 常驻不闪；鼠标移上去只变深一点，不改位置 */
+.t td.rowhead .rgrip { cursor: grab; color: #d3d9e3; margin-right: 2px; letter-spacing: -2px; touch-action: none; transition: color .12s; }
+.t tr:hover td.rowhead .rgrip, .t td.rowhead.sel .rgrip { color: #8a94a6; }
 .t td.rowhead .rgrip:active { cursor: grabbing; }
-.t td.rowhead .ropen { display: none; border: 1px solid #c9d3e3; background: #fff; color: #0447b0; border-radius: 4px; font-size: 11px; line-height: 16px; padding: 0 4px; margin-left: 4px; cursor: pointer; }
-.t tr:hover td.rowhead .ropen { display: inline-block; }
+.t td.rowhead .ropen { display: inline-block; visibility: hidden; border: 1px solid #c9d3e3; background: #fff; color: #0447b0; border-radius: 4px; font-size: 11px; line-height: 16px; padding: 0 4px; margin-left: 4px; cursor: pointer; }
+/* ↗ 一直占着位置，只是平时看不见：出现时行号和 ⋮⋮ 不会被挤得晃一下 */
+.t tr:hover td.rowhead .ropen, .t td.rowhead .ropen:focus-visible { visibility: visible; }
 .t td.sel { background: #eef3fc; }
 .t td.sel-a { outline: 1px solid #8fb0e6; outline-offset: -1px; background: #fff; }
 .t td.editing { outline: 2px solid #0447b0; outline-offset: -2px; background: #fff; padding: 0; }
