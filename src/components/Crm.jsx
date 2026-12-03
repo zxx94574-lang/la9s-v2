@@ -8,6 +8,8 @@ import { FOLLOW_RESULTS, CALL_CODES, VISIT_CODES } from '../lib/optBases.js';
 import { call, q } from '../db/client.js';
 import { useApp, Modal, Pill, PhotoInput, DatePicker , PhoneInput } from './ui.jsx';
 import { friendlyError, ymd } from '../lib/format.js';
+import { useWip, WipBar } from './Wip.jsx';
+import { WantLines, useInqCatalog, hasWant, linesForSubmit, inqText, CopyInq } from './WantLines.jsx';
 
 const CALL_RESULTS_OLD = [['order', '下单', 'green'], ['quote', '要报价', 'blue'], ['later', '以后再要', 'amber'], ['no_need', '暂不需要', 'gray'],
   ['no_answer', '没接', 'red'], ['busy', '忙 / 改天', 'amber'], ['other', '其他', 'gray']];
@@ -36,28 +38,51 @@ export function FollowDate({ value, onChange }) {
 
 // 记一次回访 (热线 / 销售 / 主管)
 export function CallModal({ customer, onClose, onDone }) {
-  const { role, toast, refresh } = useApp();
-  const [f, setF] = useState({ line: customer.kind === 'recycle' ? 'recycle' : 'spare', channel: 'call', result: '', note: '', next: '' });
-  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v }));
+  const { org, role, toast, refresh } = useApp();
+  // 12-03 Frank：回访时客户要货 → 当场填型号数量，同时建询单，一键复制到 WhatsApp 群；填一项存一项，一个人只有一张没填完的回访
+  const INIT = { cust: customer.id, line: customer.kind === 'recycle' ? 'recycle' : 'spare', channel: 'call', result: '', note: '', next: '', lines: [] };
+  const W = useWip('call', INIT, (v) => !v.result && !v.note && !(v.lines || []).length);
+  const f = W.v;
+  const other = W.resumed && f.cust && f.cust !== customer.id;
+  const set = (k) => (v) => W.set({ [k]: v, cust: customer.id });
+  const cat = useInqCatalog();
+  const [done, setDone] = useState(null);
   const needNext = ['no_answer', 'busy', 'later', 'quote'].includes(f.result);
+  const wants = ['order', 'quote'].includes(f.result);
   const save = async () => {
     if (f.result === 'other' && !String(f.note || '').trim()) return toast('结果选了「其他」，备注里写清楚是什么', 'err');
     try {
       await call(role, `select app.log_call($1,$2,$3,$4,$5,$6)`, [customer.id, f.line, f.channel, f.result, f.note, f.next || null]);
-      toast(`已记录：${custLabel(customer)} · ${resultName(f.result)}`); refresh(); onDone?.(); onClose();
+      let inq = null;
+      if (wants && hasWant(f.lines)) {
+        const [{ id }] = await call(role, `select app.submit_inquiry($1,$2,$3,$4) as id`, [org, customer.id, JSON.stringify(linesForSubmit(f.lines)), f.note || null]);
+        await call(role, `select app.inquiry_link($1,'call')`, [id]).catch(() => {});
+        const [r] = await q(`select iq_no from app.inquiries where id = $1`, [id]);
+        const [me] = await call(role, `select (select coalesce(short_name, full_name) from app.employees where id = app.current_employee($1)) as name`, [org]).catch(() => [{}]);
+        inq = { iq_no: r.iq_no, text: inqText({ iq_no: r.iq_no, code: customer.code || customer.temp_code, name: customer.name, city: customer.city, zone: customer.zone, market: customer.market, staff: me?.name, from: 'call', lines: f.lines, note: f.note }) };
+      }
+      await W.clear(); refresh(); onDone?.();
+      if (inq) setDone(inq); else { toast(`已记录：${custLabel(customer)} · ${resultName(f.result)}`); onClose(); }
     } catch (e) { toast(friendlyError(e), 'err'); }
   };
+  if (done) return (
+    <Modal title="回访已记好，询单也建好了" onClose={onClose} footer={<><span className="grow" /><button type="button" className="btn" onClick={onClose}>关闭</button><CopyInq text={done.text} className="btn primary" /></>}>
+      <div className="stack"><div className="small">询单号 <b className="mono">{done.iq_no}</b>。点「复制到 WhatsApp 群」，去群里粘贴，中方看到就在系统里报价。</div><pre className="inq-pre">{done.text}</pre></div>
+    </Modal>);
+  if (!W.loaded) return null;
   return (
-    <Modal title={`回访 · ${custLabel(customer)}`} onClose={onClose}
-      footer={<><span className="small muted">{customer.phone}</span><span className="grow" /><button type="button" className="btn" onClick={onClose}>取消</button>
-        <button type="button" className="btn primary" disabled={!f.result} onClick={save}>保存</button></>}>
+    <Modal wide={wants} title={`回访 · ${custLabel(customer)}`} onClose={onClose}
+      footer={<><span className="small muted">{customer.phone}</span><span className="grow" /><button type="button" className="btn" onClick={onClose}>先放着（已自动保存）</button>
+        <button type="button" className="btn primary" disabled={!f.result || other} onClick={save}>{wants && hasWant(f.lines) ? '保存并建询单' : '保存'}</button></>}>
       <div className="stack">
+        <WipBar w={W} kind="call" />
+        {other && <div className="banner warn">你还有一张没填完的回访（另一个客户）。先去把它填完，或者点「作废这张」写原因，才能记这个客户。</div>}
         {customer.kind === 'both' && <div className="field"><label>回访线</label><div className="seg">{[['spare', '备件'], ['recycle', '回收']].map(([v, l]) =>
           <button type="button" key={v} className={f.line === v ? 'on' : ''} onClick={() => set('line')(v)}>{l}</button>)}</div></div>}
         <div className="field"><label>方式</label><div className="seg">{CHANNELS.map(([v, l]) => <button type="button" key={v} className={f.channel === v ? 'on' : ''} onClick={() => set('channel')(v)}>{l}</button>)}</div></div>
         <div className="field req"><label>结果</label><OptChoice optKey="call_results" title="回访结果" value={f.result} onChange={(v) => set('result')(v)} /></div>
-        {f.result === 'order' && <div className="hint">客户要下单：保存后去「新建询单 / 报价」开单，单子会跟这个客户挂在一起。</div>}
-        <div className="field"><label>说明（要什么型号、多少、为什么不要）</label><input className="in" value={f.note} onChange={(e) => set('note')(e.target.value)} placeholder="例：要 BG6M 盖子 20 个 / 嫌价格高" /></div>
+        {wants && <div className="field"><label>客户要什么货 <span className="muted small">（填了就同时建一张询单，提交后一键复制到 WhatsApp 群）</span></label><WantLines cat={cat} lines={f.lines || []} onChange={(x) => set('lines')(x)} id="call-want" /></div>}
+        <div className="field"><label>说明（为什么不要 / 询单备注）</label><input className="in" value={f.note} onChange={(e) => set('note')(e.target.value)} placeholder="例：明天要 / 嫌价格高" /></div>
         <div className="field"><label>下次跟进{needNext && <span className="muted small">（建议填）</span>}</label><FollowDate value={f.next} onChange={set('next')} /></div>
       </div>
     </Modal>

@@ -8,7 +8,7 @@ import { RuleGear } from '../components/Rules.jsx';
 import React, { useMemo, useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Pill, Modal, Info, Assumed, DatePicker, Shared, TierPill } from '../components/ui.jsx';
+import { useApp, useData, Pill, Modal, Info, Assumed, DatePicker, Shared, TierPill, copyToClipboard } from '../components/ui.jsx';
 import { AvailPill } from '../components/DocPeek.jsx';
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';
@@ -21,6 +21,9 @@ import { ModelLink, CustLink, EmpLink, DealLink } from '../components/Archives.j
 import { fmtPhone } from '../lib/phone.js';
 import { GUEST_LEVELS } from './Guest.jsx';
 import { MetricStrip } from '../components/Metric.jsx';
+import { useWip, WipBar } from '../components/Wip.jsx';
+import { WantLines, inqText, CopyInq } from '../components/WantLines.jsx';
+import { VisitModal } from './Visits.jsx';
 import { periodRange } from '../lib/format.js';
 
 export const INQ_STATUS = { new: ['新询单', 'red'], contacted: ['已联系', 'amber'], quoted: ['已报价', 'blue'], converted: ['已转订单', 'green'], lost: ['没成交', 'gray'], invalid: ['无效', 'gray'] };
@@ -40,22 +43,24 @@ const whoOf = (i) => (i.customer_id ? i.customer_name : `${i.guest_info?.contact
 export default function Inquiry({ embedded, from, to } = {}) {   // from / to：嵌在订单总览里时跟右上角的时间段（按建单日期）；没处理的条数（页签上的数）不受时间段影响
   const { org, role, toast, refresh, tick } = useApp();
   const [tab, setTab] = useState(role === 'admin' ? 'list' : 'new');
-  const [cust, setCust] = useState(''); const [lines, setLines] = useState([]); const [note, setNote] = useState('');
-  const [wantOn, setWantOn] = useState(''); const [yango, setYango] = useState('customer'); const [wave, setWave] = useState(''); const [inv, setInv] = useState(null);
+  // 12-03 Frank：填一项存一项，换手机 / 断网回来接着填；没填完不能开新的（要么提交，要么作废写原因）
+  const W = useWip('inquiry', { cust: '', lines: [], note: '', wantOn: '', yango: 'customer', wave: '' }, (v) => !v.cust && !(v.lines || []).length && !v.note);
+  const { cust, lines, note, wantOn, yango, wave } = W.v;
+  const setCust = (x) => W.set({ cust: x }); const setLines = (f) => W.set((v) => ({ ...v, lines: typeof f === 'function' ? f(v.lines) : f }));
+  const setNote = (x) => W.set({ note: x }); const setWantOn = (x) => W.set({ wantOn: x }); const setYango = (x) => W.set({ yango: x }); const setWave = (x) => W.set({ wave: x });
+  const [inv, setInv] = useState(null); const [visitFor, setVisitFor] = useState(null);
   const [newP, setNewP] = useState(false); const [done, setDone] = useState(null);
   const [conv, setConv] = useState(null); const [lost, setLost] = useState(null); const [mineOnly, setMineOnly] = useState(role === 'sales');
   const { data } = useData(async () => {
     const [customers, cat, categories, list, [me]] = await Promise.all([q(Q.customers, [org]), call(role, `select * from app.inquiry_catalog($1) order by cat_sort, model`, [org]), q(Q.categories, [org]),
-      q(inqListSql, [org]), call(role, `select app.current_employee($1) as id`, [org]).catch(() => [{}])]);
+      q(inqListSql, [org]), call(role, `select app.current_employee($1) as id, (select coalesce(short_name, full_name) from app.employees where id = app.current_employee($1)) as name`, [org]).catch(() => [{}])]);
     const catalog = cat.map((p) => ({ ...p, stock: [{ on_hand: N(p.avail), reserved: 0 }], prices: {}, shared_models: p.shared_models || [] }));
-    return { customers: customers.map((c) => ({ ...c, code: c.code || c.temp_code })), catalog, categories, list, me: me?.id || null };
+    return { customers: customers.map((c) => ({ ...c, code: c.code || c.temp_code })), catalog, categories, list, me: me?.id || null, myName: me?.name || '' };
   }, [org, role, tick]);
   const stats = useMemo(() => { const m = new Date().toISOString().slice(0, 7); const l = (data?.list || []).filter((i) => String(i.created_at).slice(0, 7) === m && i.status !== 'invalid'); const dn = l.filter((i) => i.status === 'converted').length; const end = l.filter((i) => ['converted', 'lost'].includes(i.status)).length; return { n: l.length, dn, lost: l.filter((i) => i.status === 'lost').length, open: l.filter((i) => ['new', 'contacted'].includes(i.status)).length, rate: end ? Math.round((dn / end) * 100) : null }; }, [data]);
   if (!data) return <div className="empty">加载中…</div>;
   // 销售只列自己名下的客户 (+ 还没归属的潜客); 主管 / 热线 / 中方看全部
-  const own = role === 'sales' && data.me ? data.customers.filter((c) => c.owner_employee_id === data.me || (c.status === 'prospect' && !c.owner_employee_id)) : data.customers;
-  const add = (p) => setLines((l) => (l.some((x) => x.product_id === p.id) ? l : [...l, { product_id: p.id, code: p.code, model: p.model, category: p.category, shared_models: p.shared_models, band: p.band, qty: '' }]));
-  const set = (i, k, v) => setLines((l) => l.map((x, j) => (j === i ? { ...x, [k]: v } : x)));
+  const own = data.customers;   // 12-03：只看自己客户的人，数据库只给他自己（主管：手下的）客户，这里不用再筛
   const ok = cust && lines.some((l) => N(l.qty) > 0);
   const submit = async () => {
     if (!cust) return toast('先选客户', 'err');
@@ -64,17 +69,27 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
       const [{ id }] = await call(role, `select app.submit_inquiry($1,$2,$3,$4) as id`, [org, cust, JSON.stringify(lines.filter((l) => N(l.qty) > 0).map((l) => (l.product_id ? { product_id: l.product_id, qty: N(l.qty) } : { category_id: l.category_id, model: l.model, grade: l.grade, qty: N(l.qty), note: l.free_note }))), note || null]);
       await call(role, `select app.inquiry_extra($1,$2,$3,$4)`, [id, wantOn || null, yango, wave]);
       const [r] = await q(`select iq_no from app.inquiries where id = $1`, [id]);
-      setDone(r.iq_no); setLines([]); setNote(''); setCust(''); setWantOn(''); setYango('customer'); setWave(''); refresh();
+      const c = data.customers.find((x) => x.id === cust);
+      setDone({ id, iq_no: r.iq_no, cust, text: inqText({ iq_no: r.iq_no, code: c?.code, name: c?.name, city: c?.city, zone: c?.zone, market: c?.market, staff: data.myName, lines, note, want_on: wantOn }) });
+      await W.clear(); refresh();
     } catch (e) { toast(friendlyError(e), 'err'); }
   };
   const mark = async (i, st, reason) => { try { await call(role, `select app.inquiry_mark($1,$2,$3)`, [i.id, st, reason || null]); toast(st === 'contacted' ? '已标记：联系过客户了' : '已记为没成交'); setLost(null); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   const voidInq = async (i, act, reason) => { try { await call(role, `select app.inquiry_void($1,$2,$3)`, [i.id, act, reason || null]); toast(act === 'restore' ? '已恢复' : '已标无效，不算进转化率'); setInv(null); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  // 列表里复制：型号从物料表里查回来
+  const byId = Object.fromEntries(data.catalog.map((p) => [p.id, p])); const catName = Object.fromEntries(data.categories.map((c) => [c.id, c.name]));
+  const copyInq = async (i) => {
+    const c = data.customers.find((x) => x.id === i.customer_id);
+    const ls = (i.lines || []).map((l) => (l.product_id ? { ...l, model: byId[l.product_id]?.model || '?', category: byId[l.product_id]?.category } : { ...l, category: catName[l.category_id] }));
+    const ok = await copyToClipboard(inqText({ iq_no: i.iq_no, code: c?.code || i.code || i.temp_code, name: c?.name || whoOf(i), city: c?.city, zone: c?.zone, market: c?.market, staff: i.owner_name, from: i.visit_id ? 'visit' : i.hotline_call_id ? 'call' : '', lines: ls, note: i.note, want_on: i.want_on }));
+    toast(ok ? '已复制，去 WhatsApp 群里粘贴' : '复制不了，换个浏览器试试', ok ? undefined : 'err');
+  };
   const inRange = (i) => { if (!from) return true; const d = new Date(i.created_at); const s = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return s >= from && s <= to; };
   const rows = data.list.filter((i) => inRange(i) && (!mineOnly || !data.me || i.owner_employee_id === data.me || i.creator_emp === data.me));
   const cols = [
     { key: 'iq_no', label: '询单号', w: 130, mono: true },
     { key: 'status', label: '状态', w: 100, value: (i) => INQ_STATUS[i.status][0], render: (i) => <Pill tone={INQ_STATUS[i.status][1]}>{INQ_STATUS[i.status][0]}</Pill> },
-    { key: 'source', label: '谁建的', w: 90, value: (i) => INQ_SOURCE[i.source][0], render: (i) => <Pill tone={INQ_SOURCE[i.source][1]}>{INQ_SOURCE[i.source][0]}</Pill> },
+    { key: 'source', label: '谁建的', w: 110, value: (i) => (i.visit_id ? '拜访' : i.hotline_call_id ? '回访' : INQ_SOURCE[i.source][0]), render: (i) => <><Pill tone={INQ_SOURCE[i.source][1]}>{INQ_SOURCE[i.source][0]}</Pill>{i.visit_id ? <span className="small muted"> · 拜访</span> : i.hotline_call_id ? <span className="small muted"> · 回访</span> : null}</> },
     { key: 'who', label: '客户', w: 200, value: whoOf, render: (i) => (i.customer_id ? <><CustLink id={i.customer_id} name={i.customer_name} /> <span className="small muted">{i.code || i.temp_code}</span></> : <span>{whoOf(i)} <span className="small muted">{i.guest_info?.phone ? fmtPhone(i.guest_info.phone) : ''}</span></span>) },
     { key: 'lines', label: '要什么', w: 130, value: (i) => (i.lines || []).length, render: (i) => `${(i.lines || []).length} 个型号 · ${qty((i.lines || []).reduce((a, l) => a + N(l.qty), 0))} 片` },
     { key: 'owner_name', label: '跟单销售', w: 100, render: (i) => (i.owner_employee_id ? <EmpLink id={i.owner_employee_id} name={i.owner_name} /> : <span className="muted">—</span>) },
@@ -93,20 +108,14 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
       <div className="tabs"><button type="button" className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}>＋ 建询单</button>
         <button type="button" className={tab === 'list' ? 'on' : ''} onClick={() => setTab('list')}>询单列表 <b>{data.list.filter((i) => ['new', 'contacted'].includes(i.status)).length}</b></button></div>
       {tab === 'new' && <div className="card">
-        {done && <div className="card-b" style={{ background: 'var(--green-bg)' }}>✓ 询单已提交，单号 <b className="mono">{done}</b>。中方定好价会转成报价，到时这里和你的待办里都会显示「价格出来了」。<button type="button" className="btn sm ghost" onClick={() => { setDone(null); setTab('list'); }}>看询单列表 →</button></div>}
+        {done && <div className="card-b inq-done">✓ 询单已提交，单号 <b className="mono">{done.iq_no}</b>。中方定好价会转成报价，到时这里和你的待办里都会显示「价格出来了」。
+          <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}><CopyInq text={done.text} /><button type="button" className="btn sm" onClick={() => setVisitFor(done)}>顺便记一次拜访</button><button type="button" className="btn sm ghost" onClick={() => { setDone(null); setTab('list'); }}>看询单列表 →</button></div></div>}
+        <div className="card-b" style={{ paddingBottom: 0 }}><WipBar w={W} kind="inquiry" what={data.customers.find((c) => c.id === cust)?.name} /></div>
         <div className="card-b row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <div className="grow" style={{ maxWidth: 460 }}><CustomerSelect onlyActive={false} customers={own} value={cust} onChange={setCust} /></div>
-          {role === 'sales' && <Info>这里只列你名下的客户和还没归属的潜客；别人的客户只能看、不能接。</Info>}
+          {hasAny(role, ['sales', 'recycler']) && role !== 'admin' && <Info>这里只列你名下的客户（主管：你手下人的客户）。</Info>}
         </div>
-        <div className="card-b" style={{ paddingTop: 0 }}><ModelPicker catalog={data.catalog} categories={data.categories} onPick={add} picked={new Set(lines.filter((l) => l.product_id).map((l) => l.product_id))} onUnpick={(p) => setLines((l) => l.filter((x) => x.product_id !== p.id))} showPrice={false} /></div>
-        <Grid id="inq-lines" noTools rowKey={(l) => l._k} rows={lines.map((l, i) => ({ ...l, _k: String(i) }))} onDelete={(l, i, rs) => { const ks = new Set((rs || [l]).map((y) => y._k)); setLines((x) => x.filter((_, j) => !ks.has(String(j)))); }} empty="上面选型号，或在下面填客户要的没编码的货" columns={[
-          { key: 'category', label: '种类', w: 110, value: (l) => l.category || '' },
-          { key: 'model', label: '型号', w: 150, value: (l) => l.model, render: (l) => (l.product_id ? <ModelLink id={l.product_id} model={l.model} /> : <b>{l.model}</b>) },
-          { key: 'shared', label: '通用性', w: 240, value: (l) => (l.shared_models || []).join(' / '), render: (l) => <Shared list={l.shared_models} /> },
-          { key: 'band', label: '状态', w: 90, align: 'center', value: (l) => (['ok', 'low'].includes(l.band) ? '可售' : '可预订'), render: (l) => <AvailPill band={l.product_id ? l.band : 'none'} pid={l.product_id} /> },
-          { key: 'qty', label: '需求数量', w: 100, fill: true, value: (l) => l.qty, edit: (l) => ({ type: 'number', value: l.qty, onChange: (v) => set(Number(l._k), 'qty', String(v ?? '').replace(/\D/g, '')) }) },
-        ]} />
-        <div className="card-b" style={{ paddingTop: 8 }}><FreeItem label="客户要的、但我们没编码的货" categories={data.categories} catalog={data.catalog} onAdd={(x) => setLines((l) => [...l, { model: x.model, category: x.category, category_id: x.category_id, grade: x.grade, qty: x.qty, free_note: x.note }])} /></div>
+        <div className="card-b" style={{ paddingTop: 0 }}><WantLines cat={data} lines={lines} onChange={setLines} id="inq-lines" /></div>
         <div className="card-b form-grid" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(270px, 1fr))', gap: '10px 18px', alignItems: 'end' }}>
           <div className="field"><label>什么时候要</label><DatePicker value={wantOn} onChange={setWantOn} /></div>
           <div className="field"><label>Yango 运费 <Info>默认客户付。只有单特别大才由我们付；客户自己来拿就没有运费。</Info></label><OptChoice optKey="inq_yango" title="Yango 运费谁付" options={YANGO} value={yango} onChange={setYango} /></div>
@@ -121,6 +130,7 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
           rowActions={[
             { label: '转成报价（定价）', tone: 'primary', when: (i) => role === 'admin' && ['new', 'contacted'].includes(i.status), run: (i) => setConv(i) },
             { label: '看要什么', when: (i) => role !== 'admin' || !['new', 'contacted'].includes(i.status), run: (i) => setConv({ ...i, view: true }) },
+            { label: '复制到 WhatsApp 群', run: (i) => copyInq(i) },
             { label: '联系过了', when: (i) => i.status === 'new', run: (i) => mark(i, 'contacted') },
             { label: '没成交', when: (i) => ['new', 'contacted', 'quoted'].includes(i.status), run: (i) => setLost({ i, reason: '' }) },
             { label: '无效', when: (i) => role === 'admin' && ['new', 'contacted', 'lost'].includes(i.status), run: (i) => setInv({ i, reason: '' }) },
@@ -136,6 +146,7 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
         <div className="stack"><div className="small muted">无效 = 这张根本不算询单（刷单、重复、测试、填错），不算进转化率。真想买但没成的，用「没成交」。标错了可以恢复。</div>
           <OptNote optKey="inq_invalid" title="询单无效的原因" options={INVALID} value={inv.reason} onChange={(v) => setInv({ ...inv, reason: v })} /></div>
       </Modal>}
+      {visitFor && <VisitModal initCust={visitFor.cust} linkInq={visitFor.id} onClose={() => setVisitFor(null)} />}
       {newP && <ProspectModal onClose={() => setNewP(false)} onDone={(x) => { setCust(x.id); setTab('new'); }} />}
     </>
   );

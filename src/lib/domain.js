@@ -40,14 +40,14 @@ const P = {
   void_shipment: ['manager'],   // 发货失败 / 退回
   restore: ['manager'],         // 作废恢复
   write_off: [],                // 抹零：涉及钱，只中方 (10-31)
-  prospect: ['hotline', 'manager', 'sales'],   // 建潜客 / 记回访 / 记拜访
+  prospect: ['hotline', 'manager', 'sales', 'recycler', 'recycle_manager'],   // 建潜客 / 记回访 / 记拜访
   customer_terms: [],
   cash_register: ['finance'],   // 登记到账 / 支出 / 交款 / 导入流水
   cash_decide: [],              // 认领到账、确认交款、批支出：只中方
   payment_notice: ['hotline', 'finance', 'manager', 'sales'],   // 客户说付了 (挂截图)           // 档位、正式编码、欠款上限、账期、协议：只中方
   import_data: [],
   receive_po: ['manager'],      // 采购到货入库              // 数据导入：只中方
-  inquiry: ['sales', 'sales_manager', 'hotline', 'manager'],
+  inquiry: ['sales', 'sales_manager', 'hotline', 'manager', 'recycler', 'recycle_manager'],
   purchase_request: ['manager', 'finance', 'hotline', 'sales', 'picker'],
   purchase_advance: ['manager', 'finance', 'cn_support'],
   po_edit: ['manager', 'cn_support'],          // 11-13: 建 / 改采购单、导入箱单、对上编码 (国内为主)

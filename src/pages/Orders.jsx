@@ -14,7 +14,6 @@ import { ModelLink, CustLink, DealLink, setPeekHighlight } from '../components/A
 import Grid from '../components/Grid.jsx';
 
 import Inquiry from './Inquiry.jsx';
-import { OPEN_DRAFT } from './QuoteNew.jsx';
 import { STATUS, TIERS, seesPrice, can, dealLight, stuckOf, LIGHT_LABEL, STEPS, reachedStep, dealPay } from '../lib/domain.js';
 import { money, qty, dt } from '../lib/format.js';
 
@@ -37,7 +36,7 @@ export default function Orders() {
   const ref = useOutside(open, () => setOpen(false));
   const [tab, setTab] = useState(() => ['all', 'ship', 'inq', 'void'].find((k) => readIntent('o:' + k)) || 'all');
   useIntent(['o:all', 'o:ship', 'o:inq', 'o:void'], (k) => setTab(k.slice(2)));   // 11-26 手机「订单」卡片点进来直接到对应页签
-  const { data } = useData(async () => { await call(role, `select app.void_stale_drafts($1)`, [org]).catch(() => {}); return q(Q.orders, [org, from, to]); }, [org, from, to]);   // 259: 放太久的草稿顺手作废
+  const { data } = useData(() => q(Q.orders, [org, from, to]), [org, from, to]);
   // 229 (Frank 11-11): 筛选条 —— 客户 / 档位 / 机型 / 付款, 可叠加; 「按机型看」给出片数和金额; 可存成筛选方案
   const olinesRaw = useData(() => q(Q.orderLines, [org, from, to]), [org, from, to]).data;
   const olines = useMemo(() => olinesRaw || [], [olinesRaw]);
@@ -120,7 +119,6 @@ export default function Orders() {
     return [...m.values()].map((r) => ({ ...r, deal_n: r.deals.size, cust_n: r.custs.size })).sort((a, b) => b.pcs - a.pcs);
   }, [rows, olines, gridShown, fcat]);
   const counts = useMemo(() => { const c = { done: 0, active: 0, cancelled: 0 }; for (const d of data || []) c[dealLight(d)] += 1; return c; }, [data]);
-  const drafts = useData(() => q(`select qd.*, c.name as customer_name, c.code as customer_code, coalesce(e.short_name, e.full_name) as by_name from app.quote_drafts qd join app.customers c on c.id = qd.customer_id left join app.members m on m.user_id = qd.user_id and m.org_id = qd.org_id left join app.employees e on e.id = m.employee_id where qd.org_id = $1 ${role === 'admin' ? '' : 'and qd.user_id = $2'} order by qd.updated_at desc`, role === 'admin' ? [org] : [org, myUid(role)]), [org, role]).data || [];
   return (
     <>
       <div className="pagehead">
@@ -136,7 +134,7 @@ export default function Orders() {
         {can(role, 'inquiry') && <button type="button" className={tab === 'inq' ? 'on' : ''} onClick={() => setTab('inq')}>询单</button>}
         <button type="button" className={tab === 'void' ? 'on' : ''} onClick={() => setTab('void')}>已作废 <span className="muted">{voided.length}</span></button>
       </div>
-      {tab === 'all' && light !== 'draft' && (() => {   // 11-25 Frank：订单总览顶上的小总览，跟着下面的筛选一起变
+      {tab === 'all' && (() => {   // 11-25 Frank：订单总览顶上的小总览，跟着下面的筛选一起变
         const qn = (d) => Number(['quoted', 'hotline_ok'].includes(d.status) ? d.qty_req : d.qty_supply) || 0;
         const xof = rows.filter((d) => d.currency === 'XOF'); const other = rows.length - xof.length;
         const unpaid = rows.filter((d) => ['partial', 'shipped'].includes(d.status) && Number(d.due) > 0 && d.currency === 'XOF');
@@ -154,11 +152,10 @@ export default function Orders() {
           <div className="seg"><button type="button" className={mode === 'orders' ? 'on' : ''} onClick={() => setMode('orders')}>按订单看</button><button type="button" className={mode === 'models' ? 'on' : ''} onClick={() => setMode('models')}>按机型看</button></div>
         </div>
         <div className="row light-bar">
-          {[['', '全部'], ['active', '进行中'], ['draft', '草稿'], ['done', '已完成'], ['cancelled', '已取消']].map(([k, l]) => (
-            <button type="button" key={k || 'all'} className={`chip ${light === k ? 'on' : ''}`} onClick={() => setLight(k)}>{k === 'draft' ? <span className="pill amber">草稿</span> : k ? <Light v={k} /> : l} <b>{k === 'draft' ? drafts.length : k ? counts[k] : (data || []).length}</b></button>))}
-          <RuleGear anchor="orders-drafts" title="草稿规则" ids={['draft.lines', 'draft.days']} />
+          {[['', '全部'], ['active', '进行中'], ['done', '已完成'], ['cancelled', '已取消']].map(([k, l]) => (
+            <button type="button" key={k || 'all'} className={`chip ${light === k ? 'on' : ''}`} onClick={() => setLight(k)}>{k ? <Light v={k} /> : l} <b>{k ? counts[k] : (data || []).length}</b></button>))}
         </div>
-        {light === 'draft' ? <DraftList rows={drafts} /> : mode === 'models' ? (
+        {mode === 'models' ? (
           <>
             <div className="bigsum">
               <div><div className="k">总片数（已出库 − 已退货）</div><div className="v">{qty(byModel.reduce((a, r) => a + r.pcs, 0))} <small>片</small></div></div>
@@ -188,7 +185,7 @@ export default function Orders() {
           <span className="small muted">{period === 'custom' && custom ? `${custom[0]} – ${custom[1]} · ` : ''}{rows.length} 张</span><span className="grow" />
           <button type="button" className="btn sm" onClick={() => { setFcust([]); setFmodel([]); setFcat(''); setFemp(''); setFtier([]); setFpay([]); setText(''); setLight(''); setStepF(''); setGrp(''); setFromAsk(false); }}>清除全部筛选</button></div>}
         {stepF && <div className="banner" style={{ marginBottom: 8 }}>只看现在卡在「{STEPS.find((x) => x.key === stepF)?.label}」这一步的单（{rows.length} 张） <button type="button" className="btn sm ghost" onClick={() => setStepF('')}>看全部 ×</button></div>}
-        {light !== 'draft' && mode === 'orders' && <Grid id="orders" table="deals" mFirst={['customer_name', 'light', 'amount', 'due']} columns={light ? cols.filter((c) => c.key !== 'light') : cols} rows={rows} onShown={(rs, conds, qq) => { const ms = conds.filter((c) => c.key === 'models').flatMap((c) => (c.op === 'in' ? c.vals || [] : c.op === 'contains' ? [c.a] : [])).map((v) => String(v || '').toUpperCase()).filter(Boolean); setPeekHighlight([...ms, qq]); setGridShown({ rows: rs, models: (conds.find((c) => c.key === 'models' && c.op === 'in')?.vals || []).map((v) => String(v).toUpperCase()) }); }} onRowClick={(d) => go('deal/' + d.id)} empty={!data ? '加载中…' : light ? `${custom && period === 'custom' ? `${custom[0]} 至 ${custom[1]} ` : '这个时间段'}没有「${LIGHT_LABEL[light]}」的订单` : (data.length ? '没有符合条件的订单' : '这个时间段还没有订单')}
+        {mode === 'orders' && <Grid id="orders" table="deals" mFirst={['customer_name', 'light', 'amount', 'due']} columns={light ? cols.filter((c) => c.key !== 'light') : cols} rows={rows} onShown={(rs, conds, qq) => { const ms = conds.filter((c) => c.key === 'models').flatMap((c) => (c.op === 'in' ? c.vals || [] : c.op === 'contains' ? [c.a] : [])).map((v) => String(v || '').toUpperCase()).filter(Boolean); setPeekHighlight([...ms, qq]); setGridShown({ rows: rs, models: (conds.find((c) => c.key === 'models' && c.op === 'in')?.vals || []).map((v) => String(v).toUpperCase()) }); }} onRowClick={(d) => go('deal/' + d.id)} empty={!data ? '加载中…' : light ? `${custom && period === 'custom' ? `${custom[0]} 至 ${custom[1]} ` : '这个时间段'}没有「${LIGHT_LABEL[light]}」的订单` : (data.length ? '没有符合条件的订单' : '这个时间段还没有订单')}
           foot={(rows) => ({ biz_no: `合计 ${rows.length} 单`, qty: `${qty(rows.reduce((a, d) => a + Number(['quoted', 'hotline_ok'].includes(d.status) ? d.qty_req : d.qty_supply), 0))} 件`,
             amount: price ? money(rows.reduce((a, d) => a + Number(d.amount), 0)) : '', due: price ? money(rows.reduce((a, d) => a + Math.max(0, Number(d.due)), 0)) : '' })} />}
       </div>}
@@ -243,17 +240,3 @@ function ShipmentsList({ from, to }) {
   );
 }
 
-// 报价草稿 (Frank 11-13 294): 选了客户、填够 5 行自动存的; 点开接着做, 保存报价就从这里消失
-function DraftList({ rows }) {
-  const { role, go, toast, refresh } = useApp();
-  return <Grid id="quote-drafts" rows={rows} empty="没有草稿。新订单里选了客户、填够 5 行会自动存在这里；7 天没动自动删。"
-    onRowClick={(d) => { try { sessionStorage.setItem(OPEN_DRAFT, d.id); } catch { /* */ } go('quote/new'); }}
-    rowActions={[{ label: '接着做', run: (d) => { try { sessionStorage.setItem(OPEN_DRAFT, d.id); } catch { /* */ } go('quote/new'); } },
-      { label: '删掉草稿', danger: true, describe: (d) => `${d.customer_name} · ${d.n_lines} 行 · ${d.by_name || ''}`, warn: '草稿删了就没了，找不回来。要删的是：', run: async (d) => { try { await call(role, `select app.delete_quote_draft($1)`, [d.id]); toast('草稿已删'); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } } }]}
-    columns={[
-      { key: 'customer_name', label: '客户', w: 200, render: (d) => <CustLink id={d.customer_id} name={d.customer_name} /> },
-      { key: 'n_lines', label: '行数', w: 70, type: 'number' },
-      { key: 'by_name', label: '谁的草稿', w: 120 },
-      { key: 'updated_at', label: '最后改动', w: 140, render: (d) => dt(d.updated_at) },
-    ]} />;
-}

@@ -4,6 +4,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { q, call, callValue, myUid } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, DatePicker, Modal, RateInput, Info, PageGear, Choice, PhotoInput, ConfirmBtn } from '../components/ui.jsx';
+import { useWip, WipBar } from '../components/Wip.jsx';
 import ProductDrawer from '../components/ProductDrawer.jsx';
 import { CustomerDrawer } from './Customers.jsx';
 import { STEPS } from '../lib/domain.js';
@@ -16,7 +17,6 @@ import { money, qty, today, friendlyError, dt } from '../lib/format.js';
 // 草稿 (Frank 11-13 294): 选了客户、填够 N 行 (规则参数 draft_rules.min_lines, 默认 5) 才自动存进系统; 一人一个客户只有一张;
 // 订单总览「草稿」里能看到、点开接着做; 保存报价 = 草稿删掉, 单子进「进行中」; N 天没动自动删 (draft_rules.days).
 export const OPEN_DRAFT = 'la9s.quote.openDraft';
-const takeOpenDraft = () => { try { const v = sessionStorage.getItem(OPEN_DRAFT); sessionStorage.removeItem(OPEN_DRAFT); return v; } catch { return null; } };
 
 export default function QuoteNew() {
   const { org, role, go, toast, refresh } = useApp();
@@ -41,88 +41,48 @@ export default function QuoteNew() {
   const [note, setNote] = useState('');
   const [errs, setErrs] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [restore, setRestore] = useState(null);        // 选了客户后发现有自己的草稿 → 问恢复不恢复
-  const [draftId, setDraftId] = useState(null);
-  const [draftAsked, setDraftAsked] = useState(false);
-  const [openId] = useState(takeOpenDraft);              // 从订单总览「草稿」点进来的
   const [cellErrs, setCellErrs] = useState(null);     // {rowKey: {col: msg}} → 表格里红框 (Frank 11-09 第 4 条)
   const [prodOpen, setProdOpen] = useState(null);
   const [custOpen, setCustOpen] = useState(false);
 
   const realLines = lines.filter((l) => l.product || l.model);
-  // 从「草稿」点进来: 直接摆回去
-  useEffect(() => {
-    if (!openId || !data) return;
-    q(`select * from app.quote_drafts where id = $1`, [openId]).then(([d]) => { if (d) applyDraft(d); });
-  }, [openId, !!data]);   // eslint-disable-line react-hooks/exhaustive-deps
-  // 选了客户: 看看自己有没有这个客户的草稿
-  useEffect(() => {
-    if (!customer || draftId || openId) return;
-    let alive = true;
-    q(`select * from app.quote_drafts where org_id = $1 and customer_id = $2 and user_id = $3`, [org, customer, myUid(role)]).then(([d]) => { if (alive) setRestore(d || null); });
-    return () => { alive = false; };
-  }, [customer, org, role, draftId, openId]);
-  const { data: dinfo } = useData(async () => {
-    const [r] = await q(`select value from app.org_settings where org_id = $1 and key = 'draft_rules'`, [org]);
-    const ds = await q(`select d.*, c.name as customer_name from app.quote_drafts d join app.customers c on c.id = d.customer_id where d.org_id = $1 and d.user_id = $2 order by d.updated_at desc`, [org, myUid(role)]).catch(() => []);
-    return { min: Number(r?.value?.min_lines ?? 5), ds };
-  }, [org, role]);
-  const minLines = dinfo?.min || 5; const myDrafts = dinfo?.ds;
-  // 够行数就自动存 (停手 1.5 秒后)
-  useEffect(() => {
-    if (!customer || restore || realLines.length < 1) return;
-    const h = setTimeout(() => {
-      call(role, `select app.save_quote_draft($1,$2,$3) as id`, [org, customer, JSON.stringify({ date, currency, fxIn, note, lines: lines.map((l) => ({ ...l, product: l.product?.id || null })) })])
-        .then((r) => { if (r?.[0]?.id) setDraftId(r[0].id); }).catch(() => {});
-    }, 1500);
-    return () => clearTimeout(h);
-  }, [date, customer, currency, fxIn, note, lines, restore, org, role, realLines.length]);
-
+  // 12-03 Frank：不要草稿箱。每人只有一张没建完的订单：填一项存一项（服务器 + 本机），走开 / 断网回来还是这个界面；
+  // 不确定 / 有急单 → 作废这张（写原因）再开新的
+  const W = useWip('quote', null, (v) => !v || (!v.customer && !(v.lines || []).length && !v.note));
   // 上次成交价 (11-14): 这个客户以前谈好的价, 和现在行上的价不一样就提示
   const lastPrices = useLastPrices(customer || null);
   usePromos(customer || null);     // 这个客户生效的特价 (促销价…) → 自动成为单价
   const [histOpen, setHistOpen] = useState(false);
   const [waProof, setWaProof] = useState('');
-  // 11-26 Frank：手机上手一滑点了返回 / 关了网页，建了一半的单不能没 —— 每改一下就存在这台手机上，回来自动接着填（7 天内）
-  const WIP = 'la9s.quote.wip';
-  const [wipAt, setWipAt] = useState(null); const wipDone = useRef(false);
+  const wipDone = useRef(false);
   const hasWip = !!customer || lines.some((l) => l.product || l.model || l.code_in) || !!note;
   useEffect(() => {
     if (!wipDone.current) return;
-    try { if (hasWip) localStorage.setItem(WIP, JSON.stringify({ at: Date.now(), date, customer, currency, fxIn, note, lines: lines.map(({ product, ...l }) => ({ ...l, pid: product?.id || null })) })); } catch { /* ignore */ }
-  }, [date, customer, currency, fxIn, note, lines, hasWip]);
-  useEffect(() => {
-    if (!data || wipDone.current) return;
-    wipDone.current = true;
-    if (openId) return;
-    let w = null; try { w = JSON.parse(localStorage.getItem(WIP)); } catch { /* ignore */ }
-    if (!w || Date.now() - w.at > 7 * 864e5 || (customer && w.customer && customer !== w.customer)) return;
-    setDate(w.date || today()); if (w.customer) setCustomer(w.customer); setCurrency(w.currency || 'XOF'); setFxIn(w.fxIn || ''); setNote(w.note || '');
-    setLines((w.lines || []).map(({ pid, ...l }) => ({ ...l, product: pid ? data.catalog.find((p) => p.id === pid) || null : null })));
-    setWipAt(w.at);
+    if (hasWip) W.set({ date, customer, currency, fxIn, note, lines: lines.map(({ product, ...l }) => ({ ...l, pid: product?.id || null })) });
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [data]);
+  }, [date, customer, currency, fxIn, note, lines, hasWip]);
+  useEffect(() => {   // 打开时：有没建完的那张 → 原样摆回去
+    if (!data || !W.loaded || wipDone.current) return;
+    wipDone.current = true;
+    const w = W.v; if (!w || !W.resumed) return;
+    setDate(w.date || today()); setCustomer(w.customer || ''); setCurrency(w.currency || 'XOF'); setFxIn(w.fxIn || ''); setNote(w.note || '');
+    setLines((w.lines || []).map(({ pid, ...l }) => ({ ...l, product: pid ? data.catalog.find((p) => p.id === pid) || null : null })));
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [data, W.loaded]);
   useEffect(() => {   // 关网页 / 刷新前浏览器会问一句
     if (!hasWip) return undefined;
     const f = (e) => { e.preventDefault(); e.returnValue = ''; };
     window.addEventListener('beforeunload', f); return () => window.removeEventListener('beforeunload', f);
   }, [hasWip]);
-  const clearWip = () => { try { localStorage.removeItem(WIP); } catch { /* ignore */ } };
-  if (!data) return <div className="empty">加载中…</div>;
+  const clearWip = () => W.clear();
+  const resetAll = () => { setLines([]); setCustomer(''); setNote(''); setFxIn(''); setCurrency('XOF'); setDate(today()); };
+  if (!data || !W.loaded) return <div className="empty">加载中…</div>;
   const cust = data.customers.find((c) => c.id === customer);
   const tier = cust?.tier;
   const canPrice = can(role, 'quote_price');
   const priceMode = canPrice ? 'direct' : can(role, 'quote_price_request') ? 'request' : null;
   // 员工看不到价格清单, 但能看本单档位价 + 申请改价 (Frank 11-09: 他们也可以改, 要审批)
   const showPrice = seesPriceList(role) || (priceMode === 'request' && can(role, 'see_tier_price'));
-
-  function applyDraft(d) {
-    const byId = Object.fromEntries(data.catalog.map((p) => [p.id, p]));
-    const v = d.data || {};
-    setCustomer(d.customer_id); setDate(v.date || today()); setCurrency(v.currency || 'XOF'); setFxIn(v.fxIn || ''); setNote(v.note || '');
-    setLines((v.lines || []).map((l) => ({ ...l, product: l.product ? byId[l.product] : null })).filter((l) => l.product || l.model || l.code_in));
-    setDraftId(d.id); setRestore(null); toast('已打开草稿，接着做');
-  }
 
   const submit = async () => {
     setErrs(true);
@@ -148,7 +108,6 @@ export default function QuoteNew() {
         ? { product_id: l.product.id, qty_req: Number(l.qty_req), stock_item_id: l.stock_item_id || null, note: l.note || null, ...(Number(l.unit_price) > 0 ? { unit_price: Number(l.unit_price) } : {}), ...(Number(l.req_price) > 0 ? { requested_price: Number(l.req_price) } : {}) }
         : { req_category_id: l.category_id, req_model: l.model, qty_req: Number(l.qty_req), note: l.note || null }));
       const id = await callValue(role, `select app.create_quote_fx($1,$2,$3,$4,$5,$6)`, [org, customer, currency, JSON.stringify(payload), note || null, fx]);
-      if (draftId) await call(role, `select app.delete_quote_draft($1)`, [draftId]).catch(() => {});
       // 307 (Frank 11-14 定): 撤掉「员工没沿用上次价就自动报中方」—— 只留一行轻提示, 要不要沿用由人定
       refresh(); setPriceOk(false); clearWip();
       toast(fin.lines.some((l) => Number(l.req_price) > 0) ? '报价单已保存；有申请改价的行，已送中方审批，批了才能往下推' : '报价单已保存，下面接着联系客户确认');
@@ -181,7 +140,6 @@ export default function QuoteNew() {
       const payload = fin.lines.map((l) => ({ product_id: l.product.id, qty_req: Number(l.qty_req), stock_item_id: l.stock_item_id || null, note: l.note || null,
         ...(Number(l.unit_price) > 0 ? { unit_price: Number(l.unit_price) } : {}), ...(Number(l.req_price) > 0 ? { requested_price: Number(l.req_price), reason: l.note } : {}) }));
       const [{ r }] = await call(role, `select app.create_direct_order($1,$2,'XOF',$3,$4,$5) as r`, [org, customer, JSON.stringify(payload), waProof, note || null]);
-      if (draftId) await call(role, `select app.delete_quote_draft($1)`, [draftId]).catch(() => {});
       refresh(); setWaProof('');
       toast({ picking: '已直接下推找货（价格、欠款都没问题）', price: '有要议价的行：已送中方，议完价自动下推找货', credit: '客户超欠款上限 / 账期：已转财务对账，收到款自动下推找货', approval: '这张单要中方特批：批了自动下推找货' }[r.state] || '已保存');
       clearWip(); go('deal/' + r.deal);
@@ -254,8 +212,7 @@ export default function QuoteNew() {
   ];
   return (
     <>
-      {wipAt && <div className="banner info row" style={{ gap: 8, flexWrap: 'wrap', marginBottom: 10 }}><span>已接着你上次没建完的单（{new Date(wipAt).toLocaleString('zh-CN', { month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit' })} 存的）</span>
-        <span className="grow" /><button type="button" className="btn sm" onClick={() => { clearWip(); setLines([]); setCustomer(''); setNote(''); setWipAt(null); }}>清空，重新建</button></div>}
+      <WipBar w={W} kind="quote" what={cust?.name} onVoid={resetAll} />
       {/* Frank 11-09 第 8 条: 不再是独立页, 就是新订单的第 1 步 (报价·确认) 编辑态; 保存即进流程, 下面接确认 */}
       <div className="flow2">
         <div className="flow2-steps">
@@ -268,7 +225,7 @@ export default function QuoteNew() {
             </React.Fragment>))}
         </div>
         <div className="flow2-now">
-          <span>新订单 · <b>第 1 步 报价</b> <Info>选客户、选货{canPrice ? '、给价' : ''} → 保存 → 下面接着联系客户确认。报价不预占库存，确认下推找货时才预占。选了客户、填够 5 行会自动存草稿（订单总览 →「草稿」里找得到，7 天没动自动删）。</Info>{draftId ? <span className="small muted"> · 草稿已自动保存</span> : customer && realLines.length > 0 ? <span className="small muted" title={`填够 ${minLines} 行还会存成草稿，别的电脑 / 手机也找得到`}> · 已自动保存在这台设备</span> : null}</span>
+          <span>新订单 · <b>第 1 步 报价</b> <Info>选客户、选货{canPrice ? '、给价' : ''} → 保存 → 下面接着联系客户确认。报价不预占库存，确认下推找货时才预占。填一项自动存一项；走开、断网回来还是这个界面。一个人只有一张没建完的订单：有急单就点上面「作废这张」写原因，再开新的。</Info></span>
           <span className="grow" />
           {role === 'admin' && <PageGear items={[[edit ? '退出调整版面' : '调整版面', () => setLayoutEdit(!edit)]]} />}
         </div>
@@ -280,21 +237,6 @@ export default function QuoteNew() {
       {prodOpen && <ProductDrawer product={prodOpen} tier={tier} onClose={() => setProdOpen(null)} />}
       {custOpen && cust && <CustomerDrawer id={cust.id} onClose={() => setCustOpen(false)} />}
 
-      {/* 511 (Frank 11-24): 点「新订单」时有没完结的草稿 → 先问要不要前往; 前往 = 接着做, 不前往 = 草稿作废、开新的 (什么时候算草稿不变: 填够 N 行) */}
-      {!customer && !openId && !draftAsked && (myDrafts || []).length > 0 && (
-        <Modal title="你有草稿没完结，要不要前往？" onClose={() => setDraftAsked(true)} footer={<><button type="button" className="btn" onClick={async () => { for (const d of myDrafts) await call(role, `select app.delete_quote_draft($1)`, [d.id]).catch(() => {}); setDraftAsked(true); toast(`${myDrafts.length} 张草稿已作废，开一张新的`); }}>不前往（草稿作废，开新的）</button></>}>
-          <div className="stack" style={{ gap: 6 }}>
-            {myDrafts.map((d) => <div key={d.id} className="row" style={{ gap: 8, flexWrap: 'wrap' }}><b>{d.customer_name}</b><span className="small muted">{d.n_lines} 行 · {dt(d.updated_at)} 存的</span><span className="grow" /><button type="button" className="btn primary sm" onClick={() => { setDraftAsked(true); applyDraft(d); }}>前往</button></div>)}
-            <div className="small muted">不前往的话，上面{myDrafts.length > 1 ? '这几张' : '这张'}草稿会作废，找不回来。</div>
-          </div>
-        </Modal>)}
-      {restore && (
-        <div className="card card-b row between" style={{ background: 'var(--amber-bg)', borderColor: '#f3d9a8' }}>
-          <span>这个客户有你上次没做完的报价草稿（{restore.n_lines} 行，{String(restore.updated_at || '').slice(0, 16).replace('T', ' ')}）</span>
-          <span className="row"><button type="button" className="btn primary sm" onClick={() => applyDraft(restore)}>接着做</button>
-            <ConfirmBtn title="丢弃这张草稿？" body="草稿删了就没了，找不回来。" okText="确认丢弃" onOk={async () => { await call(role, `select app.delete_quote_draft($1)`, [restore.id]).catch(() => {}); setRestore(null); }}>丢弃，重新开始</ConfirmBtn></span>
-        </div>
-      )}
       <LayoutGrid page="quote" blocks={blocks} defaultGap={10} />
     </>
   );

@@ -2761,3 +2761,9 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 /* 12-03 页签顺序 ⚙：跟在页签最后，小一号 */
 .tabs .tab-gear,.hub-tabs .tab-gear{width:24px;height:24px;font-size:13px;align-self:center;margin-left:4px;border-color:transparent}
 .tabs .tab-gear:hover,.hub-tabs .tab-gear:hover{border-color:var(--brand)}
+/* 12-03 填一半自动存的那条 */
+.wipbar{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:6px 10px;border-radius:8px;background:#eef4fd;color:var(--brand);font-size:13px}
+.wipbar .muted{color:var(--muted)}
+.wipbar.off{background:var(--amber-bg,#fff6e5);color:#9a6400}
+.inq-done{background:var(--green-bg)}
+.inq-pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;background:#f6f8fb;border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;max-height:260px;overflow:auto}

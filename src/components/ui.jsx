@@ -500,7 +500,7 @@ export function Thumb({ src, size = 40, group, label }) {
   const dupUses = useDupUses(src);
   if (!src) return null;
   if (!src.startsWith('data:')) return <span className="pill green" title="演示数据里的占位凭证">✓ {label || '凭证'}（演示）</span>;
-  const list = (group || [{ src, label }]).filter((x) => x.src?.startsWith('data:'));
+  const list = (Array.isArray(group) ? group : [{ src, label }]).filter((x) => x.src?.startsWith('data:'));
   return (
     <>
       <span className="thumb" onClick={(e) => { e.stopPropagation(); setOpen(true); }}>

@@ -55,7 +55,7 @@ export const fmtMetric = (m, v) => (v == null || !Number.isFinite(v) ? '—' : m
 // ───────── 数据: 一次把这段时间要的数都取回来, 各页面共用 ─────────
 const pct = (a, b) => (b ? (a / b) * 100 : null);
 const iso = (d) => (d instanceof Date ? d.toISOString() : String(d || ''));
-export function useMetricData(from, to, extra = {}) {
+export function useMetricData(from, to, extra = {}, emp = null) {   // emp：12-03 只算某个员工的拜访（中方 / 主管在拜访页选人）
   const { org, role, tick } = useApp();
   const admin = role === 'admin';
   const { data } = useData(async () => {
@@ -69,7 +69,7 @@ export function useMetricData(from, to, extra = {}) {
       safe(q(`select h.id, h.next_follow_on, c.id as customer_id, c.name as customer_name,
           exists (select 1 from app.hotline_calls h2 where h2.customer_id = h.customer_id and h2.at > h.at and h2.at::date <= h.next_follow_on) as done
         from app.hotline_calls h join app.customers c on c.id = h.customer_id where h.org_id = $1 and h.next_follow_on between $2::date and least($3::date, current_date)`, [org, from, to])),
-      safe(q(`select v.id, v.at, v.result, c.id as customer_id, c.name as customer_name, coalesce(e.short_name, e.full_name) as emp
+      safe(q(`select v.id, v.at, v.result, v.employee_id, c.id as customer_id, c.name as customer_name, coalesce(e.short_name, e.full_name) as emp
         from app.visits v join app.customers c on c.id = v.customer_id left join app.employees e on e.id = v.employee_id where v.org_id = $1 and v.at >= $2::date and v.at < ($3::date + 1)`, [org, from, to])),
       admin ? safe(call(role, `select l.id, d.id as deal_id, d.biz_no, c.id as customer_id, c.name as customer_name, p.model, l.unit_price, l.price_manual,
           app.tier_price_staff(l.product_id, d.customer_id, 'XOF') as tier_price
@@ -110,7 +110,7 @@ export function useMetricData(from, to, extra = {}) {
     const fo = data.follows; put('hotline.follow', pct(fo.filter((x) => x.done).length, fo.length), fo.map((x) => ({ id: x.id, customer_id: x.customer_id, who: x.customer_name, on: String(x.next_follow_on).slice(0, 10), done: x.done })).sort((a, b) => a.done - b.done),
       [cCol, { key: 'on', label: '约好哪天', w: 110 }, { key: 'done', label: '有没有再联系', w: 120, render: (r) => (r.done ? <span className="pill green">有</span> : <span className="pill red">没有</span>) }], `${fo.filter((x) => x.done).length} / ${fo.length}`);
     // 拜访
-    const vs = data.visits; const RES = { order: '下单', quote: '要报价', interested: '有兴趣', not_interested: '没兴趣', later: '以后再说' };
+    const vs = emp ? data.visits.filter((x) => x.employee_id === emp) : data.visits; const RES = { order: '下单', quote: '要报价', interested: '有兴趣', not_interested: '没兴趣', later: '以后再说' };
     const vrows = vs.map((x) => ({ id: x.id, customer_id: x.customer_id, who: x.customer_name, emp: x.emp, on: iso(x.at).slice(0, 10), res: RES[x.result] || x.result, good: x.result === 'order' || x.result === 'quote' }));
     const vcols = [cCol, { key: 'emp', label: '谁去的', w: 100 }, { key: 'on', label: '哪天', w: 110 }, { key: 'res', label: '结果', w: 100, render: (r) => <span className={`pill ${r.good ? 'green' : 'gray'}`}>{r.res}</span> }];
     put('visit.conv', pct(vrows.filter((x) => x.good).length, vrows.length), vrows, vcols, `${vrows.filter((x) => x.good).length} / ${vrows.length}`);
@@ -138,7 +138,7 @@ export function useMetricData(from, to, extra = {}) {
       [{ key: 'no', label: '工号', w: 80 }, { key: 'who', label: '谁', w: 120 }, { key: 'late', label: '迟到', w: 70, type: 'number' }, { key: 'missing', label: '缺卡', w: 70, type: 'number' }, { key: 'early', label: '早退', w: 70, type: 'number' }], `${bad} 次异常`);
     Object.assign(out, extra);
     return out;
-  }, [data, from, to, admin, extra]);   // eslint-disable-line react-hooks/exhaustive-deps
+  }, [data, from, to, admin, extra, emp]);   // eslint-disable-line react-hooks/exhaustive-deps
 }
 
 // ───────── 一张指标卡 ─────────
@@ -199,8 +199,8 @@ function MetricGear({ id, anchor, onClose, cfg }) {
 }
 
 // 一排指标卡 (各页面顶上用): ids = 这一页要的几个
-export function MetricStrip({ ids, from, to, extra, tag }) {   // tag：这一页没有日期按钮、指标固定算本月时，在卡片上写明「本月」
-  const cfg = useMetricCfg(); const data = useMetricData(from, to, extra);
+export function MetricStrip({ ids, from, to, extra, tag, emp }) {   // tag：这一页没有日期按钮、指标固定算本月时，在卡片上写明「本月」
+  const cfg = useMetricCfg(); const data = useMetricData(from, to, extra, emp);
   const { role } = useApp();
   const list = ids.filter((id) => METRIC[id] && !cfg.get(id).hidden && (id !== 'cust.price' || role === 'admin'));
   if (!data || !cfg.ready || !list.length) return null;

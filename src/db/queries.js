@@ -381,7 +381,7 @@ order by h.at desc`;
 
 export const visitsList = `
 select v.id, v.at, v.result, v.note, v.next_follow_on, v.photo, v.activity, v.products_wanted, v.monthly_qty, v.buys_from, v.transport,
-  v.nearby_suppliers, v.customer_id, c.code, c.temp_code, c.name, c.city, c.phone, c.status, e.short_name as staff
+  v.nearby_suppliers, v.customer_id, v.employee_id, v.inquiry_id, c.code, c.temp_code, c.name, c.city, c.zone, c.market, c.phone, c.status, e.short_name as staff
 from app.visits v join app.customers c on c.id = v.customer_id left join app.employees e on e.id = v.employee_id
 where v.org_id = $1 and v.at::date between $2::date and $3::date
 order by v.at desc`;

@@ -8,7 +8,9 @@ import { takeWorkCust } from '../lib/dirWork.js';
 import { OptChoice } from '../components/Opts.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Modal, PhotoInput, Thumb, PhoneInput, MoneyIn, usePeriod, PeriodBar, useKeep, clearKeep } from '../components/ui.jsx';
+import { useApp, useData, Modal, PhotoInput, Thumb, PhoneInput, MoneyIn, usePeriod, PeriodBar, Choice } from '../components/ui.jsx';
+import { useWip, WipBar } from '../components/Wip.jsx';
+import { WantLines, useInqCatalog, hasWant, linesForSubmit, inqText, CopyInq } from '../components/WantLines.jsx';
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';
 import { ResultPill, FollowDate, resultName } from '../components/Crm.jsx';
@@ -23,16 +25,20 @@ export default function Visits() {
   const [form, setForm] = useState(false);
   useEffect(() => { const c = takeWorkCust('visits'); if (c) setForm({ cust: c }); }, []);   // 508: 从指令「去做」跳过来 → 直接记这个客户的拜访
   const [open, setOpen] = useState(null);
+  const [emp, setEmp] = useState('');   // 12-03：中方 / 主管看某一个人的拜访（底层员工本来就只看到自己的）
   const { data } = useData(() => q(Q.visitsList, [org, range[0], range[1]]), [org, range[0], range[1]]);
   if (!data) return <div className="empty">加载中…</div>;
+  const staffs = [...new Map(data.filter((r) => r.employee_id).map((r) => [r.employee_id, r.staff || '?'])).entries()].sort((a, b) => String(a[1]).localeCompare(String(b[1])));
+  const rows = emp ? data.filter((r) => r.employee_id === emp) : data;
   const cols = [
     { key: 'at', label: '时间', w: 130, value: (r) => r.at, render: (r) => dt(r.at) },
     { key: 'photo', label: '照片', w: 60, render: (r) => r.photo && <Thumb src={r.photo} size={32} group="visits" label={r.name} /> },
     { key: 'name', label: '客户', w: 180, value: (r) => `${r.code || r.temp_code} ${r.name}`,
       render: (r) => <><span className="mono muted">{r.code || r.temp_code}</span> <CustLink id={r.customer_id} name={r.name} />{r.status === 'prospect' && <span className="muted small"> 潜客</span>}</> },
-    { key: 'city', label: '城市', w: 90 },
+    { key: 'zone', label: '区 / 市场', w: 140, value: (r) => [r.zone || r.city, r.market].filter(Boolean).join(' · ') },
     { key: 'result', label: '结果', w: 90, value: (r) => resultName(r.result), render: (r) => <ResultPill v={r.result} /> },
     { key: 'products_wanted', label: '想要的货', w: 160 },
+    { key: 'inq', label: '询单', w: 70, value: (r) => (r.inquiry_id ? '有' : ''), render: (r) => (r.inquiry_id ? <span className="pill blue">有询单</span> : '') },
     { key: 'monthly_qty', label: '月用量', w: 70 },
     { key: 'buys_from', label: '现在从哪买', w: 110 },
     { key: 'note', label: '说明', w: 180 },
@@ -42,13 +48,13 @@ export default function Visits() {
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Visites commerciales</div><h1>客户拜访</h1>
-        <div className="sub">每次上门填一张：门店照片必拍，新店直接建潜客（自动临时编码），转正式和定档位归中方。</div></div>
+        <div className="sub">每次上门填一张：门店照片必拍，客户要货就当场填型号数量，同时建询单。每个人只看到自己的拜访，主管看手下的。</div></div>
         <PeriodBar p={P}>{can(role, 'prospect') && <button type="button" className="btn primary" onClick={() => setForm(true)}>＋ 记一次拜访</button>}</PeriodBar>
       </div>
-      <MetricStrip ids={['visit.conv', 'visit.n']} from={P.from} to={P.to} />
+      <MetricStrip ids={['visit.conv', 'visit.n']} from={P.from} to={P.to} emp={emp || null} />
       <div className="card">
-        <Grid id="visits" table="visits" columns={cols} rows={data} onRowClick={(r) => setOpen(r.customer_id)} empty="这段时间没有拜访记录"
-          tools={<><span className="small muted">{data.length} 次拜访 · {new Set(data.map((r) => r.customer_id)).size} 家店</span></>} />
+        <Grid id="visits" table="visits" columns={cols} rows={rows} onRowClick={(r) => setOpen(r.customer_id)} empty="这段时间没有拜访记录"
+          tools={<>{staffs.length > 1 && <Choice size="sm" flat={false} width={150} value={emp} onChange={setEmp} options={[['', '所有人'], ...staffs]} />}<span className="small muted">{rows.length} 次拜访 · {new Set(rows.map((r) => r.customer_id)).size} 家店</span></>} />
       </div>
       {form && <VisitModal initCust={form.cust} onClose={() => setForm(false)} />}
       {open && <CustomerDrawer id={open} onClose={() => setOpen(null)} />}
@@ -56,17 +62,25 @@ export default function Visits() {
   );
 }
 
-function VisitModal({ onClose, initCust }) {
+export function VisitModal({ onClose, initCust, linkInq }) {
   const { org, role, toast, refresh } = useApp();
-  // 手机上填到一半被打断 / 误关 → 本机自动存 3 天 (11-26 长表单规则); 从客户档案点进来 (initCust) 的不存
-  const ks = initCust ? null : 'visit';
-  const [mode, setMode] = useKeep(ks, 'mode', initCust ? 'old' : 'new');
-  const [cust, setCust] = useKeep(ks, 'cust', initCust || '');
-  const [p, setP] = useKeep(ks, 'p', { name: '', phone: '', city: '', zone: '', market: '', shop_type: '' });
-  const [f, setF] = useKeep(ks, 'f', { photo: '', location: '', activity: '', products_wanted: '', monthly_qty: '', buys_from: '', transport: '', nearby_suppliers: '', result: '', note: '', next_follow_on: '' });
+  // 12-03 Frank：填一项存一项（服务器 + 本机），走开 / 断网回来接着填；每人只有一张没填完的拜访，填完提交或作废才能开下一张
+  const INIT = { mode: initCust ? 'old' : 'new', cust: initCust || '', p: { name: '', phone: '', city: '', zone: '', market: '', shop_type: '' },
+    f: { photo: '', location: '', activity: '', products_wanted: '', monthly_qty: '', buys_from: '', transport: '', nearby_suppliers: '', result: '', note: '', next_follow_on: '' }, lines: [], wantNote: '' };
+  const W = useWip('visit', INIT, (v) => !v.cust && !v.p.name && !v.p.phone && !v.f.photo && !v.f.result && !(v.lines || []).length);
+  const { mode, cust, p, f, lines, wantNote } = W.v;
+  const otherOpen = W.resumed && initCust && W.v.cust && W.v.cust !== initCust;   // 点了别的客户，但手上还有一张没填完的
+  useEffect(() => { if (W.loaded && !W.resumed && initCust) W.set({ mode: 'old', cust: initCust }); }, [W.loaded]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const setMode = (x) => W.set({ mode: x }); const setCust = (x) => W.set({ cust: x });
+  const setP = (fn) => W.set((v) => ({ ...v, p: typeof fn === 'function' ? fn(v.p) : fn }));
+  const setF = (fn) => W.set((v) => ({ ...v, f: typeof fn === 'function' ? fn(v.f) : fn }));
+  const setLines = (x) => W.set({ lines: x });
+  const cat = useInqCatalog();
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
+  const [done, setDone] = useState(null);
   const { data: customers } = useData(() => q(Q.customers, [org]), [org]);
+  const { data: me } = useData(() => call(role, `select (select coalesce(short_name, full_name) from app.employees where id = app.current_employee($1)) as name`, [org]).then((r) => r[0] || {}).catch(() => ({})), [org, role]);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e?.target ? e.target.value : e }));
   const setPv = (k) => (e) => setP((x) => ({ ...x, [k]: e.target ? e.target.value : e }));
   const locate = () => navigator.geolocation?.getCurrentPosition(
@@ -84,14 +98,33 @@ function VisitModal({ onClose, initCust }) {
           JSON.stringify({ market: p.market || null, zone: p.zone || null, shop_type: p.shop_type || null, source: 'visit', location: f.location || null })]);
       }
       await call(role, `select app.log_visit($1,$2,$3)`, [id, f.result, JSON.stringify({ ...f, city: p.city || null, zone: p.zone || null, market: p.market || null })]);
-      toast(mode === 'new' ? `已建潜客并记录拜访：${p.name.toUpperCase()}` : '已记录拜访'); if (ks) clearKeep(ks); refresh(); onClose();
+      if (linkInq) await call(role, `select app.inquiry_link($1,'visit')`, [linkInq]).catch(() => {});
+      let inq = null;
+      if (!linkInq && hasWant(lines)) {   // 客户当场要货 → 同时生成询单，挂在这次拜访上
+        const [{ id: iid }] = await call(role, `select app.submit_inquiry($1,$2,$3,$4) as id`, [org, id, JSON.stringify(linesForSubmit(lines)), wantNote || null]);
+        await call(role, `select app.inquiry_link($1,'visit')`, [iid]).catch(() => {});
+        const [r] = await q(`select iq_no from app.inquiries where id = $1`, [iid]);
+        const c = mode === 'old' ? (customers || []).find((x) => x.id === id) : null;
+        const [nc] = mode === 'new' ? await q(`select code, temp_code from app.customers where id = $1`, [id]).catch(() => [{}]) : [null];
+        inq = { iq_no: r.iq_no, text: inqText({ iq_no: r.iq_no, code: c ? c.code || c.temp_code : nc?.code || nc?.temp_code, name: c?.name || p.name.toUpperCase(), city: p.city, zone: p.zone, market: p.market, staff: me?.name, from: 'visit', lines, note: wantNote }) };
+      }
+      await W.clear(); refresh();
+      if (inq) setDone(inq); else { toast(mode === 'new' ? `已建潜客并记录拜访：${p.name.toUpperCase()}` : '已记录拜访'); onClose(); }
     } catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(false); }
   };
+  if (done) return (
+    <Modal title="拜访已记好，询单也建好了" onClose={onClose} footer={<><span className="grow" /><button type="button" className="btn" onClick={onClose}>关闭</button><CopyInq text={done.text} className="btn primary" /></>}>
+      <div className="stack"><div className="small">询单号 <b className="mono">{done.iq_no}</b>。点「复制到 WhatsApp 群」，去群里粘贴，中方看到就在系统里报价。</div>
+        <pre className="inq-pre">{done.text}</pre></div>
+    </Modal>);
+  if (!W.loaded) return null;
   return (
     <Modal wide title="记一次拜访" onClose={onClose}
-      footer={<><span className="grow" /><button type="button" className="btn" onClick={onClose}>取消</button>
-        <button type="button" className="btn primary" disabled={busy} onClick={save}>{busy ? '保存中…' : '保存'}</button></>}>
+      footer={<><span className="grow" /><button type="button" className="btn" onClick={onClose}>先放着（已自动保存）</button>
+        <button type="button" className="btn primary" disabled={busy || otherOpen} onClick={save}>{busy ? '保存中…' : hasWant(lines) && !linkInq ? '保存并建询单' : '保存'}</button></>}>
       <div className="stack">
+        <WipBar w={W} kind="visit" what={mode === 'old' ? (customers || []).find((c) => c.id === cust)?.name : p.name} />
+        {otherOpen && <div className="banner warn">你还有一张没填完的拜访（上面这家）。先把它填完提交，或者点「作废这张」写原因，才能给别的客户记。</div>}
         <div className="seg">{[['new', '新店（建潜客）'], ['old', '老客户 / 已有潜客']].map(([v, l]) => <button type="button" key={v} className={mode === v ? 'on' : ''} onClick={() => setMode(v)}>{l}</button>)}</div>
         {mode === 'old' ? (
           <div className="grid2">
@@ -117,6 +150,9 @@ function VisitModal({ onClose, initCust }) {
           <div className="field"><label>怎么拿货</label><OptChoice optKey="visit_transport" title="怎么拿货" value={f.transport} onChange={(v) => set('transport')(v)} options={baseOf('visit_transport')} empty="—" /></div>
           <div className="field"><label>附近同行</label><input className="in" value={f.nearby_suppliers} onChange={set('nearby_suppliers')} /></div>
         </div>
+        {!linkInq && <div className="field"><label>客户要什么货 <span className="muted small">（填了就同时建一张询单，提交后一键复制到 WhatsApp 群）</span></label>
+          <WantLines cat={cat} lines={lines} onChange={setLines} id="visit-want" />
+          {hasWant(lines) && <input className="in" style={{ marginTop: 6 }} value={wantNote} onChange={(e) => W.set({ wantNote: e.target.value })} placeholder="询单备注（例：明天要 / 要原装）" />}</div>}
         <div className="field req"><label>结果</label><OptChoice optKey="visit_results" title="拜访结果" value={f.result} onChange={(v) => set('result')(v)} /></div>
         <div className="field"><label>说明</label><input className="in" value={f.note} onChange={set('note')} /></div>
         <div className="field"><label>下次跟进</label><FollowDate value={f.next_follow_on} onChange={set('next_follow_on')} /></div>
