@@ -15,6 +15,7 @@ import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { TierPill, tierOpt, useApp, useData, Pill, Modal, Drawer, Thumb, MonthPicker , PhoneInput, phoneValid, Info, Choice, MoneyIn, Assumed } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
+import { TabOrderGear, useTabOrder } from '../components/TabOrder.jsx';
 import { CallModal, ProspectModal, ResultPill, KIND } from '../components/Crm.jsx';
 import { AccountPanel, ACC } from '../components/Account.jsx';
 import { can, seesPrice, TIERS, STATUS, hasAny } from '../lib/domain.js';
@@ -25,7 +26,8 @@ import { optTag } from '../lib/tableOptions.js';
 
 // 页签 (Frank 11-08): 全部 / 本地备货客户 / FOB / 潜客回收 / 欠款预警 / 今天跟进 / 按销售员 (+ 中方的「选项设置」)
 // 12-03 Frank：回收客户并进来 —— 「潜客」「回收」分开两个页签；「待认领」= 离职员工名下的客户（还没分给别人）
-const TABS = [['all', '全部'], ['local', '本地备货客户'], ['fob', 'FOB'], ['prospect', '潜客'], ['recycle', '回收'], ['unclaimed', '待认领'], ['warn', '欠款预警'], ['follow', '今天跟进'], ['byowner', '按销售员'], ['opts', '选项设置']];
+// 12-03 17:24 Frank 定顺序：全部 / 本地备货客户（原来那 100 多个，不含回收）/ FOB / 回收客户（已成交）/ 待认领 / 潜客；后面几个照留；中方 ⚙ 可拖顺序（全公司一样）
+const TABS = [['all', '全部'], ['local', '本地备货客户'], ['fob', 'FOB'], ['recycle', '回收客户'], ['unclaimed', '待认领'], ['prospect', '潜客'], ['warn', '欠款预警'], ['follow', '今天跟进'], ['byowner', '按销售员'], ['opts', '选项设置']];
 // 是否成交：买过备件（正式客户 / 有订单）或者回收那边成交过
 export const dealt = (c) => c.status === 'active' || c.has_deal || Number(c.recycle_orders || 0) > 0;
 
@@ -41,7 +43,9 @@ export function creditWarn(c) {
 
 export default function Customers() {
   const { org, role, toast, refresh } = useApp();
-  const [tab, setTab] = useState('all');
+  const tabs = useTabOrder('customers', TABS);
+  const [tabSel, setTab] = useState(null);
+  const tab = tabSel || tabs[0][0];   // 没点过 = 排第一的页签
   const [open, setOpen] = useState(null);
   const [newP, setNewP] = useState(false);
   const [shareK, setShareK] = useState('month'); const [sf, st] = shareRange(shareK); const share = useShare(sf, st);   // 383 订单占比
@@ -60,10 +64,10 @@ export default function Customers() {
   const td = today();
   const match = useMemo(() => ({
     all: () => true,
-    local: (c) => c.status === 'active' && c.supply !== 'fob',
+    local: (c) => c.status === 'active' && c.supply !== 'fob' && c.source !== 'recycle',
     fob: (c) => c.supply === 'fob',
     prospect: (c) => c.status === 'prospect',
-    recycle: (c) => c.kind !== 'spare' || c.source === 'recycle',
+    recycle: (c) => c.status === 'active' && (c.kind !== 'spare' || c.source === 'recycle'),
     unclaimed: (c) => !c.owner_employee_id && !!c.former_owner,
     opts: () => true,
     warn: (c) => c.over_limit || c.over_days,
@@ -125,7 +129,7 @@ export default function Customers() {
         {can(role, 'prospect') && <button type="button" className="btn primary" onClick={() => setNewP(true)}>＋ 新潜客</button>}
       </div>
       <div className="card">
-        <div className="tabs">{TABS.filter(([k]) => (price || !['warn', 'byowner'].includes(k)) && (k !== 'opts' || role === 'admin')).map(([k, l]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l} {!['byowner', 'opts'].includes(k) && <span className="muted small">{n(k)}</span>}</button>)}</div>
+        <div className="tabs">{tabs.filter(([k]) => (price || !['warn', 'byowner'].includes(k)) && (k !== 'opts' || role === 'admin')).map(([k, l]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l} {!['byowner', 'opts'].includes(k) && <span className="muted small">{n(k)}</span>}</button>)}<TabOrderGear k="customers" items={tabs} title="调客户档案的页签顺序" /></div>
         {tab === 'byowner' ? <ByOwner /> : tab === 'opts' ? <div className="card-b"><OptionBoard home="customers" /><div className="small muted" style={{ marginTop: 8 }}>城市、联系人身份几块都用，放在「选项设置 → 通用」。</div></div> : <Grid id="customers2" table="customers" pin="name" columns={cols} rows={rows} onRowClick={(c) => setOpen(c.id)} empty="这一类没有客户" tools={seesPrice(role) ? <><span className="small muted">订单占比看</span><Choice size="sm" flat={false} width={120} value={shareK} onChange={setShareK} options={SHARE_RANGES} /><ShareNote /></> : null}
           tools={canEdit ? <Info>点一下选格子，再点一下改，改完自动保存；行号旁 ↗ 打开客户抽屉。城市 / 店铺类型 / 跟进状态等选项在「选项设置」里加，表头漏斗按它筛。</Info> : null} />}
       </div>

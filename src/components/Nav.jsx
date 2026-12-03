@@ -7,6 +7,7 @@ import { resetPeriods, useApp, Modal, SortList } from './ui.jsx';
 import { ROLES, hasAny } from '../lib/domain.js';
 import { t } from '../lib/i18n.js';
 import { friendlyError } from '../lib/format.js';
+import { TabOrderGear, orderBy } from './TabOrder.jsx';
 
 const STAFF = ['admin', 'manager', 'sales_manager', 'hotline', 'picker', 'finance', 'sales', 'country_manager'];
 
@@ -75,6 +76,8 @@ export const HUBS = {
 export const HUB_LABEL = { stock: '库存与库位', replenish: '备货与采购', customers: '客户档案', hotline: '热线与拜访', receipts: '收款与总账', pricing: '物料与定价', report: '报告', rules: '规则与系统' };
 const HUB_CHILD = Object.fromEntries(Object.entries(HUBS).flatMap(([h, xs]) => xs.filter(([r]) => r !== h).map(([r]) => [r, h])));
 export const hubOf = (route) => (HUBS[route] ? route : HUB_CHILD[route] || null);
+// 12-03 Frank：合并入口里的页签顺序中方可拖（nav.tabOrder['hub:客户档案…']），侧栏点进去先到排第一的那页
+export const hubTabsOf = (h, cfg) => orderBy(HUBS[h] || [], cfg?.tabOrder?.['hub:' + h]);
 
 export const DEFAULT_GROUPS = [
   { id: 'work', label: '工作台' }, { id: 'sales', label: '销售主链' }, { id: 'cust', label: '客户' }, { id: 'fin', label: '财务' },
@@ -95,7 +98,7 @@ export function buildNav(cfg, role) {
     ...g,
     // 合并进别的入口的页不单独出现; 入口本身: 里面有一页能看就显示, 点了去能看的第一页
     items: g.items.filter((r) => ITEMS[r] && !hidden.has(r) && !HUB_CHILD[r] && (HUBS[r] ? HUBS[r].some(([x]) => ITEMS[x] && visibleTo(x, role, cfg)) : visibleTo(r, role, cfg)))
-      .map((r) => ({ route: HUBS[r] ? HUBS[r].find(([x]) => ITEMS[x] && visibleTo(x, role, cfg))[0] : r, hub: HUBS[r] ? r : null, ico: ITEMS[r][0], label: cfg?.labels?.[r] || HUB_LABEL[r] || ITEMS[r][1] })),
+      .map((r) => ({ route: HUBS[r] ? hubTabsOf(r, cfg).find(([x]) => ITEMS[x] && visibleTo(x, role, cfg))[0] : r, hub: HUBS[r] ? r : null, ico: ITEMS[r][0], label: cfg?.labels?.[r] || HUB_LABEL[r] || ITEMS[r][1] })),
   })).filter((g) => g.items.length);
 }
 export function visibleTo(route, role, cfg) {
@@ -177,8 +180,8 @@ export const navLabel = (s) => t(s);
 // 合并入口的页签 (放在页面最上面)
 export function HubTabs({ page, role, cfg, go }) {
   const h = hubOf(page); if (!h) return null;
-  const tabs = HUBS[h].filter(([r]) => ITEMS[r] && visibleTo(r, role, cfg));
+  const tabs = hubTabsOf(h, cfg).filter(([r]) => ITEMS[r] && visibleTo(r, role, cfg));
   if (tabs.length < 2) return null;
   const cur = page === 'count' ? 'bins' : page;
-  return <div className="hub-tabs">{tabs.map(([r, l]) => <button type="button" key={r} className={cur === r ? 'on' : ''} onClick={() => { resetPeriods(); go(r); }}>{l}</button>)}</div>;
+  return <div className="hub-tabs">{tabs.map(([r, l]) => <button type="button" key={r} className={cur === r ? 'on' : ''} onClick={() => { resetPeriods(); go(r); }}>{l}</button>)}<TabOrderGear k={'hub:' + h} items={hubTabsOf(h, cfg)} title={`调「${HUB_LABEL[h] || h}」里几页的顺序`} /></div>;
 }

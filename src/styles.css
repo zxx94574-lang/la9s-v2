@@ -2757,3 +2757,7 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 /* 12-03 地点三层：一行三格，窄了自动换行 */
 .loc-pick { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; grid-column: 1 / -1; }
 .loc-pick .field { margin: 0; }
+
+/* 12-03 页签顺序 ⚙：跟在页签最后，小一号 */
+.tabs .tab-gear,.hub-tabs .tab-gear{width:24px;height:24px;font-size:13px;align-self:center;margin-left:4px;border-color:transparent}
+.tabs .tab-gear:hover,.hub-tabs .tab-gear:hover{border-color:var(--brand)}
