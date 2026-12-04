@@ -71,7 +71,7 @@ export function useSwitchAccount() {
     if (a.role === 'admin') { setViewAs(null); setCustomerSession(null); setRole('admin', true); toast('已切回你自己'); go('dashboard'); return; }
     if (a.kind === 'role') {   // 12-04 Frank：按岗位看 —— 不挑具体的人，看这个岗位的菜单和页面（数据是你自己能看的范围）
       setViewAs({ kind: 'role', role: a.role, name: a.name, sub: '岗位预览', key: 'role:' + a.role, unlockUntil: 0 });
-      setCustomerSession(null); setRole(a.role, true); go('todo'); toast(`正在按「${a.name}」岗位看 · 只看`); return;
+      setCustomerSession(null); setRole(a.role, true); go(a.role === 'boss' ? 'p/shop' : a.role === 'clerk' ? 'p/pos' : 'todo'); toast(`正在按「${a.name}」岗位看 · 只看`); return;
     }
     if (SERVER && (a.kind === 'staff' || a.kind === 'cn')) {   // 12-04：服务器上 = 真的以他的身份看（服务器只读跑他的查询），要改回自己账号改
       setViewAs({ kind: 'staff', role: a.role, name: a.name, sub: a.sub, key: a.key, uid: a.key, unlockUntil: 0 });
@@ -142,7 +142,8 @@ function AvatarViewer({ uid, name, editable, onClose }) {
     </Modal>, document.body);
 }
 
-const PREVIEW_ROLES = ['country_manager', 'manager', 'sales_manager', 'sales', 'picker', 'hotline', 'finance', 'recycle_manager', 'recycler'];
+// 12-04 Frank：全部岗位都列出来（含国内采购 / 国内商务 / 国内财务、客户老板 / 门店店员）
+const PREVIEW_ROLES = ['country_manager', 'manager', 'sales_manager', 'sales', 'picker', 'hotline', 'finance', 'recycle_manager', 'recycler', 'cn_support', 'cn_business', 'cn_finance', 'boss', 'clerk'];
 function AccountSwitch({ onPicked }) {
   const { org, go } = useApp();
   const va = useViewAs();

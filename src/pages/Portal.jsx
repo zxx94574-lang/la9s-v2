@@ -18,10 +18,14 @@ const PSTATUS = { quoted: '已报价，等确认 · Devis prêt', hotline_ok: '�
   ordered: '销售单已出，请确认 · À confirmer', confirmed: '已确认，打包中 · Emballage', reviewed: '已打包，待发货 · Prête', partial: '部分已发货 · Livrée en partie', shipped: '已发货 · Livrée' };
 const SOSTATUS = { submitted: ['待老板处理', 'amber'], accepted: ['老板自己发', 'blue'], rejected: ['已拒绝', 'gray'], forwarded: ['已转给 LA&9S', 'blue'], delivered: ['已送达', 'green'] };
 
+function NoCust() {
+  const { role } = useApp();
+  return <div className="card card-b">{role === 'boss' || role === 'clerk' ? '这是客户那边的菜单。要看具体内容，得挑一个开了账号的客户：「我的」→ 切换账号里选客户（还没有就先在「账号管理」给客户开一个）。' : '这个账号还没有对上客户。'}</div>;
+}
 function useMe() {
   const { role } = useApp();
-  const { data } = useData(async () => (await call(role, `select * from app.portal_me()`))[0] || null, [role]);
-  return data;
+  const { data, loading } = useData(async () => (await call(role, `select * from app.portal_me()`))[0] || null, [role]);
+  return loading ? undefined : data;
 }
 
 export function PortalShop() {
@@ -36,8 +40,8 @@ export function PortalShop() {
   // 393: 开了账号的客户 —— 中方给他开了「看具体库存」就显示片数, 开了「看价格」就显示他自己的价 (只有他这一档); 没开的只看 有货 / 少量 / 可预订
   const { data } = useData(async () => (me?.customer_id ? call(role, `select * from app.inquiry_catalog($1) order by cat_sort, model`, [me.hq_org]).then((rs) => rs.map((p) => ({ ...p, shared_models: p.shared_models || [], code: String(p.code || '') }))) : []), [me?.customer_id, role]);
   const cats = useMemo(() => [...new Map((data || []).map((p) => [p.category_id, p.category])).entries()], [data]);
-  if (!me) return <div className="empty">加载中…</div>;
-  if (!me.customer_id) return <div className="card card-b">这个账号还没有对上客户。</div>;
+  if (me === undefined) return <div className="empty">加载中…</div>;
+  if (!me?.customer_id) return <div className="card card-b">{role === 'boss' || role === 'clerk' ? '这是客户那边的菜单。要看具体内容，得挑一个开了账号的客户：「我的」→ 切换账号里选客户（还没有就先在「账号管理」给客户开一个）。' : '这个账号还没有对上客户。'}</div>;
   const t = text.trim().toUpperCase();
   const list = (data || []).filter((p) => (!cat || p.category_id === cat) && (!t || p.model.includes(t) || p.code.includes(t) || p.shared_models.some((s) => s.includes(t))))
     .sort((a, b) => ({ ok: 0, low: 1, preorder: 2, none: 3 }[a.band] ?? 4) - ({ ok: 0, low: 1, preorder: 2, none: 3 }[b.band] ?? 4)).slice(0, 60);   // 230: 有货的排前面, 可预订的沉底
@@ -103,6 +107,7 @@ export function PortalOrders() {
     const [deals, sorders] = await Promise.all([role === 'boss' ? q(Q.portalOrders, [me.customer_id]) : [], q(Q.storeOrders, [me.customer_id, role === 'clerk' ? me.store_id : null])]);
     return { deals, sorders };
   }, [me?.customer_id, role]);
+  if (me === null) return <NoCust />;
   if (!data) return <div className="empty">加载中…</div>;
   const decide = async (o, s) => {
     try {
@@ -147,6 +152,7 @@ export function PortalBalance() {
     const [[b], open] = await Promise.all([q(Q.customerBalance, [me.customer_id, 'XOF']), q(Q.customerOpenDeals, [me.customer_id, 'XOF'])]);
     return { b, open };
   }, [me?.customer_id]);
+  if (me === null) return <NoCust />;
   if (!data) return <div className="empty">加载中…</div>;
   const w = balanceWords(data.b.balance);
   return (
@@ -170,6 +176,7 @@ export function PortalBalance() {
 export function PortalStores() {
   const me = useMe();
   const { data } = useData(async () => (me?.customer_id ? q(Q.storesHq, [(await q(`select org_id from app.customers where id = $1`, [me.customer_id]))[0].org_id]) : null), [me?.customer_id]);
+  if (me === null) return <NoCust />;
   if (!data) return <div className="empty">加载中…</div>;
   const mine = data.filter((s) => s.customer_id === me.customer_id);
   return (
