@@ -76,8 +76,8 @@ function PayPo({ po, avgRate, onClose }) {
           {v.currency !== 'XOF' && <div className={`field ${needRate ? 'req' : ''}`}><label>汇率：1 {v.currency} = ? 西法{v.kind === 'goods' && <span className="small muted">（填了，这批货的成本就按它算；默认 = 最近 30 天科特汇回的平均汇率）</span>}</label><input className="in" inputMode="decimal" value={v.xof_per_unit} onChange={(e) => set('xof_per_unit')(e.target.value.replace(/[^\d.]/g, ''))} placeholder={v.currency === 'CNY' ? '例 85' : '例 600'} /></div>}
           <div className="field"><label>付款日期</label><DatePicker value={v.on_date} onChange={set('on_date')} /></div>
         </div>
-        <div className="field req"><label>凭证（银行回单 / 转账截图）</label><PhotoInput value={v.proof} onChange={set('proof')} /></div>
         <div className="field"><label>备注</label><input className="in" value={v.note} onChange={(e) => set('note')(e.target.value)} /></div>
+        <div className="field req"><label>凭证（银行回单 / 转账截图）</label><PhotoInput value={v.proof} onChange={set('proof')} /></div>
         {v.kind === 'freight' && <div className="hint">运费记完：这张单所有运费合计 ÷ 总片数 = 每片运费（向上进 50），直接进这批货的到岸成本。</div>}
       </div>
     </Modal>);

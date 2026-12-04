@@ -284,8 +284,8 @@ function ConfirmModal({ s, onClose, onOk }) {
     <Modal title={`${s.name} 确认了欠款 ${money(s.due)} XOF`} onClose={onClose} footer={<><span className="grow" /><button type="button" className="btn" onClick={onClose}>取消</button>
       <button type="button" className="btn primary" disabled={!proof && !note.trim()} title="传截图，或写清楚客户怎么确认的" onClick={() => onOk(proof, note)}>记下确认</button></>}>
       <div className="fgrid">
-        <FRow label="确认截图"><PhotoInput value={proof} onChange={setProof} label="客户回「OK」的聊天截图 / 签字的确认函" /></FRow>
         <FRow label="备注"><input className="in" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：电话里确认，说 5 号付" /></FRow>
+        <FRow label="确认截图"><PhotoInput value={proof} onChange={setProof} label="客户回「OK」的聊天截图 / 签字的确认函" /></FRow>
       </div>
       <div className="small muted" style={{ marginTop: 8 }}>截图和备注至少填一个。这条记录就是「客户承认欠这么多」的证据，以后有争议拿它说话。</div>
     </Modal>);

@@ -811,13 +811,13 @@ export function ConfirmPanel({ deal, lines, events, act, role }) {
             <>
               {/* 210: 电脑上「标签：选项」一行一项, 手机自动上下 */}
               <FRow label="确认方式" req><OptChoice optKey="confirm_methods" title="确认方式" value={method} onChange={(k) => setMethod(k)} options={Object.entries(CONFIRM_METHODS)} err={errs && !method} /></FRow>
-              <FRow label="确认截图" req><div className="proofbox-wrap" style={{ flex: 1, minWidth: 0 }}><PhotoInput value={proof} onChange={setProof} label="客户回复 OK 的截图" invalid={errs} /></div><Info>电话确认的：先在群里补发一句确认文字，再截那一句。以后有「我没同意这个价」的纠纷靠这张。</Info></FRow>
               <FRow label="约定发货" req>
                 <div className="seg">{[['today', '今天'], ['tomorrow', '明天'], ['date', '指定日期']].map(([k, l]) => <button type="button" key={k} className={when === k ? 'on' : ''} onClick={() => setWhen(k)}>{l}</button>)}</div>
                 {when === 'date' && <DatePicker value={date} onChange={setDate} />}
                 <span className="muted small">= {shipDate}</span><Info>到期没出库，会在待办和铃铛里提醒</Info>
               </FRow>
               <FRow label="备注"><input className="in" style={{ maxWidth: 420, width: '100%' }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="可不填，例如 客户下午 3 点后在店" /></FRow>
+              <FRow label="确认截图" req><div className="proofbox-wrap" style={{ flex: 1, minWidth: 0 }}><PhotoInput value={proof} onChange={setProof} label="客户回复 OK 的截图" invalid={errs} /></div><Info>电话确认的：先在群里补发一句确认文字，再截那一句。以后有「我没同意这个价」的纠纷靠这张。</Info></FRow>
               <div className="actbar">{(!method || !proof) && <span className="why">还差：{[!method && '确认方式', !proof && '确认截图'].filter(Boolean).join('、')}</span>}<button type="button" className="btn primary lg" onClick={go}>客户已确认 →</button></div>
             </>
           ) : <Blocked action="customer_confirm" />}
@@ -1505,12 +1505,12 @@ function BalanceConfirm({ deal, events, act, role, unsigned, others = [], openDi
                 {deal.balance_confirmed_at && <div className="pill amber" style={{ marginBottom: 8 }}>上次对账后又签收了新的一批，要重新对一次</div>}
                 <div className="fgrid">
                   <FRow label="确认方式" req><OptChoice optKey="confirm_methods" title="确认方式" value={method} onChange={(k) => setMethod(k)} options={Object.entries(CONFIRM_METHODS)} err={errs && !method} /></FRow>
-                  <FRow label="确认截图" req><PhotoInput value={proof} onChange={setProof} invalid={errs && !proof} label="客户回复确认的 WhatsApp / 通话截图" /></FRow>
                   <FRow label="备注"><input className="in" style={{ width: '100%', maxWidth: 420 }} value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="例如 客户说月底一起付" /></FRow>
                   {others.length > 0 && <FRow label="一起对掉"><div className="stack" style={{ gap: 4 }}>
                     <span className="small muted">这个客户还有 {others.length} 张单待对账。Balance 上是他所有的单，客户这次确认的就是全部 —— 勾上的一起记成已对账：</span>
                     {others.map((o) => <label key={o.id} className="row" style={{ gap: 6 }}><input type="checkbox" checked={also.has(o.id)} onChange={() => { const n = new Set(also); n.has(o.id) ? n.delete(o.id) : n.add(o.id); setAlso(n); }} /><span className="mono">{o.biz_no}</span></label>)}
                   </div></FRow>}
+                  <FRow label="确认截图" req><PhotoInput value={proof} onChange={setProof} invalid={errs && !proof} label="客户回复确认的 WhatsApp / 通话截图" /></FRow>
                 </div>
                 <div className="actbar">{(!method || !proof) && <span className="why">还差：{[!method && '确认方式', !proof && '确认截图'].filter(Boolean).join('、')}</span>}<button type="button" className="btn primary lg" onClick={go}>客户已确认对账 ✓</button></div>
               </div>
@@ -1549,8 +1549,8 @@ function DiscModal({ s, lines, act, onClose, discs = [], role }) {
           { key: 'recv', label: fixing ? '客户最终收到' : '客户实收', w: 120, edit: (x) => ({ type: 'number', value: recv[x.deal_line_id] ?? '', onChange: (v) => setRecv((r) => ({ ...r, [x.deal_line_id]: String(v ?? '').replace(/\D/g, '') })) }) },
           { key: 'diff', label: fixing ? '这次变化' : '差', w: 130, render: (x) => { const r = recv[x.deal_line_id]; if (r === undefined || r === '') return ''; const d = N(r) - x.base; if (d === 0) return <span className="pill gray">没变</span>; return x.base !== N(x.qty) ? <span className={`pill ${d < 0 ? 'red' : 'amber'}`}>{d < 0 ? `再少 ${-d} → 补扣` : `多回 ${d} → 冲回`}</span> : <span className="pill red">{d > 0 ? '多 ' : '少 '}{Math.abs(d)}</span>; } },
         ]} />
-        <FRow label="客户凭证" req><div className="proofbox-wrap" style={{ flex: 1 }}><PhotoInput value={proof} onChange={setProof} label="开箱照片 / 视频截图 / 聊天截图" /></div></FRow>
         <FRow label={fixHit ? '修正原因' : '说明'} req={fixHit}><input className="in" style={{ width: '100%', maxWidth: 460 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={fixHit ? '例如 客户重新数了 / 客户在另一个箱子里找到了' : '客户怎么说的'} /></FRow>
+        <FRow label="客户凭证" req><div className="proofbox-wrap" style={{ flex: 1 }}><PhotoInput value={proof} onChange={setProof} label="开箱照片 / 视频截图 / 聊天截图" /></div></FRow>
       </div>
     </Modal>
   );

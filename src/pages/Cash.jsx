@@ -274,8 +274,8 @@ function MoveModal({ t, acc, onClose }) {
             <div className="field"><label>流水号</label><input className="in" value={f.ref} onChange={set('ref')} /></div></>}
         </div>
         {t === 'expense' && <div className="field req"><label>科目</label><OptChoice optKey="expense_cats" title="支出科目" value={f.cat} onChange={(v) => set('cat')(v)} options={EXPENSE_CATS} /></div>}
-        <div className="field req"><label>{t === 'handover' ? '交款凭证（转账截图 / 收条）' : t === 'expense' ? '凭证（发票 / 收条 / 转账截图）' : '凭证（到账截图）'}</label><PhotoInput value={f.proof} onChange={set('proof')} invalid={!f.proof} /></div>
         <div className={`field ${t === 'expense' && f.cat === '其他' ? 'req' : ''}`}><label>说明{t === 'expense' && f.cat === '其他' ? '（选了「其他」必填）' : ''}</label><input className={`in ${t === 'expense' && f.cat === '其他' && !f.note.trim() ? 'invalid' : ''}`} value={f.note} onChange={set('note')} /></div>
+        <div className="field req"><label>{t === 'handover' ? '交款凭证（转账截图 / 收条）' : t === 'expense' ? '凭证（发票 / 收条 / 转账截图）' : '凭证（到账截图）'}</label><PhotoInput value={f.proof} onChange={set('proof')} invalid={!f.proof} /></div>
         {t === 'expense' && <div className="hint">{Number(a?.approval_over) > 0 ? `超过 ${money(a.approval_over)} 要中方批，以下直接记账。` : '目前所有支出都要中方批（审批线待中方定）。'}</div>}
       </div>
     </Modal>
@@ -303,8 +303,8 @@ function NoticeModal({ customers, onClose }) {
           <div className="field req"><label>客户说哪天付的</label><DatePicker value={f.date} onChange={set('date')} /></div>
         </div>
         <div className="field"><label>方式</label><div className="seg">{Object.entries(PAY_METHODS).map(([k, l]) => <button type="button" key={k} className={f.method === k ? 'on' : ''} onClick={() => set('method')(k)}>{l}</button>)}</div></div>
-        <div className="field req"><label>付款截图</label><PhotoInput value={f.proof} onChange={set('proof')} invalid={!f.proof} /></div>
         <div className="field"><label>说明</label><input className="in" value={f.note} onChange={set('note')} /></div>
+        <div className="field req"><label>付款截图</label><PhotoInput value={f.proof} onChange={set('proof')} invalid={!f.proof} /></div>
       </div>
     </Modal>
   );

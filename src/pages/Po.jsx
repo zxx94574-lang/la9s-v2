@@ -324,8 +324,8 @@ function ReceiveModal({ po, boxes, onClose, onDone }) {
         <div className="hint">这次到了 {nBox} 箱：{byModel.map((m) => `${m.model} ${m.n.size} 箱 ${qty(m.pcs)} 片`).join('；')}。入库后这些数量变成即时库存，在途减少。</div>
         {po.purpose === 'fob' ? <div className="hint"><Pill tone="amber">FOB</Pill> FOB 的货只进 FOB 仓，不进本地可售。</div>
           : <div className="field"><label>进哪个仓（货权）</label><div className="chips">{['LA', '9S'].map((w) => <button type="button" key={w} className={`chip ${wh === w ? 'on' : ''}`} onClick={() => setWh(w)}>{w} 仓</button>)}</div></div>}
-        <div className="field req"><label>到货照片（箱子 / 入仓单，必传）</label><PhotoInput value={photo} onChange={setPhoto} label="到货照片" /></div>
         <div className="field"><label>备注</label><input className="in" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：外箱有一个压坏，里面数量对" /></div>
+        <div className="field req"><label>到货照片（箱子 / 入仓单，必传）</label><PhotoInput value={photo} onChange={setPhoto} label="到货照片" /></div>
       </div>
     </Modal>
   );
@@ -341,8 +341,8 @@ function GapModal({ line, left, onClose, onDone }) {
       <div className="stack">
         <div className="hint">关掉以后这 {qty(left)} 片不再算在途，备货看板也不再等它。只有中方能关；必须选结果、传凭证（国内确认的截图 / 破损照片…）。</div>
         <div className="field req"><label>结果</label><OptChoice optKey="po_gap_results" title="差额结果" coded={false} value={r} onChange={setR} options={GAP_RESULTS} /></div>
-        <div className="field req"><label>凭证</label><PhotoInput value={proof} onChange={setProof} label="凭证" /></div>
         <div className="field"><label>说明{r === '其他' ? '（选「其他」必填）' : ''}</label><input className="in" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+        <div className="field req"><label>凭证</label><PhotoInput value={proof} onChange={setProof} label="凭证" /></div>
       </div>
     </Modal>
   );

@@ -194,7 +194,6 @@ export default function ReceiptForm({ customer, accountCurrency = 'XOF', lockDea
               {N(rate) > 0 && dev >= 3 && <span className={`small ${dev >= 10 ? 'red-t' : 'amber-t'}`}>偏差 {dev.toFixed(1)}%</span>}
             </FRow>
           )}
-              <FRow label="凭证" req><PhotoInput value={proof} onChange={setProof} label={method === 'cash' ? '群里客户确认收到现金的截图' : '付款截图'} camera invalid={errs && !proof} />{method === 'cash' && <Info>收现金：先在客户群里说「收到现金 XX」，客户回复没问题后，把这段聊天截图传上来。</Info>}</FRow>
               {method !== 'cash' && <FRow label="我们承担手续费">
             <Choice value={feeOn ? 'y' : 'n'} onChange={(v) => { setFeeOn(v === 'y'); setFeeOk(false); if (v !== 'y') { setFee(''); setFeeTouched(false); setFeeWhy(''); } }} options={[['n', '否'], ['y', '是']]} />
             {feeOn && <>
@@ -253,7 +252,9 @@ export default function ReceiptForm({ customer, accountCurrency = 'XOF', lockDea
         </>
       )}
       <div className="actionbar">
-        <span className="hint">{method === 'cash' ? '现金也要拍照：数钱 / 收条的照片。' : '凭证可直接粘贴 WhatsApp 截图。'}</span>
+        {/* 569 (Frank 12-04): 凭证框放到最底、做小 —— 跟确认按钮同一条，往下滑也一直看得到 */}
+        <div className="field req ab-proof"><label>凭证</label><PhotoInput value={proof} onChange={setProof} label={method === 'cash' ? '客户确认收到现金的截图' : '付款截图'} camera invalid={errs && !proof} />
+          {method === 'cash' && <Info>收现金：先在客户群里说「收到现金 XX」，客户回复没问题后，把这段聊天截图传上来。现金也要拍照。</Info>}</div>
         <button type="button" className="btn primary lg" disabled={busy || !can(role, 'receipt')} onClick={submit}>{busy ? '登记中…' : feeOk ? '手续费核对过，确认收款 →' : overOk ? '金额核对过，确认收款 →' : rateOk ? '汇率核对过，确认收款 →' : '确认收款 →'}</button>
       </div>
       {drawer && <DealDrawer id={drawer} onClose={() => setDrawer(null)} />}

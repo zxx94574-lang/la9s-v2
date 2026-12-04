@@ -457,17 +457,17 @@ export function PhotoInput({ value, onChange, label = '拍照 / 上传', camera 
         onPaste={onPaste} onDragOver={(e) => { e.preventDefault(); setOver(true); }} onDragLeave={() => setOver(false)}
         onDrop={(e) => { e.preventDefault(); setOver(false); take(e.dataTransfer.files[0], 'drop'); }}
         onClick={(e) => { if (!e.target.closest('button,img')) box.current.focus(); }}>
-        {value ? <Thumb src={value} size={56} /> : <span className="pb-ico">⧉</span>}
-        <span className="pb-text">{value ? <><b>已上传</b><span className="small muted">{proofMeta(value)?.srcLabel || '演示凭证'} · 可再粘贴替换</span></>
-          : <><b>{label}</b><span className="small muted hide-touch">点这里后 ⌘/Ctrl+V 粘贴截图 · 拖进来</span></>}</span>
-        {camera && <button type="button" className="btn sm" onClick={() => cam.current.click()}>📷 拍照</button>}
+        {value ? <Thumb src={value} size={30} /> : <span className="pb-ico">⧉</span>}
+        <span className="pb-text" title={value ? '可以再粘贴一张替换' : `${label}：点一下这个框再按 ⌘/Ctrl+V 粘贴截图，或者把图拖进来`}>{value ? <><b>已上传</b> <span className="small muted">{proofMeta(value)?.srcLabel || '演示凭证'}</span></>
+          : <b>{label}</b>}</span>
+        {camera && <button type="button" className="btn sm" title="拍照" onClick={() => cam.current.click()}>📷<span className="pb-bt"> 拍照</span></button>}
         <button type="button" className="btn sm" title="把刚截的图粘进来（截图后先在相册里「拷贝」，或截图时选「拷贝并删除」）" onClick={async () => {   // 11-26 Frank：截图后直接粘贴
           try {
             const items = await navigator.clipboard.read();
             for (const it of items) { const t = it.types.find((x) => x.startsWith('image/')); if (t) { const b = await it.getType(t); return take(new File([b], 'paste.png', { type: t }), 'paste'); } }
             toast?.('剪贴板里没有图片：截图后在相册里点「拷贝」，再回来点粘贴', 'err');
           } catch { box.current?.focus(); toast?.('这个浏览器不让按钮直接读剪贴板：长按框里「长按粘贴」那几个字，选「粘贴」', 'err'); }
-        }}>📋 粘贴</button>
+        }}>📋<span className="pb-bt"> 粘贴</span></button>
         <span className="pb-paste show-touch" contentEditable suppressContentEditableWarning onPaste={onPaste} onInput={(e) => { e.currentTarget.textContent = '长按粘贴'; }}>长按粘贴</span>
         <button type="button" className="btn sm" onClick={() => pick.current.click()}>选图</button>
         {value && <button type="button" className="btn sm ghost" onClick={() => { onChange(''); setDup([]); }} title="清除">×</button>}

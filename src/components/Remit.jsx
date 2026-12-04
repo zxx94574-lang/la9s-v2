@@ -112,8 +112,8 @@ function RemitForm({ accounts, onClose }) {
           应到 <b>{money(expected, t.currency)} {t.currency}</b>（{money(f.amount, a?.currency)} ÷ {f.rate}）
           {fx != null && Math.abs(fx) > 0.004 && <span className="small"> · 对比参考汇率 {ref}，汇率上{fx > 0 ? '付了' : '赚了'} <b>{money(Math.abs(fx), t.currency)} {t.currency}</b>（{(Math.abs(fx) / (expected + fx) * 100).toFixed(2)}%）</span>}
         </div>}
-        <div className="field req"><label>回款凭证（交钱的收条 / 转账截图）</label><PhotoInput value={f.proof} onChange={set('proof')} invalid={miss.proof} /></div>
         <div className="field"><label>说明</label><input className="in" value={f.note} onChange={set('note')} /></div>
+        <div className="field req"><label>回款凭证（交钱的收条 / 转账截图）</label><PhotoInput value={f.proof} onChange={set('proof')} invalid={miss.proof} /></div>
         <div className="hint">确认后马上从「{a?.name}」里扣掉这笔钱。到账以后回来点「填到账」。记录不能删，录错了只能作废。</div>
       </div>
     </Modal>);
@@ -134,8 +134,8 @@ function ArriveForm({ r, onClose }) {
           <div className="field req"><label>这次到了多少 {r.currency}</label><MoneyIn className={`in ${N(f.amount) > 0 ? '' : 'err-in'}`} inputMode="decimal" value={f.amount} onChange={(e) => set('amount')(e.target.value.replace(/[^\d.]/g, ''))} /></div>
           <div className="field req"><label>到账日期</label><DatePicker value={f.date} onChange={set('date')} /></div>
         </div>
-        <div className="field req"><label>到账截图（国内发来的银行截图）</label><PhotoInput value={f.proof} onChange={set('proof')} invalid={!f.proof} /></div>
         <div className="field"><label>说明</label><input className="in" value={f.note} onChange={set('note')} /></div>
+        <div className="field req"><label>到账截图（国内发来的银行截图）</label><PhotoInput value={f.proof} onChange={set('proof')} invalid={!f.proof} /></div>
       </div>
     </Modal>);
 }

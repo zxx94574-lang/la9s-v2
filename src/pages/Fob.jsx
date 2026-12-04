@@ -297,8 +297,8 @@ function ShipFob({ f, lines, onClose, act }) {
           { key: 'left', label: '还能出', w: 80, value: (l) => leftOf(f, l) },
           { key: 'now', label: '这次出', w: 100, fill: true, value: (l) => Number(v[l.id] || 0), edit: (l) => ({ type: 'number', value: v[l.id], onChange: (x) => setV((y) => ({ ...y, [l.id]: String(Math.min(leftOf(f, l), Number(String(x ?? '').replace(/\D/g, '') || 0))) })) }) },
         ]} />
-        <div className="field req"><label>凭证（提货单 / 物流放货截图）</label><PhotoInput value={proof} onChange={setProof} /></div>
-        <div className="field"><label>备注</label><input className="in" value={note} onChange={(e) => setNote(e.target.value)} /></div></div>
+        <div className="field"><label>备注</label><input className="in" value={note} onChange={(e) => setNote(e.target.value)} /></div>
+        <div className="field req"><label>凭证（提货单 / 物流放货截图）</label><PhotoInput value={proof} onChange={setProof} /></div></div>
     </Modal>
   );
 }
