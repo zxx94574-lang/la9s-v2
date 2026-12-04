@@ -14,8 +14,9 @@ test('工号 = 账号: 自动建位置且锁住; 设密码 → 解锁 → 登录
   await rejects(t.as(U.admin, `select app.set_staff_password($1,'123')`, [emp]), /至少 \d 位/);
   await t.as(U.admin, `select app.set_staff_password($1,'abc12345')`, [emp]);
   a = await t.one(`select * from app.staff_accounts where employee_id = $1`, [emp]);
-  assert.ok(a.pass_hash && a.pass_hash !== 'abc12345', '存的是加密后的'); assert.equal(a.locked, true, '设了密码仍然锁着，要中方手动解锁');
-  await rejects(t.as(U.admin, `select app.staff_login($1,'S901','abc12345')`, [t.ids.org]), /还没开通/);
+  assert.ok(a.pass_hash && a.pass_hash !== 'abc12345', '存的是加密后的'); assert.equal(a.locked, false, '0129（Frank 12-04）：设了密码就自动解锁，不用再手动解');
+  await t.as(U.admin, `select app.set_staff_lock($1,true)`, [emp]);
+  await rejects(t.as(U.admin, `select app.staff_login($1,'S901','abc12345')`, [t.ids.org]), /还没开通|锁/);
   await t.as(U.admin, `select app.set_staff_lock($1,false)`, [emp]);
   const r = await t.val(U.admin, `select app.staff_login($1,'s901','abc12345')`, [t.ids.org]);
   assert.equal(r.employee_id, emp);
