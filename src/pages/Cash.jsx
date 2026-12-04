@@ -129,16 +129,17 @@ export default function Cash() {
     <>
       <div className="pagehead"><div><div className="eyebrow">Comptes de trésorerie</div><h1>资金账户 <RuleGear anchor="cash-rules" title="资金规则" ids={['cash.held', 'freight.acct']} /></h1>
         <div className="sub">到账先挂在账户上，不动客户欠款；中方认领到客户才冲账。持有人压款超上限或超天数会标红；交款要中方确认收到才算交了。</div></div>
-        <PeriodBar p={P}>
-          {/* 11-29 自查：7 个一样大的按钮没有主次 → 天天用的 3 个放外面（登记到账是主按钮），其余收进「更多」 */}
-          {reg && <><button type="button" className="btn" onClick={() => setModal({ t: 'expense' })}>登记支出</button>
-            <button type="button" className="btn" onClick={() => setModal({ t: 'handover' })}>交款</button></>}
-          {!reg && notice && <button type="button" className="btn" onClick={() => setModal({ t: 'notice' })}>客户说付了</button>}
-          <MoreMenu size="" label="更多 ▾" items={[reg && notice && ['客户说付了', () => setModal({ t: 'notice' })], reg && ['导入流水', () => setModal({ t: 'import' })],
-            role === 'admin' && ['退款给客户', () => setModal({ t: 'refund' })], dec && ['账户设置', () => setModal({ t: 'account' })]]} />
-          {reg && <button type="button" className="btn primary" onClick={() => setModal({ t: 'deposit' })}>＋ 登记到账</button>}
-        </PeriodBar>
+        <PeriodBar p={P} />
       </div>
+      {/* 12-04 Frank「感觉不到重点」：记账的入口从日期条里拿出来，单独一排放在最上面；天天手记的「登记支出」「登记到账」两个大按钮一样大、带 − / ＋，交款小一号，其余收进「更多」 */}
+      {(reg || notice || dec) && <div className="cash-acts">
+        {reg && <button type="button" className="btn primary lg ca-main" onClick={() => setModal({ t: 'expense' })}><i>−</i>登记支出</button>}
+        {reg && <button type="button" className="btn soft lg ca-main" onClick={() => setModal({ t: 'deposit' })}><i>＋</i>登记到账</button>}
+        {reg && <button type="button" className="btn ca-side" onClick={() => setModal({ t: 'handover' })}>交款</button>}
+        {!reg && notice && <button type="button" className="btn ca-side" onClick={() => setModal({ t: 'notice' })}>客户说付了</button>}
+        <MoreMenu size="" label="更多 ▾" items={[reg && notice && ['客户说付了', () => setModal({ t: 'notice' })], reg && ['导入流水', () => setModal({ t: 'import' })],
+          role === 'admin' && ['退款给客户', () => setModal({ t: 'refund' })], dec && ['账户设置', () => setModal({ t: 'account' })]]} />
+      </div>}
       <MetricStrip ids={['cash.pending', 'pay.days']} from={P.from} to={P.to} />
       {data.acc.length === 0 && <div className="card card-b muted">还没有账户。中方点「账户设置」先建。</div>}
       {/* 414 (Frank 11-18): 自有账户 / 公户分两块; 卡片可以拖动换位置 (只中方, 顺序全公司一样); 待核对的收款在卡片上看得见 */}

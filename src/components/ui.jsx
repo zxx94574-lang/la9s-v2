@@ -792,7 +792,7 @@ export const Info = ({ children }) => (children ? <span className="info-i" tabIn
 // 264 (Frank 11-12): 核对类提醒只给中方一个感叹号 (红 = 低于成本, 黄 = 低于底价 / 档位), 不写字; 鼠标移上去 / 点一下才显示细节
 // 「这条是 Claude 按建议定的」小标记 (Frank 11-18: 不确定的按你的建议, 做完用小感叹号标出来说明). 蓝色小感叹号, 悬停 / 点一下看说明.
 export const Assumed = ({ children }) => <span className="info-i bang assumed" tabIndex={0}>!<span className="info-tip"><b>这条是 Claude 按建议先定的，你没逐条拍过板：</b>{children} 觉得不对告诉我改。</span></span>;
-export const Bang = ({ tone = 'red', children }) => <span className={`info-i bang ${tone}`} tabIndex={0} title={typeof children === 'string' ? children : undefined}>!<span className="info-tip">{children}</span></span>;
+export const Bang = ({ tone = 'red', children }) => <span className={`info-i bang ${tone}`} tabIndex={0}>!<span className="info-tip">{children}</span></span>;
 export const lowTip = ({ fl, px, cost, s, tier }, f) => (fl === '会亏' ? `低于到岸成本：成本 ${f(cost)}，这个价 ${f(px)}，每片低 ${f(cost - px)}` : fl === '低于底价' ? `低于 S 档底价：S 档 ${f(s)}，这个价 ${f(px)}` : `低于这个客户的档位价：档位价 ${f(tier)}，这个价 ${f(px)}`);
 // 表单一行: 「标签：[控件]」
 export const FRow = ({ label, req, children, style }) => (
@@ -1179,19 +1179,37 @@ export function useStickyPagehead() {
 export function useInstantTips() {
   // 11-20: 全站 ⓘ / ! 小图标的说明框 —— 放到屏幕坐标上 (position: fixed), 靠右 / 靠下放不下就往回挪, 不会被卡片裁掉、不超出屏幕
   useEffect(() => {
-    const place = (e) => {
-      const ic = e.target instanceof Element ? e.target.closest('.info-i') : null; if (!ic) return;
+    // 563 (Frank 12-04): ⓘ / ! 的说明 —— 点一下才出来（不是鼠标移上去），紧挨着图标，白底黑字；再点一下 / 点别处 / Esc / 滚动 收起。电脑手机一样。
+    const closeAll = (keep) => document.querySelectorAll('.info-i.open, .pagehead h1.open').forEach((x) => { if (x !== keep) x.classList.remove('open'); });
+    const place = (ic) => {
       const tip = ic.querySelector(':scope > .info-tip'); if (!tip) return;
       tip.style.position = 'fixed'; tip.style.left = '0px'; tip.style.top = '0px'; tip.style.right = 'auto'; tip.style.bottom = 'auto';
-      requestAnimationFrame(() => {
-        const r = ic.getBoundingClientRect(); const w = tip.offsetWidth; const h = tip.offsetHeight;
-        let left = r.left; if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - w - 8);
-        let top = r.bottom + 6; if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 6);
-        tip.style.left = `${left}px`; tip.style.top = `${top}px`;
-      });
+      const r = ic.getBoundingClientRect(); const w = tip.offsetWidth; const h = tip.offsetHeight;
+      let left = r.left; if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - w - 8);
+      let top = r.bottom + 4; if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
+      tip.style.left = `${left}px`; tip.style.top = `${top}px`;
     };
-    document.addEventListener('mouseover', place, true); document.addEventListener('focusin', place, true);
-    return () => { document.removeEventListener('mouseover', place, true); document.removeEventListener('focusin', place, true); };
+    const toggle = (ic) => { const on = !ic.classList.contains('open'); closeAll(on ? ic : null); ic.classList.toggle('open', on); if (on) place(ic); };
+    const click = (e) => {
+      const t = e.target instanceof Element ? e.target : null; if (!t) return;
+      if (t.closest('.info-tip')) { e.stopPropagation(); return; }           // 点说明框里面（选字、复制）不收起，也不触发后面的卡片
+      const ic = t.closest('.info-i');
+      if (ic && ic.querySelector(':scope > .info-tip')) { e.preventDefault(); e.stopPropagation(); toggle(ic); return; }
+      // 每页标题旁的 ⓘ（标题下面那行说明收起来的）：同样点一下才出
+      const h1 = t.closest('.pagehead h1'); const sub = h1?.nextElementSibling;
+      if (h1 && sub?.classList.contains('sub') && !t.closest('button, a, input, select')) { const on = !h1.classList.contains('open'); closeAll(on ? h1 : null); h1.classList.toggle('open', on); return; }
+      if (t.closest('.pagehead h1 + .sub')) return;
+      closeAll();
+    };
+    const key = (e) => {
+      if (e.key === 'Escape') { if (document.querySelector('.info-i.open, .pagehead h1.open')) { closeAll(); e.preventDefault(); e.stopImmediatePropagation(); } return; }   // 只收起说明，不触发「Esc = 返回」
+      const ic = (e.key === 'Enter' || e.key === ' ') && e.target instanceof Element && e.target.classList.contains('info-i') ? e.target : null;
+      if (ic) { e.preventDefault(); toggle(ic); }
+    };
+    const scroll = (e) => { if (!(e.target instanceof Element && e.target.closest('.info-tip'))) closeAll(); };
+    document.addEventListener('click', click, true); window.addEventListener('keydown', key, true);
+    window.addEventListener('scroll', scroll, true); window.addEventListener('resize', scroll);
+    return () => { document.removeEventListener('click', click, true); window.removeEventListener('keydown', key, true); window.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', scroll); };
   }, []);
   useEffect(() => {
     if (window.matchMedia?.('(hover: none)').matches) return undefined;
