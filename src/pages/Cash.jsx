@@ -7,6 +7,7 @@ import { useControls, CONTROL_TABS, ControlPanels, ControlAlerts, RefundModal } 
 import { OptChoice, useOpts } from '../components/Opts.jsx';
 import HolderLedger, { VerifyHolderExpense } from '../components/HolderLedger.jsx';
 import RemitCard from '../components/Remit.jsx';
+import { FobDirectCard } from '../components/FobDirect.jsx';
 import { CustLink } from '../components/Archives.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { readIntent, useIntent } from '../components/MobileSheet.jsx';
@@ -50,6 +51,7 @@ export default function Cash() {
       q(`select id, short_name, sys_role from app.employees where org_id = $1 and deleted_at is null and coalesce(active, true) order by (sys_role in ('recycler','recycle_manager')) desc, short_name`, [org]).catch(() => [])]);
     const pmap = Object.fromEntries((pend || []).map((x) => [x.account_id, x]));
     const acc = accAll.filter((a) => a.active !== false).map((a) => ({ ...a, pend_n: pmap[a.account_id]?.n || 0, pend_amount: Number(pmap[a.account_id]?.amount || 0) }));
+    for (const m of moves) if (!m.biz_type && (m.receipt_id || m.customer_id)) { m.biz_type = '备件'; m.flow_class = m.flow_class || '收客户货款'; }   // 564: 系统里的收款默认「备件」
     return { acc, accAll, open, notices, moves, customers, staff: staff || [], classes: { ...CASH_CLASSES, ...(cls?.value || {}) } };
   }, [org, range[0], range[1]]);
   const ctl = useControls();   // 220: 待核对到账 / 员工代收 / 对账盘点 / 月结 / 在途
@@ -118,6 +120,7 @@ export default function Cash() {
     { key: 'biz_type', label: '业务类别', w: 100, edit: cls('biz_type', 'biz') },
     { key: 'flow_class', label: '收支大类', w: 130, edit: cls('flow_class', 'flow') },
     { key: 'category', label: '一级科目', w: 120, edit: cls('category', 'subject') },
+    { key: 'by_name', label: '经手人', w: 100 },
     { key: 'status', label: '状态', w: 100, render: (m) => st(m.status) },
     { key: 'proof', label: '凭证', w: 60, render: (m) => m.proof && <Thumb src={m.proof} size={30} /> },
   ];
@@ -185,6 +188,7 @@ export default function Cash() {
       <ControlAlerts ctl={ctl} onGo={setTab} />
       <HolderLedger accounts={data.acc} />
       <RemitCard accounts={data.acc} />
+      <FobDirectCard />
       <div className="card">
         <div className="tabs">{TABS.map(([k, l, n]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{n ? <span className="queue-n"> {n}</span> : null}</button>)}</div>
         {tab === 'open' && <Grid id="cash-open" table="cash_moves" columns={openCols} rows={unclaimed} empty="没有待认领的到账" />}

@@ -210,8 +210,10 @@ function TransitPanel({ ctl, acc }) {
     </div>
   );
 }
-function TransferModal({ acc, onClose }) {
+function TransferModal({ acc: accAll, onClose }) {
   const { role, toast, refresh } = useApp();
+  // 564 (Frank 12-04): 互转实际只有 Wave-XOF ↔ Cash-XOF —— 只列公司自己的西法 Wave / 现金账户（公户的钱走「交款」）
+  const acc = (() => { const x = accAll.filter((a) => !a.is_public && a.currency === 'XOF' && ['wave', 'cash'].includes(a.kind)); return x.length >= 2 ? x : accAll.filter((a) => !a.is_public); })();
   const [from, setFrom] = useState(acc[0]?.account_id || '');
   const [to, setTo] = useState(acc[1]?.account_id || '');
   const [amt, setAmt] = useState(''); const [amtIn, setAmtIn] = useState(''); const [on, setOn] = useState(today()); const [note, setNote] = useState('');

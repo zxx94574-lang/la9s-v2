@@ -1,5 +1,6 @@
 // 0082 国内财务 (483 / 484): 每张采购单 (入仓号) 一行 —— 货款应付 / 已付 / 没付, 运费; 在行上记付款 (要凭证);
 // 运费记进这批货的成本 (按件分摊, 和档案里「批次运费」同一个算法). 右上角放科特汇回国内的总额对着看.
+import { FobDirectCard, RemitCnCard } from '../components/FobDirect.jsx';
 import React, { useState } from 'react';
 import { q, call } from '../db/client.js';
 import { useApp, useData, Pill, Modal, Info, DatePicker, PhotoInput, MoneyIn, Choice } from '../components/ui.jsx';
@@ -28,6 +29,8 @@ export default function CnFinance() {
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Finance Chine</div><h1>国内财务 <Info>每张采购单（入仓号）一行：货款应付多少、付了多少、还差多少，运费付了多少。付一笔就在那一行点「记付款」，要传银行回单或转账截图。运费记完自动按件分摊进这批货的成本。科特汇回国内的钱在右边对总数。</Info></h1></div></div>
+      <RemitCnCard />
+      <FobDirectCard />
       <div className="card">
         <div className="bigsum">
           <div><div className="k">货款应付（{rows.length} 张单）</div><div className="v">{money(goods, 'CNY')} <small>CNY</small></div></div>

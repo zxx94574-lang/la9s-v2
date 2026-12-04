@@ -3,17 +3,18 @@
 //   两块卡片并排：我的资料（只看） | 个性化（语言、首页先看、提醒声音）
 //   切换账号（只有中方）：一个下拉框，点开才出选项（可搜，按权限从大到小）；旁边「账号管理 ›」
 //   底部：系统设置 ›（只有中方）· 退出登录
+import { HolderExpenseModal } from './HolderLedger.jsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DevicesPanel } from './Devices.jsx';
-import { q, SERVER, serverMe, customerSession, setCustomerSession, myUid } from '../db/client.js';
+import { q, call, SERVER, serverMe, customerSession, setCustomerSession, myUid } from '../db/client.js';
 import { USERS } from '../db/bootstrap.js';
 import { useApp, useData, Drawer, Modal, Choice } from './ui.jsx';
 import { doLogout, ChangePassword } from './StaffLogin.jsx';
 import { ROLES, ROLE_LABELS } from '../lib/domain.js';
 import { t, LANGS } from '../lib/i18n.js';
 import { fmtPhone } from '../lib/phone.js';
-import { dDate } from '../lib/format.js';
+import { dDate, money } from '../lib/format.js';
 import { getViewAs, setViewAs, rankOf } from '../lib/viewAs.js';
 import { staffOptions, optLabel } from '../lib/staffOptions.js';
 
@@ -169,6 +170,8 @@ function AccountSwitch({ onPicked }) {
 export default function MePanel({ onClose, onSystem, lang, changeLang, homeOpts, homePref, setHomePref }) {
   const { org, role, go, setRole, toast } = useApp();
   const [pwOpen, setPwOpen] = useState(false); const [devOpen, setDevOpen] = useState(false);
+  const [hexp, setHexp] = useState(false);
+  const hold = useData(() => call(role, `select app.my_holding($1) as j`, [org]).then((r) => r?.[0]?.j).catch(() => null), [org, role, hexp]).data;   // 564: 手里拿着公司钱的人（Roland）在这里记代付
   const va = useViewAs();
   const uid = currentUid(role);
   const me = useMe(uid);
@@ -191,6 +194,11 @@ export default function MePanel({ onClose, onSystem, lang, changeLang, homeOpts,
   return (
     <Drawer title="我的" onClose={onClose}>
       <div className="me">
+        {hold?.is_holder || Number(hold?.loan) > 0 ? <div className="banner" style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', marginBottom: 10 }}>
+          <span>{hold.is_holder && <>我手里公司的钱 <b>{money(hold.held)}</b> XOF</>}{Number(hold.pending) > 0 && <span className="small muted"> · 代付等财务核对 {money(hold.pending)}</span>}{Number(hold.loan) > 0 && <> · 我的借款 <b>{money(hold.loan)}</b></>}</span>
+          <span className="grow" />{hold.is_holder && <button type="button" className="btn primary" onClick={() => setHexp(true)}>＋ 记一笔代付</button>}
+        </div> : null}
+        {hexp && <HolderExpenseModal onClose={() => setHexp(false)} />}
         <div className="me-head">
           <Avatar uid={uid} name={name} size={76} onClick={() => setView(true)} />
           <div className="me-id"><b>{name}</b>

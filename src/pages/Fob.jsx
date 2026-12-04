@@ -1,6 +1,7 @@
 // FOB 项目 (Frank: 独立项目，一客一单). 申请 → 采购 → 在途 → 到货 → 放货 → 出库 → 结清.
 // 科特迪瓦 = 仓库控货 (到货进 FOB 仓, 我们出库); 多哥等 = 物流控货 (货在物流手上, 放货 = 通知物流放).
 // 常规 30% 订金 70% 尾款; 放货由中方人工决定, 没收齐也能放, 但要写原因.
+import { useDirectForm, DirectFields, rememberDirect, FobDirectCard } from '../components/FobDirect.jsx';
 import React, { useState } from 'react';
 import FreeItem from '../components/FreeItem.jsx';
 import { q, call } from '../db/client.js';
@@ -229,6 +230,7 @@ function FobDetail({ id }) {
       {m === 'ship' && <ShipFob f={f} lines={lines} onClose={() => setM(null)} act={act} />}
       {m === 'local' && <ToLocalFob f={f} lines={lines} onClose={() => setM(null)} act={act} />}
       {codeFor && <CodeFob line={codeFor} onClose={() => setCodeFor(null)} act={(msg, sql, p) => act(msg, sql, p).then(() => setCodeFor(null))} />}
+      <FobDirectCard projectId={f.id} />
       {m === 'pay' && <PayFob f={f} deposit={deposit} due={due} onClose={() => setM(null)} act={act} />}
     </>
   );
@@ -340,18 +342,23 @@ function PayFob({ f, deposit, due, onClose, act }) {
   // 0105: FOB 收款也要进资金账户 + 必须有凭证（同普通收款）；收款方式跟着账户走
   const { data: accs } = useData(() => q(`select id, name, kind, currency from app.cash_accounts where org_id = $1 and active order by sort nulls last, name`, [org]).catch(() => []), [org]);
   const mine = (accs || []).filter((a) => a.currency === f.currency);
-  const ok = Number(v.amount) > 0 && v.account && v.proof;
-  const save = () => { setTried(true); if (!ok) return; act('已登记收款，已进资金账户', `select app.record_fob_payment2($1,$2)`, [f.id, JSON.stringify({ kind: v.kind, amount: Number(v.amount), on_date: v.date, account_id: v.account, proof: v.proof, note: v.note || null })]); };
+  const [way, setWay] = useState('local'); const [d, setD] = useDirectForm(f);   // 566: 国内直付人民币 —— 不进本地账户
+  const ok = way === 'direct' ? Number(d.amount_cny) > 0 && d.payer.trim() && v.proof : Number(v.amount) > 0 && v.account && v.proof;
+  const save = () => { setTried(true); if (!ok) return;
+    if (way === 'direct') { rememberDirect(d); return act('已登记国内直付，等国内确认到账后才冲这张单', `select app.fob_direct_register($1,$2)`, [f.id, JSON.stringify({ ...d, amount_cny: Number(d.amount_cny), kind: v.kind, on_date: v.date, proof: v.proof, note: v.note || null })]); }
+    act('已登记收款，已进资金账户', `select app.record_fob_payment2($1,$2)`, [f.id, JSON.stringify({ kind: v.kind, amount: Number(v.amount), on_date: v.date, account_id: v.account, proof: v.proof, note: v.note || null })]); };
   return (
     <Modal title="登记 FOB 收款" onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" onClick={save}>保存</button></>}>
       <div className="stack">
+        <div className="field"><label>钱付到哪</label><div className="seg">{[['local', '付到科特的账户'], ['direct', '国内直付人民币']].map(([k, l]) => <button type="button" key={k} className={way === k ? 'on' : ''} onClick={() => setWay(k)}>{l}</button>)}</div></div>
         <div className="seg">{[['deposit', '订金'], ['balance', '尾款'], ['other', '其他']].map(([k, l]) => <button type="button" key={k} className={v.kind === k ? 'on' : ''} onClick={() => setV({ ...v, kind: k })}>{l}</button>)}</div>
-        <div className="grid2"><div className="field req"><label>金额 {f.currency}</label><MoneyIn className={`in ${tried && !(Number(v.amount) > 0) ? 'err-in' : ''}`} inputMode="numeric" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value.replace(/[^\d.]/g, '') })} /></div>
-          <div className="field"><label>日期</label><DatePicker value={v.date} onChange={(x) => setV({ ...v, date: x })} /></div></div>
-        <div className="field req"><label>收到哪个账户</label>
+        {way === 'direct' && <><div className="field"><label>付款日期</label><DatePicker value={v.date} onChange={(x) => setV({ ...v, date: x })} /></div><DirectFields d={d} setD={setD} tried={tried} /></>}
+        {way === 'local' && <div className="grid2"><div className="field req"><label>金额 {f.currency}</label><MoneyIn className={`in ${tried && !(Number(v.amount) > 0) ? 'err-in' : ''}`} inputMode="numeric" value={v.amount} onChange={(e) => setV({ ...v, amount: e.target.value.replace(/[^\d.]/g, '') })} /></div>
+          <div className="field"><label>日期</label><DatePicker value={v.date} onChange={(x) => setV({ ...v, date: x })} /></div></div>}
+        {way === 'local' && <div className="field req"><label>收到哪个账户</label>
           {accs && !mine.length ? <div className="banner warn">没有 {f.currency} 的资金账户，先到「收款与总账 → 资金账户」建一个</div>
-            : <OptChoice optKey="cash_accounts" title="资金账户" data value={v.account} onChange={(x) => setV({ ...v, account: x })} options={mine.map((a) => [a.id, a.name, a.currency])} placeholder="选账户…" err={tried && !v.account} flat={false} style={{ width: 240 }} />}</div>
+            : <OptChoice optKey="cash_accounts" title="资金账户" data value={v.account} onChange={(x) => setV({ ...v, account: x })} options={mine.map((a) => [a.id, a.name, a.currency])} placeholder="选账户…" err={tried && !v.account} flat={false} style={{ width: 240 }} />}</div>}
         <div className={`field req ${tried && !v.proof ? 'err' : ''}`}><label>付款凭证（现金也要拍照）</label><PhotoInput value={v.proof} onChange={(x) => setV({ ...v, proof: x })} />
           {tried && !v.proof && <div className="small" style={{ color: 'var(--red, #c0392b)' }}>没有凭证不算收款</div>}</div>
       </div>
