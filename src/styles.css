@@ -2853,3 +2853,7 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .pagehead h1:has(+ .sub)::after { cursor: pointer; }
 .pagehead h1.open:has(+ .sub)::after { border-color: var(--brand); color: var(--brand); background: var(--brand-soft); }
 .pagehead h1 + .sub { width: max-content; max-width: min(520px, calc(100vw - 32px)); }
+/* 564: 流水表顶上按业务板块看；确认窗口里的明细 */
+.cash-biz { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 6px; padding: 0 12px; }
+.kv-sure { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
+.kv-sure dt { color: var(--muted); } .kv-sure dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }

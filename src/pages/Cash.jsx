@@ -4,7 +4,7 @@
 import { RuleGear } from '../components/Rules.jsx';
 import { regBase } from '../lib/optRegistry.js';
 import { useControls, CONTROL_TABS, ControlPanels, ControlAlerts, RefundModal } from './CashControls.jsx';
-import { OptChoice } from '../components/Opts.jsx';
+import { OptChoice, useOpts } from '../components/Opts.jsx';
 import PublicHeld from '../components/PublicHeld.jsx';
 import RemitCard from '../components/Remit.jsx';
 import { CustLink } from '../components/Archives.jsx';
@@ -32,7 +32,8 @@ export default function Cash() {
   const { org, role, toast, refresh } = useApp();
   // 523: 从经营总览「日常开支」点进来 → 直接开「流水」页签、只看支出 (sessionStorage la9s.cash.kind, 用一次就清)
   const [onlyKind, setOnlyKind] = useState(() => { try { const k = sessionStorage.getItem('la9s.cash.kind') || ''; sessionStorage.removeItem('la9s.cash.kind'); return k; } catch { return ''; } });
-  const [tab, setTab] = useState(onlyKind ? 'moves' : 'open');
+  const [tab, setTab] = useState('moves');   // 12-04 Frank：流水表要一进来就看得到（以前藏在第 4 个页签）
+  const [bizF, setBizF] = useState('');
   const P = usePeriod('cash'); const range = [P.from, P.to];
   const [modal, setModal] = useState(null);
   const [dragAcc, setDragAcc] = useState(null);
@@ -43,12 +44,13 @@ export default function Cash() {
     try { for (let i = 0; i < ids.length; i += 1) await call(role, `select app.set_cash_account_opts($1,$2)`, [ids[i], JSON.stringify({ sort: i + 1 })]); refresh(); } catch (e) { toast(friendlyError(e), 'err'); }
   };
   const { data } = useData(async () => {
-    const [accAll, open, notices, moves, customers, [cls], pend] = await Promise.all([q(Q.cashHoldings, [org]), q(Q.cashOpen, [org]), q(Q.paymentNotices, [org]),
+    const [accAll, open, notices, moves, customers, [cls], pend, staff] = await Promise.all([q(Q.cashHoldings, [org]), q(Q.cashOpen, [org]), q(Q.paymentNotices, [org]),
       q(Q.cashMoves, [org, range[0], range[1]]), q(Q.customers, [org]), q(`select value from app.org_settings where org_id = $1 and key = 'cash_classes'`, [org]),
-      call(role, `select * from app.cash_pending($1)`, [org]).catch(() => [])]);
+      call(role, `select * from app.cash_pending($1)`, [org]).catch(() => []),
+      q(`select id, short_name, sys_role from app.employees where org_id = $1 and deleted_at is null and coalesce(active, true) order by (sys_role in ('recycler','recycle_manager')) desc, short_name`, [org]).catch(() => [])]);
     const pmap = Object.fromEntries((pend || []).map((x) => [x.account_id, x]));
     const acc = accAll.filter((a) => a.active !== false).map((a) => ({ ...a, pend_n: pmap[a.account_id]?.n || 0, pend_amount: Number(pmap[a.account_id]?.amount || 0) }));
-    return { acc, accAll, open, notices, moves, customers, classes: { ...CASH_CLASSES, ...(cls?.value || {}) } };
+    return { acc, accAll, open, notices, moves, customers, staff: staff || [], classes: { ...CASH_CLASSES, ...(cls?.value || {}) } };
   }, [org, range[0], range[1]]);
   const ctl = useControls();   // 220: 待核对到账 / 员工代收 / 对账盘点 / 月结 / 在途
   const custName = useMemo(() => Object.fromEntries((data?.customers || []).map((c) => [c.id, `${c.code || c.temp_code} ${c.name}`])), [data]);
@@ -107,7 +109,9 @@ export default function Cash() {
     { key: 'out', label: '出', w: 110, value: (m) => (m.sign < 0 ? Number(m.amount) : 0), render: (m) => (m.sign < 0 ? money(m.amount, m.currency) : m.sign === 0 && m.kind !== 'deposit' ? <span className="muted">{money(m.amount, m.currency)}（未生效）</span> : '') },
     { key: 'who', label: '客户 / 付款人', w: 200, value: (m) => m.customer || m.payer || '',
       render: (m) => (m.customer ? <><span className="mono muted">{m.code}</span> {m.customer} <span className="muted small">{m.rcv_no}</span></> : m.payer) },
-    { key: 'note', label: '说明', w: 180, value: (m) => [m.note, m.decide_note].filter(Boolean).join(' · ') },
+    { key: 'note', label: '说明', w: 200, value: (m) => [m.qty && `${m.qty}@${m.staff || '—'}`, m.seller, m.note, m.decide_note].filter(Boolean).join(' · ') },
+    { key: 'qty', label: '数量', w: 70, type: 'number', hidden: true, value: (m) => (m.qty == null ? null : Number(m.qty)) },
+    { key: 'staff', label: '员工', w: 100, hidden: true },
     { key: 'biz_type', label: '业务类别', w: 100, edit: cls('biz_type', 'biz') },
     { key: 'flow_class', label: '收支大类', w: 130, edit: cls('flow_class', 'flow') },
     { key: 'category', label: '一级科目', w: 120, edit: cls('category', 'subject') },
@@ -124,7 +128,11 @@ export default function Cash() {
     catch (e) { toast(friendlyError(e), 'err'); }
   };
 
-  const TABS = [['open', '待认领到账', unclaimed.length], ['pending', '待中方处理', pending.length], ['notices', '付款通知', openNotices.length], ['moves', '账户流水', null], ...CONTROL_TABS(ctl)];
+  const TABS = [['moves', '账户流水', null], ['open', '待认领到账', unclaimed.length], ['pending', '待中方处理', pending.length], ['notices', '付款通知', openNotices.length], ...CONTROL_TABS(ctl)];
+  const bizList = [...new Set([...data.classes.biz, ...data.moves.map((m) => m.biz_type).filter(Boolean)])];
+  const movesShown = data.moves.filter((m) => (!onlyKind || m.kind === onlyKind) && (!bizF || (bizF === '-' ? !m.biz_type : m.biz_type === bizF)));
+  const outSum = movesShown.reduce((x, m) => x + (m.sign < 0 ? Number(m.amount) : 0), 0), inSum = movesShown.reduce((x, m) => x + (m.sign > 0 ? Number(m.amount) : 0), 0);
+  const oneCur = new Set(movesShown.map((m) => m.currency)).size <= 1 ? movesShown[0]?.currency : null;
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Comptes de trésorerie</div><h1>资金账户 <RuleGear anchor="cash-rules" title="资金规则" ids={['cash.held', 'freight.acct']} /></h1>
@@ -178,14 +186,20 @@ export default function Cash() {
         {tab === 'pending' && <Grid id="cash-pending" table="cash_moves" columns={pendCols} rows={pending} empty="没有要中方处理的交款 / 支出" />}
         {tab === 'notices' && <Grid id="cash-notices" table="payment_notices" columns={noticeCols} rows={data.notices} empty="没有付款通知" />}
         {tab === 'moves' && onlyKind && <div className="row" style={{ gap: 8, margin: '8px 0' }}><span className="pill">只看支出</span><button type="button" className="btn sm" onClick={() => setOnlyKind('')}>看全部流水 ✕</button></div>}
-        {tab === 'moves' && <Grid id="cash-moves" table="cash_moves" columns={moveCols} rows={onlyKind ? data.moves.filter((m) => m.kind === onlyKind) : data.moves} empty="这段时间没有流水" />}
+        {tab === 'moves' && <div className="cash-biz">
+          <div className="seg">{[['', '全部'], ...bizList.map((b) => [b, b]), ...(data.moves.some((m) => !m.biz_type) ? [['-', '没分类']] : [])].map(([k, l]) => <button type="button" key={k} className={bizF === k ? 'on' : ''} onClick={() => setBizF(k)}>{l}</button>)}</div>
+          <span className="small muted">{movesShown.length} 笔{oneCur ? <> · 进 <b>{money(inSum, oneCur)}</b> · 出 <b>{money(outSum, oneCur)}</b> {oneCur}</> : ' · 多个币种，合计看表格最下面'}</span>
+        </div>}
+        {tab === 'moves' && <Grid id="cash-moves" table="cash_moves" columns={moveCols} rows={movesShown} maxHeight={560} empty="这段时间没有流水"
+          foot={(rows) => (new Set(rows.map((m) => m.currency)).size <= 1 ? { on_date: `${rows.length} 笔`, in: money(rows.reduce((x, m) => x + (m.sign > 0 ? Number(m.amount) : 0), 0), rows[0]?.currency), out: money(rows.reduce((x, m) => x + (m.sign < 0 ? Number(m.amount) : 0), 0), rows[0]?.currency) } : { on_date: `${rows.length} 笔` })} />}
         <ControlPanels tab={tab} ctl={ctl} acc={data.acc} classes={data.classes} />
       </div>
       {modal?.t === 'claim' && <ClaimModal m={modal.m} customers={data.customers} notices={openNotices} onClose={() => setModal(null)} />}
       {modal?.t === 'other' && <NoteModal title="不是客户的钱" label="是什么钱（例：内部转入 / 退款）" sql="select app.mark_other_income($1,$2)" id={modal.m.id} onClose={() => setModal(null)} />}
       {modal?.t === 'reject' && <NoteModal title="不同意" label="原因" sql="select app.decide_move($1,false,$2)" id={modal.m.id} onClose={() => setModal(null)} />}
       {modal?.t === 'explain' && <ExplainModal m={modal.m} onClose={() => setModal(null)} />}
-      {['deposit', 'expense', 'handover'].includes(modal?.t) && <MoveModal t={modal.t} acc={data.acc} onClose={() => setModal(null)} />}
+      {['deposit', 'handover'].includes(modal?.t) && <MoveModal t={modal.t} acc={data.acc} onClose={() => setModal(null)} />}
+      {modal?.t === 'expense' && <ExpenseModal acc={data.acc} classes={data.classes} staff={data.staff} customers={data.customers} onClose={() => setModal(null)} />}
       {modal?.t === 'notice' && <NoticeModal customers={data.customers} onClose={() => setModal(null)} />}
       {modal?.t === 'import' && <ImportModal acc={data.acc} onClose={() => setModal(null)} />}
       {modal?.t === 'refund' && <RefundModal acc={data.acc} customers={data.customers} onClose={() => setModal(null)} />}
@@ -279,6 +293,61 @@ function MoveModal({ t, acc, onClose }) {
         <div className="field req"><label>{t === 'handover' ? '交款凭证（转账截图 / 收条）' : t === 'expense' ? '凭证（发票 / 收条 / 转账截图）' : '凭证（到账截图）'}</label><PhotoInput value={f.proof} onChange={set('proof')} invalid={!f.proof} /></div>
         {t === 'expense' && <div className="hint">{Number(a?.approval_over) > 0 ? `超过 ${money(a.approval_over)} 要中方批，以下直接记账。` : '目前所有支出都要中方批（审批线待中方定）。'}</div>}
       </div>
+    </Modal>
+  );
+}
+
+// 564 (Frank 12-04): 登记支出 —— 先选业务板块（默认备件）→ 收支大类 → 只有「运营费用」才选科目；回收的采购支出多填 数量 / 回收员 / 卖家。
+// 三组选项都带 ⚙（Frank 自己加 / 改名 / 删 / 排序）；左右两列排匀；保存前弹确认窗口。
+function ExpenseModal({ acc, classes, staff, customers, onClose }) {
+  const { role, toast, refresh } = useApp();
+  const [f, setF] = useKeep('cash.expense2', 'f', { account: acc.find((x) => !x.is_public)?.account_id || acc[0]?.account_id || '', date: today(), amount: '', biz: '备件', flow: '运营费用', cat: '', qty: '', staff: '', seller: '', proof: '', note: '' });
+  const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
+  const [sure, setSure] = useState(false); const [busy, setBusy] = useState(false);
+  const a = acc.find((x) => x.account_id === f.account);
+  const B = useOpts('cash_biz', classes.biz, f.biz), F = useOpts('cash_flow_out', undefined, f.flow), S = useOpts('cash_subject', classes.subject.filter((x) => x !== '退款'), f.cat);
+  const lab = (o, v) => (o.all || []).find(([k]) => String(k) === String(v))?.[1] || (String(v || '').startsWith('x:') ? String(v).slice(2) : v || '');
+  const needCat = f.flow === '运营费用'; const recBuy = f.biz === '回收' && f.flow === '采购支出';
+  const miss = [!f.account && '账户', !(Number(f.amount) > 0) && '金额', !f.biz && '业务板块', !f.flow && '收支大类', needCat && !f.cat && '科目', recBuy && !(Number(f.qty) > 0) && '数量', recBuy && !f.staff && '回收员', !f.proof && '凭证'].filter(Boolean);
+  const staffName = staff.find((e) => e.id === f.staff)?.short_name; const sellerName = customers.find((c) => c.id === f.seller)?.name;
+  const go = async () => {
+    setBusy(true);
+    try {
+      const [{ s }] = await call(role, `select app.record_expense2($1,$2) as s`, [f.account, JSON.stringify({ amount: Number(f.amount), on: f.date, biz: lab(B, f.biz), flow: lab(F, f.flow), category: needCat ? lab(S, f.cat) : '',
+        proof: f.proof, note: f.note, qty: recBuy ? Number(f.qty) : '', staff_id: recBuy ? f.staff : '', seller_id: recBuy ? f.seller : '' })]);
+      toast(s === 'approved' ? '支出已记账' : '支出已提交，等中方批'); clearKeep('cash.expense2'); refresh(); onClose();
+    } catch (e) { toast(friendlyError(e), 'err'); setSure(false); } finally { setBusy(false); }
+  };
+  return (
+    <Modal title="登记支出" wide onClose={onClose} footer={<>{miss.length > 0 && <span className="why">还差：{miss.join('、')}</span>}<button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={miss.length > 0} onClick={() => setSure(true)}>保存</button></>}>
+      <div className="stack">
+        <div className="grid2">
+          <div className="field req"><label>从哪个账户支出</label><OptChoice optKey="cash_accounts" title="资金账户" data value={f.account} onChange={(v) => set('account')(v)} options={acc.map((x) => [x.account_id, x.name])} /></div>
+          <div className="field req"><label>日期</label><DatePicker value={f.date} onChange={set('date')} /></div>
+          <div className="field req"><label>业务板块</label><OptChoice optKey="cash_biz" title="业务板块" value={f.biz} onChange={(v) => set('biz')(v)} options={classes.biz} flat /></div>
+          <div className="field req"><label>收支大类</label><OptChoice optKey="cash_flow_out" title="支出的收支大类" value={f.flow} onChange={(v) => setF((x) => ({ ...x, flow: v, cat: v === '运营费用' ? x.cat : '' }))} flat /></div>
+          {needCat && <div className="field req"><label>科目</label><OptChoice optKey="cash_subject" title="财务科目" value={f.cat} onChange={(v) => set('cat')(v)} options={classes.subject.filter((x) => x !== '退款')} /></div>}
+          {recBuy && <div className="field req"><label>数量（片）· 回收员</label><div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+            <MoneyIn className="in" inputMode="numeric" style={{ width: 90 }} placeholder="数量" value={f.qty} onChange={(e) => set('qty')(e.target.value.replace(/\D/g, ''))} />
+            <OptChoice optKey="emp_list" title="员工名单" data value={f.staff} onChange={(v) => set('staff')(v)} options={staff.map((e) => [e.id, e.short_name])} placeholder="谁收的" /></div></div>}
+          {!needCat && !recBuy && <div className="field"><label>科目</label><div className="small muted" style={{ paddingTop: 8 }}>只有「运营费用」才选科目</div></div>}
+          <div className="field req"><label>金额 {a?.currency}</label><MoneyIn className="in" inputMode="numeric" value={f.amount} onChange={(e) => set('amount')(e.target.value.replace(/[^\d.]/g, ''))} /></div>
+          {recBuy && <div className="field"><label>卖家（回收客户，可不选）</label><CustomerSelect customers={[...customers].sort((x, y) => (['recycle', 'both'].includes(y.kind) ? 1 : 0) - (['recycle', 'both'].includes(x.kind) ? 1 : 0))} value={f.seller} onChange={set('seller')} allowCreate={false} /></div>}
+          <div className="field" style={recBuy ? undefined : { gridColumn: '1 / -1' }}><label>说明（用途）</label><input className="in" value={f.note} onChange={set('note')} placeholder={recBuy ? '可不填，备注会自动写成「数量@回收员」' : '例：送货 Yango / 11 月房租'} /></div>
+        </div>
+        <div className="field req"><label>凭证（发票 / 收条 / 转账截图）</label><PhotoInput value={f.proof} onChange={set('proof')} invalid={!f.proof} /></div>
+        <div className="hint">{Number(a?.approval_over) > 0 ? `超过 ${money(a.approval_over)} 要中方批，以下直接记账。` : '目前所有支出都要中方批（审批线待中方定）。'}</div>
+      </div>
+      {sure && <Modal title="确认这笔支出" risk="yellow" onClose={() => setSure(false)} footer={<><button type="button" className="btn" onClick={() => setSure(false)}>回去改</button><button type="button" className="btn primary" disabled={busy} onClick={go}>{busy ? '记账中…' : '确认，记一笔支出'}</button></>}>
+        <dl className="kv-sure">
+          <dt>从哪个账户</dt><dd><b>{a?.name}</b></dd>
+          <dt>金额</dt><dd><b style={{ fontSize: 18 }}>{money(f.amount, a?.currency)} {a?.currency}</b></dd>
+          <dt>日期</dt><dd>{dDate(f.date)}</dd>
+          <dt>分类</dt><dd>{[lab(B, f.biz), lab(F, f.flow), needCat && lab(S, f.cat)].filter(Boolean).join(' › ')}</dd>
+          {recBuy && <><dt>回收</dt><dd>{f.qty}@{staffName}{sellerName ? ` · 卖家 ${sellerName}` : ''}</dd></>}
+          {f.note && <><dt>说明</dt><dd>{f.note}</dd></>}
+        </dl>
+      </Modal>}
     </Modal>
   );
 }

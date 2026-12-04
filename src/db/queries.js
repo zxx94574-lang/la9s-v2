@@ -395,9 +395,11 @@ where h.org_id = $1 order by ca.sort nulls last, h.kind, h.name`;
 
 export const cashMoves = `
 select m.id, m.account_id, a.name as account, a.currency, m.kind, m.amount, m.on_date, m.status, m.payer, m.ref, m.category, m.proof, m.note,
-  m.decide_note, m.source, m.created_at, m.customer_id, c.code, c.name as customer, r.rcv_no, app.move_sign(m) as sign, m.biz_type, m.flow_class
+  m.decide_note, m.source, m.created_at, m.customer_id, c.code, c.name as customer, r.rcv_no, app.move_sign(m) as sign, m.biz_type, m.flow_class,
+  m.qty, m.staff_id, se.short_name as staff, m.seller_id, sc.name as seller
 from app.cash_moves m join app.cash_accounts a on a.id = m.account_id
 left join app.customers c on c.id = m.customer_id left join app.receipts r on r.id = m.receipt_id
+left join app.employees se on se.id = m.staff_id left join app.customers sc on sc.id = m.seller_id
 where m.org_id = $1 and m.on_date between $2::date and $3::date
 order by m.on_date desc, m.created_at desc`;
 

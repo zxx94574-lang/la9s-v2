@@ -78,6 +78,9 @@ export const OPT_REG = {
 
   // ── 收款与总账 ──
   expense_cats: { title: '支出科目', home: 'cash', kind: 'opts', used: ['资金账户 · 记支出'] },
+  cash_biz: { title: '业务板块', home: 'cash', kind: 'opts', options: arr(['备件', '回收', '商企', '配件']), used: ['资金账户 · 记支出', '账户流水'] },
+  cash_flow_out: { title: '支出的收支大类', home: 'cash', kind: 'opts', options: arr(['运营费用', '采购支出']), used: ['资金账户 · 记支出'] },
+  cash_subject: { title: '财务科目（运营费用才选）', home: 'cash', kind: 'opts', options: arr(['办公费', '差旅费', '业务招待费', '生活费', '租赁费', '福利费', '本地物流费', '国际物流费', '人工成本', '维修费', '物料消耗', '其他']), used: ['资金账户 · 记支出', '账户流水'] },
   note_void_receipt: { title: '作废收款 · 原因', home: 'cash', kind: 'opts', note: true, used: ['收款作废'] },
   note_kd_recon: { title: '金蝶对不上 · 结论', home: 'cash', kind: 'opts', options: arr(['金蝶还没录，已安排补录', '系统漏做单据，已补', '金蝶录错，已让财务改', '发错编码，已做编码更正', '已盘点调整', '其他']), note: true, used: ['金蝶同步 · 对账'] },
 
