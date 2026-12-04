@@ -425,6 +425,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   // 12-04 Frank：表头 ▾ 的小菜单（照飞书：一级选做什么，筛选 / 分组再进二级面板）
   const [colMenu, setColMenu] = useState(null);   // { key, at, th }
   const [rename, setRename] = useState(null);
+  const [more, setMore] = useState(false); const [schemesKey, setSchemesKey] = useState(0); const moreBtn = useRef(null);
   const colPick = (act) => {
     const m = colMenu; const c = byKey[m.key]; setColMenu(null);
     if (act === 'asc' || act === 'desc') setSort({ key: c.key, dir: act });
@@ -835,6 +836,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   // ── column menu / filter popover ──
   const [menu, setMenu] = useState(false);
   const menuRef = useOutside(menu, () => setMenu(false));
+  const moreWrap = useOutside(more, () => setMore(false));
   const [fpop, setFpop] = useState(null); // key of open filter
   const [fpopAt, setFpopAt] = useState({ left: 0, top: 0 });
   const fRef = useOutside(!!fpop, () => setFpop(null));
@@ -993,14 +995,13 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
           {tools}
           {/* 减法巡检 A2 (11-17): 订单里的小表 (slimTools) 平时不摆筛选 / 搜索 / 筛选方案, 点右边 ⏷ 才展开; 有筛选在生效时一直显示 */}
           {(!slimTools || toolsOpen || nFilters > 0) && <>
+          <input className="in sm gf-search" placeholder={narrow ? '⌕ 搜索' : '⌕ 搜这张表'} value={gf.q || ''} onChange={(e) => setGf((g) => ({ ...g, q: e.target.value }))} />
           <button type="button" ref={panelBtn} className={`btn sm gf-keep ${liveConds.length ? 'primary' : ''}`} onClick={(e) => (panel ? setPanel(null) : openPanel(null, e.currentTarget))} title={panel ? undefined : '筛选：可以叠加多个条件'}>⏷ 筛选{liveConds.length ? ` ${liveConds.length}` : ''}</button>
           {liveConds.map((f) => <span key={f.id} className="pill blue gf-chip gf-keep" onClick={(e) => openPanel(byKey[f.key], e.currentTarget)} title="点开修改">{byKey[f.key].label}{f.op === 'in' ? '：' : f.op === 'not_in' ? ' 不是：' : f.op === 'empty' ? ' 为空' : f.op === 'not_empty' ? ' 不为空' : f.op === 'contains' ? ' 包含 ' : f.op === 'not_contains' ? ' 不包含 ' : { eq: ' = ', ne: ' ≠ ', gt: ' > ', lt: ' < ', between: ' 介于 ' }[f.op] || ' '}{['in', 'not_in'].includes(f.op) ? ((f.vals || []).length > 2 ? `${f.vals.length} 个` : (f.vals || []).join('、')) : ['empty', 'not_empty'].includes(f.op) ? '' : f.op === 'between' ? `${f.a}–${f.b}` : f.a}
             <button type="button" className="x-mini" title="去掉这个条件" onClick={(e) => { e.stopPropagation(); setFilters((cs) => cs.filter((c) => c.id !== f.id)); }}>×</button></span>)}
           <button type="button" ref={groupBtn} className={`btn sm gf-keep ${groupDefs.length ? 'primary' : ''}`} onClick={() => (gpanel ? setGpanel(null) : openGroup())}>▤ 分组{groupDefs.length ? `：${groupDefs.map((d) => byKey[d.key].label).join(' › ')}` : ''}</button>
-          <input className="in sm gf-search" placeholder={narrow ? '⌕ 搜索' : '⌕ 搜这张表（单号、名字、机型…）'} value={gf.q || ''} onChange={(e) => setGf((g) => ({ ...g, q: e.target.value }))} />
-          <Schemes id={id || 'grid'} current={{ ...gf, groups: groupDefs }} onApply={(s2) => { setFolded(new Set()); setGf({ conds: (s2.conds || []).map((c) => ({ ...c })), any: !!s2.any, q: s2.q || '', groups: (s2.groups || []).map((g) => ({ ...g })) }); }} />
-          {nFilters > 0 && <span className="pill blue">筛出 {shown.length}/{rows.length} 行</span>}
-          {(nFilters > 0 || sort) && <button type="button" className="btn sm" onClick={() => { setGf({ conds: [], any: false, q: '' }); setSort(null); }} title="清掉所有筛选和排序，回到最初的样子">↺ 清空</button>}
+          <Schemes hideButton openKey={schemesKey} anchor={moreBtn} id={id || 'grid'} current={{ ...gf, groups: groupDefs }} onApply={(s2) => { setFolded(new Set()); setGf({ conds: (s2.conds || []).map((c) => ({ ...c })), any: !!s2.any, q: s2.q || '', groups: (s2.groups || []).map((g) => ({ ...g })) }); }} />
+          {(nFilters > 0 || sort) && <button type="button" className="btn sm" onClick={() => { setGf({ conds: [], any: false, q: '' }); setSort(null); }}>{nFilters > 0 ? `${shown.length}/${rows.length} 行 · ` : ''}↺ 清空</button>}
           </>}
 
           {rowActions?.length > 0 && (actRow ? (
@@ -1019,8 +1020,8 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
             </span>
           )}
           {(undo.length > 0 || redo.length > 0) && <span className="row" style={{ gap: 4 }}>
-            <button type="button" className="btn sm" disabled={!undo.length} onClick={doUndo} title="⌘Z · 一步一步退回到最开始">↶ 撤销{undo.length ? ` ${undo.length}` : ''}</button>
-            <button type="button" className="btn sm" disabled={!redo.length} onClick={doRedo} title="⌘⇧Z">↷ 重做</button></span>}
+            <button type="button" className="btn sm icon-btn" disabled={!undo.length} onClick={doUndo} aria-label="撤销">↶</button>
+            <button type="button" className="btn sm icon-btn" disabled={!redo.length} onClick={doRedo} aria-label="重做">↷</button></span>}
           {colSel.size > 0 && <span className="row colsel-bar" style={{ gap: 4 }}>
             <span className="pill blue">选中 {colSel.size} 列</span>
             {colSel.size > 1 && <span className="small muted hide-m">拖其中一列的 ⠿ = 整块一起挪</span>}
@@ -1028,11 +1029,16 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
             <button type="button" className="btn sm ghost" onClick={() => { setColSel(new Set()); setSel(null); }}>取消</button></span>}
           {sel && <button type="button" className="btn sm" onClick={async () => { const n = await copySel(true); flash(n < 0 ? '浏览器不让复制' : `已复制 ${n} 行（含表头）`); }}>复制所选</button>}
           {onDelete && !checkedRows.length && delRows.length > 0 && <button type="button" className="btn sm danger" title="删掉选中的行（勾选的行，或点行号选中的行）；删错了可撤销" onClick={() => { const rs = delRows; setSel(null); if (selectable?.onChange) selectable.onChange(new Set()); onDelete(rs[0], shown.indexOf(rs[0]), rs); }}>🗑 删 {delRows.length} 行</button>}
-          {vis.some(isFill) && <span className="hide-m"><Info>这张表可以像 Excel 一样用：⌘/Ctrl+V 粘贴整列 · ⌘/Ctrl+D 向下填充 · ⌘Z 撤销 · 拖表头边线调宽、双击自适应。</Info></span>}
           {slimTools && !toolsOpen && nFilters === 0 && <button type="button" className="btn sm ghost" title="筛选 / 搜索这张表" aria-label="筛选 / 搜索这张表" onClick={() => setToolsOpen(true)}>⏷</button>}
-          {canExport && (!slimTools || toolsOpen) && <button type="button" className="btn sm hide-m" title="把现在看到的行和列导出成 Excel（筛选 / 隐藏列之后的样子）；会记一条导出记录" onClick={exportXlsx}>⇩ 导出</button>}
           <span style={{ position: 'relative' }} ref={menuRef}>
-            <button type="button" className="btn sm" onClick={() => setMenu(!menu)}>☷ 列</button>
+            <span ref={moreWrap}><button type="button" ref={moreBtn} className={`btn sm icon-btn ${more || menu ? 'on' : ''}`} aria-label="更多" onClick={() => { if (menu) setMenu(false); else setMore(!more); }}>⋯</button>
+            {more && <div className="menu more-menu grid-more" onClick={(e) => e.stopPropagation()}>
+              {(!slimTools || toolsOpen) && <button type="button" className="mi" onClick={() => { setMore(false); setSchemesKey((x) => x + 1); }}>☆ 筛选方案</button>}
+              {canExport && <button type="button" className="mi" onClick={() => { setMore(false); exportXlsx(); }}>⇩ 导出 Excel</button>}
+              <button type="button" className="mi" onClick={() => { setMore(false); setMenu(true); }}>☷ 显示哪些列 · 对齐</button>
+              {table && app.role === 'admin' && <button type="button" className="mi" onClick={() => { setMore(false); setOptOpen(true); }}>⚙ 加列 / 选项设置</button>}
+              <div className="small muted" style={{ padding: '6px 10px 2px', whiteSpace: 'normal', maxWidth: 240, borderTop: '1px solid var(--line-2)', marginTop: 4 }}>像 Excel 一样：⌘V 粘贴整列、⌘D 向下填充、⌘Z 撤销、⌘⇧Z 重做；拖表头边线调宽，双击自适应。</div>
+            </div>}</span>
             {menu && (
               <div className="menu" style={{ right: 0, top: '110%' }}>
                 {layout.order.map((k) => byKey[k] && (
@@ -1047,7 +1053,6 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
               </div>
             )}
           </span>
-          {table && app.role === 'admin' && <button type="button" className="gear-btn" title="这张表的选项设置：加自己的列（单选 / 文本 / 日期 / 数字）、改选项和颜色" aria-label="选项设置" onClick={() => setOptOpen(true)}>⚙</button>}
         </div>
       )}
       {false && narrow && <div className="gc-switch"><span className="seg sm"><button type="button" className={(cardPref ?? autoCards) ? 'on' : ''} onClick={() => pickCards(true)}>卡片</button><button type="button" className={(cardPref ?? autoCards) ? '' : 'on'} onClick={() => pickCards(false)}>表格</button></span></div>}

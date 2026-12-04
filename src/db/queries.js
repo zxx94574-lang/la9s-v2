@@ -450,7 +450,9 @@ select e.*, e.joined_on::text as joined, e.resigned_on::text as resigned,
   (select count(*) from app.customers c where c.owner_employee_id = e.id and c.status = 'active') as customers,
   (select count(*) from app.employee_files f where f.employee_id = e.id and f.removed_at is null) as files,
   (e.ext_ref is null and e.full_name is null and exists (select 1 from app.members m where m.employee_id = e.id)) as is_account
-from app.v_employees_full e where e.org_id = $1 order by e.active desc, e.department, e.short_name`;
+from app.v_employees_full e where e.org_id = $1
+  and not exists (select 1 from app.employees d where d.id = e.id and d.deleted_at is not null)   -- 12-04：删掉（收起来）的不列
+order by e.active desc, e.department, e.short_name`;
 export const employeeFiles = `
 select id, kind, name, mime, data, w, h, created_at from app.employee_files where employee_id = $1 and removed_at is null order by created_at, name`;
 export const payrollMonths = `

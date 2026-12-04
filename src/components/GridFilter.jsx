@@ -79,7 +79,7 @@ export function FilterPanel({ at, cols, isNum, optionsOf, conds, setConds, any, 
 }
 
 // 筛选方案: 自己的存在本机 (这个岗位下), 可改名 / 拖动排序 / 置顶; 中方可以把自己的某个方案推成「公司共用」(所有人能用、不能改)
-export function Schemes({ id, current, onApply }) {
+export function Schemes({ id, current, onApply, hideButton, openKey, anchor }) {
   const { org, role, toast, refresh } = useApp() || {};
   const key = `la9s.gs.${role}.${id}`;
   const [mine, setMine] = useState(() => { try { return JSON.parse(localStorage.getItem(key) || '[]'); } catch { return []; } });
@@ -89,10 +89,13 @@ export function Schemes({ id, current, onApply }) {
   const save = (next) => { setMine(next); try { localStorage.setItem(key, JSON.stringify(next)); } catch { /* 存不了就只在这次有效 */ } };
   const sorted = [...mine].sort((a, b) => (b.pin ? 1 : 0) - (a.pin ? 1 : 0));
   const share = async (s, on) => { try { const next = on ? [...shared.filter((x) => x.name !== s.name), { name: s.name, conds: s.conds, any: s.any, q: s.q, groups: s.groups || [] }] : shared.filter((x) => x.name !== s.name); await call(role, `select app.set_org_setting($1,$2,$3)`, [org, 'filter_schemes:' + id, JSON.stringify(next)]); toast(on ? `「${s.name}」已推给所有人` : `已取消共用「${s.name}」`); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
-  const show = () => { const r = btn.current.getBoundingClientRect(); setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - 348)), top: r.bottom + 4 }); setOpen(true); };
+  // 12-04：按钮收进表格右上角「⋯」里 —— 从那里点开（openKey 变一次 = 开一次），贴着「⋯」出现
+  useEffect(() => { if (openKey) show(); }, [openKey]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const show = () => { const r = (hideButton ? anchor?.current : btn.current)?.getBoundingClientRect() || { left: 16, bottom: 120 }; setAt({ left: Math.max(8, Math.min(r.left, window.innerWidth - 348)), top: r.bottom + 4 }); setOpen(true); };
+  useEffect(() => { if (openKey) show(); }, [openKey]);   // eslint-disable-line react-hooks/exhaustive-deps
   const has = (current.conds || []).some(condReady) || current.q || (current.groups || []).length;
   return (<>
-    <button type="button" ref={btn} className="btn sm gf-keep" onClick={() => (open ? setOpen(false) : show())}>☆ 筛选方案{mine.length + shared.length ? `（${mine.length + shared.length}）` : ''}</button>
+    {!hideButton && <button type="button" ref={btn} className="btn sm gf-keep" onClick={() => (open ? setOpen(false) : show())}>☆ 筛选方案{mine.length + shared.length ? `（${mine.length + shared.length}）` : ''}</button>}
     {open && at && createPortal(
       <div className="menu gf-schemes gf-keep" ref={ref} style={{ position: 'fixed', left: at.left, top: at.top, width: 340, zIndex: 430 }}>
         {shared.length > 0 && <><div className="gf-sub">公司共用</div>{shared.map((s) => <div key={'s' + s.name} className="row" style={{ gap: 4 }}><button type="button" className="mi grow" onClick={() => { onApply(s); setOpen(false); }}><span>🏢 {s.name}</span></button>{role === 'admin' && <button type="button" className="btn sm ghost" title="取消共用" onClick={() => share(s, false)}>✕</button>}</div>)}</>}

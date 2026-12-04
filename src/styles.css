@@ -2792,3 +2792,7 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .colmenu .cm-sw.on i{left:14px}
 .colmenu .cm-sub{font-size:12px;color:var(--muted);padding:6px 10px 2px}
 .colmenu .cm-hidden{color:#5b6b82}
+/* 12-04 表格工具条瘦身：不常用的收进右边「⋯」 */
+.grid-tools .icon-btn{min-width:32px;padding:0 8px;font-size:16px;line-height:1}
+.grid-tools .icon-btn.on{background:var(--brand-soft);color:var(--brand)}
+.menu.grid-more{right:0;left:auto;top:calc(100% + 4px);min-width:200px;padding:6px}

@@ -13,6 +13,7 @@ import * as Q from '../db/queries.js';
 import { useApp, useData, Pill, Modal, Drawer, DatePicker, MonthPicker, Thumb, FileDrop , PhoneInput, phoneValid, Choice, Info, Assumed, FRow, ConfirmBtn } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import OptionBoard from '../components/OptionBoard.jsx';
+import { OptNote } from '../components/Opts.jsx';
 import { customerOptions } from '../lib/customerOptions.js';
 import { ROLE_LABELS, hasAny } from '../lib/domain.js';
 import { staffOptions, optLabel, SYS_ROLES } from '../lib/staffOptions.js';
@@ -58,6 +59,17 @@ function StaffTable({ staff, opts }) {
   const [show, setShow] = useState('active');
   const [edit, setEdit] = useState(null);
   const R = usePwReveal(); const [viewers, setViewers] = useState(false);
+  // 12-04 Frank：员工档案能删行（上系统前离职的不追究）。删 = 收起来：老单据里名字照样显示，名下客户进待认领，账号锁住；删错了点「撤销」
+  const [delAsk, setDelAsk] = useState(null); const [delWhy, setDelWhy] = useState(''); const [lastDel, setLastDel] = useState(null);
+  const doDelete = async () => {
+    const ids = delAsk.map((e) => e.id);
+    try { const [{ n }] = await call(role, `select app.delete_employees($1,$2::uuid[],$3) as n`, [org, `{${ids.join(',')}}`, delWhy || null]); setLastDel({ ids, names: delAsk.map((e) => e.short_name || e.full_name) }); setDelAsk(null); setDelWhy(''); toast(`已删 ${n} 人`); refresh(); }
+    catch (err) { toast(friendlyError(err), 'err'); }
+  };
+  const undoDelete = async () => {
+    try { await call(role, `select app.restore_employees($1,$2::uuid[])`, [org, `{${lastDel.ids.join(',')}}`]); toast(`已撤销，${lastDel.names.join('、')} 回来了`); setLastDel(null); refresh(); }
+    catch (err) { toast(friendlyError(err), 'err'); }
+  };
   const people = staff.filter((e) => !e.is_account);
   const accounts = staff.filter((e) => e.is_account);
   const rows = people.filter((e) => (show === 'all' ? true : show === 'active' ? e.active : !e.active));
@@ -114,8 +126,10 @@ function StaffTable({ staff, opts }) {
   ];
   return (
     <>
+      {lastDel && <div className="banner info row" style={{ gap: 8, margin: '0 14px 8px' }}><span className="grow">已删：{lastDel.names.join('、')}（名下客户进了待认领，老单据里名字照样显示）</span><button type="button" className="btn sm primary" onClick={undoDelete}>撤销</button><button type="button" className="btn sm ghost" onClick={() => setLastDel(null)}>知道了</button></div>}
       <Grid id="staff4" table="employees" columns={cols} rows={rows} onRowClick={(e) => setEdit(e)} empty="没有员工"
         foot={(rs) => ({ short_name: `${rs.length} 人` })}
+        onDelete={role === 'admin' ? (e, i, rs) => setDelAsk((rs || [e]).filter((x) => x.id)) : undefined}
         tools={<>
           <div className="chips">{[['active', `在职 ${people.filter((e) => e.active).length}`], ['inactive', `离职 ${people.filter((e) => !e.active).length}`], ['all', '全部']].map(([k, l]) =>
             <button type="button" key={k} className={`chip ${show === k ? 'on' : ''}`} onClick={() => setShow(k)}>{l}</button>)}</div>
@@ -127,6 +141,14 @@ function StaffTable({ staff, opts }) {
       {edit && <EmpModal e={edit} opts={opts} onClose={() => setEdit(null)} />}
       {R.modal}
       {viewers && <PwViewers onClose={() => setViewers(false)} />}
+      {delAsk && <Modal risk="yellow" title={`删掉 ${delAsk.length} 个员工`} onClose={() => setDelAsk(null)}
+        footer={<><button type="button" className="btn" onClick={() => setDelAsk(null)}>先不删</button><button type="button" className="btn danger" onClick={doDelete}>删掉</button></>}>
+        <div className="stack">
+          <div><b>{delAsk.map((e) => e.short_name || e.full_name).join('、')}</b></div>
+          <div className="small">删了以后员工档案里不再显示；他经手过的老单据、打卡、工资里名字照样在；名下客户进「待认领」；账号锁住登不进来。删错了马上能撤销。</div>
+          <OptNote optKey="emp_delete" title="删员工的原因" options={['上系统前就离职了', '录错了 / 重复的', '其他']} value={delWhy} onChange={setDelWhy} />
+        </div>
+      </Modal>}
     </>
   );
 }
