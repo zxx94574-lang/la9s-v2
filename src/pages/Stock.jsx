@@ -30,7 +30,9 @@ export default function Stock() {
   const [sf, setSf] = useState('');   // 11-25 顶上小总览点了筛：预占的 / 断货的
   const rows0 = useMemo(() => (data || []).filter((r) => (wh === 'all' || (wh === 'local' ? r.warehouse_kind === 'local' : r.warehouse_kind !== 'local'))
     && (!text || [r.code, r.model, r.category, r.bin, ...(r.shared_models || [])].some((x) => String(x || '').toUpperCase().includes(text.toUpperCase())))), [data, wh, text]);
-  const SF = { res: (r) => Number(r.qty_reserved) > 0, out: (r) => Number(r.qty_available) <= 0, ok: (r) => Number(r.qty_available) > 0 };
+  const nLv = (ks) => { const m = {}; rows0.forEach((r) => { m[r.product_id] = (m[r.product_id] || 0) + Math.max(0, Number(r.qty_available) || 0); }); return Object.entries(m).filter(([id, a]) => ks.includes(stockLevel(a, lv?.tr?.[id], lv?.low)[0])).length; };
+  const SF0 = hq ? { soon: (r) => lvOf(r)[0] === 'soon', none: (r) => lvOf(r)[0] === 'none' } : {};
+  const SF = { ...SF0, res: (r) => Number(r.qty_reserved) > 0, out: (r) => Number(r.qty_available) <= 0, ok: (r) => Number(r.qty_available) > 0 };
   const rows = useMemo(() => (sf ? rows0.filter(SF[sf]) : rows0), [rows0, sf]);   // eslint-disable-line react-hooks/exhaustive-deps
   const s0 = (f) => rows0.reduce((a, r) => a + Number(r[f]), 0);
   const s = (f) => rows.reduce((a, r) => a + Number(r[f]), 0);
@@ -63,9 +65,9 @@ export default function Stock() {
         </div>
       </div>
       {hq ? <SumBar items={[
-        { k: '编码', v: qty(new Set(rows0.map((r) => r.product_id)).size), unit: '个' },
-        { k: '有货', v: qty(rows0.filter(SF.ok).length), unit: '行', on: sf === 'ok', onClick: () => setSf(sf === 'ok' ? '' : 'ok') },
-        { k: '没货（含即将到货）', v: qty(rows0.filter(SF.out).length), unit: '行', tone: rows0.some(SF.out) ? 'red' : null, on: sf === 'out', onClick: () => setSf(sf === 'out' ? '' : 'out') },
+        { k: '可用机型', v: qty(nLv(['ok', 'low'])), unit: '个', sub: '现在有货', on: sf === 'ok', onClick: () => setSf(sf === 'ok' ? '' : 'ok') },
+        { k: '即将到货', v: qty(nLv(['soon'])), unit: '个', sub: '现在没有，在路上', on: sf === 'soon', onClick: () => setSf(sf === 'soon' ? '' : 'soon') },
+        { k: '无货', v: qty(nLv(['none'])), unit: '个', tone: nLv(['none']) ? 'red' : null, on: sf === 'none', onClick: () => setSf(sf === 'none' ? '' : 'none') },
       ]} /> : <SumBar items={[
         { k: '编码', v: qty(new Set(rows0.map((r) => r.product_id)).size), unit: '个', sub: `${rows0.length} 行（同一编码在几个仓算几行）` },
         { k: '实存', v: qty(s0('qty_on_hand')), unit: '片' },

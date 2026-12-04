@@ -1,4 +1,5 @@
 import { submitDecision } from '../lib/decision.js';
+import { hideQty } from '../lib/stockLevel.js';
 import { baseOf, regBase } from '../lib/optRegistry.js';
 import { RuleGear } from '../components/Rules.jsx';
 import { DocSettings } from '../components/SettingsPanels.jsx';
@@ -45,6 +46,7 @@ function baseCols({ price, cur, extra = [] }) {
 
 // ───────────────────────── ① 报价 ─────────────────────────
 export function QuotePanel({ deal, lines, catalog, categories, act, role }) {
+  const hq = hideQty(role);   // 12-04：不能看片数的岗位只看 有货 / 不够 / 没货
   const { toast } = useApp();
   const [edit, setEdit] = useState(null);
   const [errs, setErrs] = useState(false);
@@ -58,7 +60,7 @@ export function QuotePanel({ deal, lines, catalog, categories, act, role }) {
   // 打开这一步就记时间: 未处理报价提醒从 5 分钟一次变 10 分钟一次 (Frank 11-07)
   React.useEffect(() => { if (deal.status === 'quoted' && can(role, 'hotline_confirm')) call(role, `select app.mark_hotline_opened($1)`, [deal.id]).catch(() => {}); }, [deal.id, deal.status, role]);
   const cols = baseCols({ price, cur, extra: [
-    { key: 'qty_available', label: '可售', w: 120, render: (l) => (l.product_id ? <span><b style={{ color: N(l.qty_available) < N(l.qty_req) && editable ? 'var(--red)' : '' }}>{qty(l.qty_available)}</b>{editable && N(l.qty_req) > Math.max(N(l.qty_available), 0) && <span className="pill amber" style={{ marginLeft: 4 }} title="差的已自动记进未满足需求">缺 {qty(N(l.qty_req) - Math.max(N(l.qty_available), 0))}</span>}</span> : '—') },
+    { key: 'qty_available', label: hq ? '有没有货' : '可售', w: 120, render: (l) => (!l.product_id ? '—' : hq ? (() => { const a = Math.max(0, N(l.qty_available)); const short = N(l.qty_req) > a; return <span className={`pill ${a <= 0 ? 'red' : short ? 'amber' : 'green'}`} title={short && a > 0 ? '不够客户要的数，差的已自动记进未满足需求' : ''}>{a <= 0 ? '没货' : short ? `不够，只能先给 ${qty(a)}` : '有货'}</span>; })() : <span><b style={{ color: N(l.qty_available) < N(l.qty_req) && editable ? 'var(--red)' : '' }}>{qty(l.qty_available)}</b>{editable && N(l.qty_req) > Math.max(N(l.qty_available), 0) && <span className="pill amber" style={{ marginLeft: 4 }} title="差的已自动记进未满足需求">缺 {qty(N(l.qty_req) - Math.max(N(l.qty_available), 0))}</span>}</span>) },
     { key: 'qty_req', label: '需求数量', w: 80, render: (l) => <b>{qty(l.qty_req)}</b> },
   ] });
   if (price) cols.push({ key: 'amount', label: `金额 ${cur}`, w: 110, value: (l) => N(l.qty_req) * N(l.unit_price), render: (l) => <b>{money(N(l.qty_req) * N(l.unit_price), cur)}</b> });

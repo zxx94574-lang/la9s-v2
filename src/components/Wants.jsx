@@ -1,5 +1,6 @@
 // 0078 想要 + 到货分配: 客户只登记想要 (型号 + 大概多少), 有效期默认 14 天; 货到了热线先问「还要吗」, 还要的才进分配; 中方填每人分多少 → 热线电话名单
 import { hasAny } from '../lib/domain.js';
+import { hideQty } from '../lib/stockLevel.js';
 import React, { useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -14,6 +15,7 @@ const ST = { open: ['还没问', 'gray'], yes: ['还要', 'green'], no_answer: [
 const SRC = { manual: '登记的', order_short: '下单没供够', inquiry: '询单', call: '回访' };
 
 export function WantsBoard() {
+  const hq = hideQty(useApp().role);
   const { org, role, toast, tick, refresh } = useApp();
   const admin = role === 'admin';
   const staff = hasAny(role, ['hotline', 'sales', 'manager', 'sales_manager']);
@@ -47,7 +49,7 @@ export function WantsBoard() {
           { key: 'customer_name', label: '客户', w: 150, render: (w) => <CustLink id={w.customer_id} name={w.customer_name} /> },
           { key: 'model', label: '型号', w: 130, render: (w) => (w.product_id ? <ModelLink id={w.product_id} model={w.model} /> : <>{w.model} <span className="pill amber">没编码</span></>) },
           { key: 'qty', label: '大概要', w: 80, num: true },
-          { key: 'avail', label: '现在可售', w: 90, num: true, render: (w) => (Number(w.avail) > 0 ? <span className="pill green">{qty(w.avail)}</span> : <span className="muted">0</span>) },
+          { key: 'avail', label: '现在可售', w: 90, num: true, render: (w) => (Number(w.avail) > 0 ? <span className="pill green">{hq ? (Number(w.avail) >= 50 ? '有货' : '少量') : qty(w.avail)}</span> : <span className="muted">{hq ? '没货' : 0}</span>) },
           { key: 'status', label: '问了没', w: 90, render: (w) => <span className={`pill ${ST[w.status]?.[1]}`}>{ST[w.status]?.[0]}</span> },
           { key: 'days_left', label: '还剩', w: 80, render: (w) => (w.days_left < 0 ? <span className="pill gray">过期</span> : <span className={`pill ${w.days_left <= 3 ? 'amber' : 'gray'}`}>{w.days_left} 天</span>) },
           { key: 'source', label: '从哪来', w: 100, render: (w) => SRC[w.source] || w.source },
@@ -97,6 +99,7 @@ function CheckWant({ w, onClose, onOk }) {
 }
 
 function Allocate({ rows, onClose, onOk }) {
+  const hq = hideQty(useApp().role);
   const [v, setV] = useState(() => Object.fromEntries(rows.map((w) => [w.id, String(Math.min(w.qty, Number(w.avail) || 0) || '')])));
   const [note, setNote] = useState('');
   const by = {}; for (const w of rows) (by[w.model] ||= []).push(w);
@@ -107,7 +110,7 @@ function Allocate({ rows, onClose, onOk }) {
       {Object.entries(by).map(([model, ws]) => {
         const left = Number(ws[0].avail) - ws.reduce((a, w) => a + (Number(v[w.id]) || 0), 0);
         return (<div key={model} className="card" style={{ marginBottom: 8 }}>
-          <div className="card-h"><h2>{model}</h2><span className="small muted">可售 {qty(ws[0].avail)}</span><span className="grow" /><Pill tone={left < 0 ? 'red' : 'gray'}>{left < 0 ? `超了 ${qty(-left)}` : `还剩 ${qty(left)}`}</Pill></div>
+          <div className="card-h"><h2>{model}</h2><span className="small muted">{hq ? '' : `可售 ${qty(ws[0].avail)}`}</span><span className="grow" /><Pill tone={left < 0 ? 'red' : 'gray'}>{left < 0 ? `超了 ${qty(-left)}` : hq ? '够分' : `还剩 ${qty(left)}`}</Pill></div>
           {ws.map((w) => <div key={w.id} className="orow" style={{ gridTemplateColumns: '1fr auto auto' }}><span><CustLink id={w.customer_id} name={w.customer_name} /> <span className="small muted">要 {qty(w.qty)}</span></span><span className="small">分</span>
             <MoneyIn className="in" style={{ width: 90 }} value={v[w.id]} onChange={(e) => setV({ ...v, [w.id]: e.target.value })} /></div>)}
         </div>);

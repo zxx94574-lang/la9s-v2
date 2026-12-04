@@ -64,6 +64,7 @@ const P = {
   settings_thresholds: [],      // 改价预警阈值：只中方
   quote_price: [],              // 11-09: 报价时直接改价 (不用审批, 手改留痕 + 提示): 只中方
   quote_price_request: ['hotline', 'manager', 'sales'],   // 11-09 13:51: 员工报价时申请改价 → 中方审批, 批了才能下推
+  see_stock_qty: ['manager', 'picker', 'finance', 'cn_support', 'cn_business', 'cn_finance'],   // 12-04 Frank：看库存片数；其余岗位（销售 / 销售主管 / 热线 / 回收…）只看 有货 / 少量 / 即将到货 / 无货
   see_cost: [],                 // 11-09: 看成本 / 全部档位价格: 只中方
   see_tier_price: ['hotline', 'manager', 'sales', 'finance'],   // 11-09: 点型号看这单客户档位的价
   step_people: [],              // 11-09: 设置找货人 / 复核人候选

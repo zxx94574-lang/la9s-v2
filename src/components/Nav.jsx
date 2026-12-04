@@ -4,7 +4,7 @@
 import React, { useState } from 'react';
 import { call } from '../db/client.js';
 import { resetPeriods, useApp, Modal, SortList } from './ui.jsx';
-import { ROLES, hasAny } from '../lib/domain.js';
+import { ROLES, hasAny, can } from '../lib/domain.js';
 import { t } from '../lib/i18n.js';
 import { friendlyError } from '../lib/format.js';
 import { TabOrderGear, orderBy } from './TabOrder.jsx';
@@ -105,6 +105,7 @@ export function buildNav(cfg, role) {
 }
 export const myNavHide = () => { try { return JSON.parse(localStorage.getItem('la9s.nav.mine') || '[]'); } catch { return []; } };
 export function visibleTo(route, role, cfg) {
+  if (route === 'bins' && !can(role, 'see_stock_qty')) return false;   // 库位图 / 盘点全是片数：不能看片数的岗位没有这一页
   if (role !== 'admin' && (cfg?.hidden || []).includes(route)) return false;
   const roles = cfg?.roles?.[route] || ITEMS[route][3];
   const portal = route.startsWith('p/');
