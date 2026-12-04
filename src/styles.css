@@ -2772,3 +2772,17 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .pwcell{display:inline-flex;align-items:center;gap:6px;letter-spacing:2px;color:var(--muted)}
 .pwcell-eye{display:inline-grid;place-items:center;width:26px;height:26px;border:0;border-radius:6px;background:transparent;color:var(--brand);cursor:pointer;letter-spacing:0}
 .pwcell-eye:hover{background:#eef4fd}
+/* 12-04 表头 ▾ 小菜单（照飞书） */
+.menu.colmenu{min-width:230px;padding:6px}
+.colmenu .cm-sec{display:flex;flex-direction:column;padding:2px 0}
+.colmenu .cm-sec + .cm-sec{border-top:1px solid var(--line-2);margin-top:4px;padding-top:6px}
+.colmenu button.mi{gap:10px;padding:7px 10px;font-size:14px;color:var(--ink)}
+.colmenu button.mi svg{color:#5b6b82;flex:none}
+.colmenu button.mi.on{color:var(--brand)}
+.colmenu button.mi.on svg{color:var(--brand)}
+.colmenu .cm-ok{color:var(--brand);font-weight:600}
+.colmenu .cm-more{color:var(--muted);font-size:16px}
+.grid .funnel.open{color:var(--brand);background:var(--brand-soft)}
+/* 电脑上：表头菜单里「钉在最左边」了才冻结（手机上第一列一直钉着，见上面 760px 那段） */
+.grid.has-upin .t th.pin, .grid.has-upin .t td.pin { position: sticky; left: var(--rh, 40px); z-index: 2; background: #fff; box-shadow: 4px 0 8px -6px #0f2a5240; }
+.grid.has-upin .t thead th.pin { background: #f7f8fa; z-index: 7; }

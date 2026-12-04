@@ -137,3 +137,41 @@ export function GroupPanel({ at, cols, groups, setGroups, onClose, schemes }) {
         {groups.length > 0 && <button type="button" className="btn sm ghost" onClick={() => setGroups([])}>不分组</button>}<span className="grow" />{schemes}</div>
     </div>, document.body);
 }
+
+// 12-04 Frank：表头 ▾ = 先出一张小菜单（照飞书），点了再进二级（筛选面板 / 分组面板），常用的一下就做完
+const I = {
+  asc: 'M7 4v16M3 8l4-4 4 4M14 6h7M14 12h5M14 18h3', desc: 'M7 4v16M3 16l4 4 4-4M14 6h3M14 12h5M14 18h7',
+  filter: 'M3 5h18l-7 8v6l-4-2v-4z', group: 'M4 5h16M4 12h16M4 19h16M8 5v14', copy: 'M8 8h11v12H8zM5 16V4h11',
+  fit: 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4', pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7', hide: 'M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c6 0 9 6 9 6a15 15 0 0 1-3 3.6M6.6 6.6C4.1 8.2 3 12 3 12s3 6 9 6c1.6 0 3-.4 4.2-1',
+  x: 'M6 6l12 12M18 6L6 18',
+};
+const Ico = ({ d }) => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
+export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, onPick, onClose }) {
+  const ref = usePop(true, onClose); usePopBus(true, onClose);
+  const place = usePlace(ref, at, []);
+  const it = (k, icon, label, extra) => <button type="button" key={k} className={`mi ${extra?.on ? 'on' : ''} ${extra?.danger ? 'danger' : ''}`} onClick={() => { onPick(k); }}><Ico d={I[icon]} /><span className="grow">{label}</span>{extra?.on && <span className="cm-ok">✓</span>}{extra?.more && <span className="cm-more">›</span>}</button>;
+  const can = { sort: col.sortable !== false, filter: col.filterable !== false };
+  return createPortal(
+    <div className="menu colmenu gf-keep" ref={ref} style={place} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      {can.sort && <div className="cm-sec">
+        {it('asc', 'asc', '升序（小 → 大）', { on: sort?.key === col.key && sort.dir === 'asc' })}
+        {it('desc', 'desc', '降序（大 → 小）', { on: sort?.key === col.key && sort.dir === 'desc' })}
+        {sort?.key === col.key && it('unsort', 'x', '取消排序')}
+      </div>}
+      {can.filter && <div className="cm-sec">
+        {it('filter', 'filter', `按「${col.label}」筛选`, { more: true, on: filtered })}
+        {filtered && it('unfilter', 'x', '清掉这一列的筛选')}
+      </div>}
+      {can.filter && <div className="cm-sec">
+        {it('group', 'group', `按「${col.label}」分组`, { on: firstGroup })}
+        {it('groups', 'group', '分组设置', { more: true })}
+        {grouped && it('ungroup', 'x', '取消分组')}
+      </div>}
+      <div className="cm-sec">
+        {it('copy', 'copy', '复制整列')}
+        {it('fit', 'fit', '自适应列宽')}
+        {pinned ? it('unpin', 'pin', '取消钉住', { on: true }) : it('pin', 'pin', '钉在最左边')}
+      </div>
+      <div className="cm-sec">{it('hide', 'hide', '隐藏这一列')}</div>
+    </div>, document.body);
+}

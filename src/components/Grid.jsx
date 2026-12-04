@@ -105,7 +105,7 @@ function passes(c, row, f) {
 //  · onChange 在「保存」时才调一次 (不是每敲一个字), 页面在 onChange 里直接写库 = 改一格存一格
 //  · ⌘C 复制选中那块 (制表符表格); ⌘V 只填进选中区域: 选一格 → 从这格铺整块, 选一片 → 只填这一片, 剪贴板不够就重复铺满
 //  · Delete 清空选中的可编辑格; 点行号选整行; onReorder(fromRow, toRow) 时左侧出现 ⋮⋮ 拖动手柄
-import { FilterPanel, GroupPanel, GROUP_MAX, Schemes, newCond, condReady, splitVals } from './GridFilter.jsx';
+import { FilterPanel, GroupPanel, ColMenu, GROUP_MAX, Schemes, newCond, condReady, splitVals } from './GridFilter.jsx';
 const LAST_COPY = { out: '', raw: '' };   // 最近一次从表格复制的内容: out = 带行号 (给 Excel), raw = 不带 (表格内粘贴)
 
 // 拖列 / 拖行时鼠标靠近边缘自动滚 (Frank 11-13 295): 横向滚表格, 纵向滚表格自己 (有限高时) 再滚页面
@@ -418,6 +418,23 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const optionsOf = (c) => { const set = new Set(); for (const r of rows) for (const v of splitVals(cellValue(c, r))) set.add(v); return [...set].sort((a, b) => a.localeCompare(b, 'zh-CN', { numeric: true })); };
   const filterCols = vis.concat(layout.order.filter((k) => layout.hidden.includes(k) && byKey[k]).map((k) => byKey[k])).filter((c) => c.label && c.filterable !== false);
   const toggleSort = (k) => setSort((s) => (!s || s.key !== k ? { key: k, dir: 'asc' } : s.dir === 'asc' ? { key: k, dir: 'desc' } : null));
+  // 12-04 Frank：表头 ▾ 的小菜单（照飞书：一级选做什么，筛选 / 分组再进二级面板）
+  const [colMenu, setColMenu] = useState(null);   // { key, at, th }
+  const colPick = (act) => {
+    const m = colMenu; const c = byKey[m.key]; setColMenu(null);
+    if (act === 'asc' || act === 'desc') setSort({ key: c.key, dir: act });
+    else if (act === 'unsort') setSort(null);
+    else if (act === 'filter') openPanel(c, m.th);
+    else if (act === 'unfilter') setFilters((cs) => cs.filter((x) => x.key !== c.key));
+    else if (act === 'group') setGroups([{ key: c.key, dir: 'asc' }, ...groupDefs.filter((g) => g.key !== c.key)].slice(0, GROUP_MAX));
+    else if (act === 'groups') { setPanel(null); setGpanel(anchorAt(m.th)); }
+    else if (act === 'ungroup') setGroups([]);
+    else if (act === 'copy') { const txt = [c.label, ...shown.map((r) => { const v = cellValue(c, r); return v == null ? '' : String(v).replace(/\t|\n/g, ' '); })].join('\n'); copyToClipboard(txt).then((ok) => flash(ok ? `已复制「${c.label}」${shown.length} 行` : '复制不了')); }
+    else if (act === 'fit') autoFit({ preventDefault() {}, stopPropagation() {} }, c.key);
+    else if (act === 'pin') { choosePin(c.key); setLayout((l) => ({ ...l, order: [c.key, ...l.order.filter((k) => k !== c.key)] })); }   // 电脑上：挪到最左并冻结
+    else if (act === 'unpin') { setUserPin(null); try { localStorage.removeItem('la9s.gpin.' + id); } catch { /* ignore */ } }
+    else if (act === 'hide') toggleCol(c.key);
+  };
 
   const editFor = (r, ci) => (shown[r] ? vis[ci]?.edit?.(shown[r], r) : undefined);   // 行被外面删掉了 (例: 提交后清空) 时, 选中 / 编辑的格子还指着旧行号
   // ── 格子编辑状态 (11-07): editing = {r, c, draft} ──
@@ -928,7 +945,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const widthStyle = (c) => { const w = layout.widths[c.key]; return w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: c.w, maxWidth: Math.max(c.w * 2.5, 220) }; };
 
   return (
-    <div id={gid} className="grid" style={{ '--cell-px': `${PAD_PX[gridAlign().pad] ?? 10}px` }} onKeyDown={onKeyDown} onPaste={onPaste}>
+    <div id={gid} className={`grid ${userPin ? 'has-upin' : ''}`} style={{ '--cell-px': `${PAD_PX[gridAlign().pad] ?? 10}px` }} onKeyDown={onKeyDown} onPaste={onPaste}>
       {selStats && createPortal(<div className="sel-stats" role="status">{selStats.nums > 0 && <><span>平均值 <b>{fmtStat(selStats.sum / selStats.nums)}</b></span><i /></>}<span>计数 <b>{selStats.count}</b></span>{selStats.nums > 0 && <><i /><span>求和 <b>{fmtStat(selStats.sum)}</b></span></>}</div>, document.body)}
       <style>{dragCss}{rowDragCss ? '\n' + rowDragCss : ''}</style>
       {gpanel && <GroupPanel at={gpanel} cols={filterCols} groups={Array.isArray(gf.groups) && gf.groups.length ? gf.groups : groupDefs} setGroups={setGroups} onClose={() => setGpanel(null)} />}
@@ -940,6 +957,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
           {dangerAsk.rs.length > 12 && <div className="small muted">…还有 {dangerAsk.rs.length - 12} 条</div>}
           {dangerAsk.rs.length >= 5 && <label className="field req" style={{ marginTop: 6 }}><span className="small">一次处理 {dangerAsk.rs.length} 条，防手滑：请输入数字 <b>{dangerAsk.rs.length}</b> 确认</span><input className="in" inputMode="numeric" autoFocus value={dangerCode} onChange={(e) => setDangerCode(e.target.value)} /></label>}</div>
       </Modal>}
+      {colMenu && byKey[colMenu.key] && <ColMenu at={colMenu.at} col={byKey[colMenu.key]} sort={sort} filtered={liveConds.some((x) => x.key === colMenu.key)} grouped={groupDefs.length > 0} firstGroup={groupDefs[0]?.key === colMenu.key} pinned={userPin === colMenu.key} onClose={() => setColMenu(null)} onPick={colPick} />}
       {panel && <FilterPanel at={panel} cols={filterCols} isNum={isNumCol} optionsOf={optionsOf} conds={filters} setConds={setFilters} any={gf.any} setAny={(v) => setGf((g) => ({ ...g, any: v }))} onClose={() => setPanel(null)} />}
       {optOpen && <TableOptionsModal table={table} opts={tbl.opts} builtin={baseColumns.filter((c) => c.label).map((c) => c.label)} onClose={() => setOptOpen(false)} onSaved={() => { setOptOpen(false); setTblTick((x) => x + 1); }} />}
       {noTools && onDelete && !checkedRows.length && delRows.length > 0 && (
@@ -1057,7 +1075,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
                       {narrow && c.label && <button type="button" className={`pinbtn ${c.key === pinKey ? 'on' : ''}`} title="把这一列钉在左边（往右滑时一直看得到）" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); choosePin(c.key); }}>📌</button>}
                       {c.sortable !== false && <span className={`sort ${sort?.key === c.key ? 'on' : ''}`} onClick={() => !skipSort.current && toggleSort(c.key)}>{sort?.key === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}</span>}
                       {c.filterable !== false && (
-                        <button type="button" className={`funnel gf-keep ${f ? 'on' : ''}`} title="按这一列筛选" onClick={(e) => { e.stopPropagation(); if (panel?.forKey === c.key) setPanel(null); else openPanel(c, e.currentTarget); }}>⏷</button>
+                        <button type="button" className={`funnel gf-keep ${f ? 'on' : ''} ${colMenu?.key === c.key ? 'open' : ''}`} onClick={(e) => { e.stopPropagation(); if (colMenu?.key === c.key) setColMenu(null); else { setPanel(null); setGpanel(null); setColMenu({ key: c.key, at: anchorAt(e.currentTarget), th: e.currentTarget.closest('th') }); } }}>⏷</button>
                       )}
                     </span>
                     <span className="resizer" onPointerDown={(e) => startResize(e, c.key)} onDoubleClick={(e) => autoFit(e, c.key)} />
