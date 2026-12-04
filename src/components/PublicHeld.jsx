@@ -19,8 +19,11 @@ export function usePublicHeld() {
     if (!accs.length) return [];
     const moves = await q(`select m.id, m.account_id, m.amount, m.on_date, m.kind, m.payer, app.move_sign(m) as sign, c.name as customer
       from app.cash_moves m left join app.customers c on c.id = m.customer_id where m.account_id = any($1::uuid[]) order by m.on_date, m.created_at`, [accs.map((a) => a.id)]);
-    return accs.map((a) => {
-      const mine = moves.filter((m) => m.account_id === a.id);
+    // 12-04（564）：同一个人的几个公户（银行 / Wave / 现金）合成一个数 —— 他交回的现金、核对过的代付不分渠道，先冲最老的一笔代收
+    const holders = [...new Set(accs.map((a) => a.holder))];
+    return holders.map((hn) => {
+      const as = accs.filter((a) => a.holder === hn); const ids = new Set(as.map((a) => a.id)); const a = { ...as[0], name: '代收的钱', hold_days: as.map((x) => x.hold_days).filter((x) => x != null).sort((x, y) => x - y)[0] ?? null };
+      const mine = moves.filter((m) => ids.has(m.account_id));
       let out = mine.filter((m) => N(m.sign) < 0).reduce((s, m) => s + N(m.amount), 0);
       const rows = mine.filter((m) => N(m.sign) > 0).map((m) => { const paid = Math.min(out, N(m.amount)); out -= paid; return { ...m, paid, left: N(m.amount) - paid }; });
       const owing = rows.filter((r) => r.left > 0.004);

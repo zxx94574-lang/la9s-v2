@@ -5,7 +5,7 @@ import { RuleGear } from '../components/Rules.jsx';
 import { regBase } from '../lib/optRegistry.js';
 import { useControls, CONTROL_TABS, ControlPanels, ControlAlerts, RefundModal } from './CashControls.jsx';
 import { OptChoice, useOpts } from '../components/Opts.jsx';
-import PublicHeld from '../components/PublicHeld.jsx';
+import HolderLedger, { VerifyHolderExpense } from '../components/HolderLedger.jsx';
 import RemitCard from '../components/Remit.jsx';
 import { CustLink } from '../components/Archives.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -63,6 +63,8 @@ export default function Cash() {
   const openNotices = data.notices.filter((n) => n.status === 'open');
   const unclaimed = data.open.filter((m) => m.status === 'unclaimed');
   const pending = data.open.filter((m) => m.status === 'pending' || m.status === 'unexplained');
+  const pubIds = new Set(data.acc.filter((x) => x.is_public).map((x) => x.account_id));
+  const heldXof = (cur) => data.acc.filter((x) => x.is_public && x.currency === cur).reduce((t, x) => t + Number(x.balance || 0), 0);
   const st = (s) => { const [l, tone] = STATUS_L[s] || [s, 'gray']; return <Pill tone={tone}>{l}</Pill>; };
 
   const openCols = [
@@ -87,8 +89,9 @@ export default function Cash() {
     { key: 'note', label: '说明', w: 200 },
     { key: 'proof', label: '凭证', w: 60, render: (m) => m.proof && <Thumb src={m.proof} size={30} /> },
     { key: 'status', label: '状态', w: 100, render: (m) => st(m.status) },
-    { key: 'act', label: '', w: 210, render: (m) => dec && (m.status === 'unexplained'
+    { key: 'act', label: '', w: 210, render: (m) => (dec || (m.kind === 'expense' && pubIds.has(m.account_id) && can(role, 'receipt'))) && (m.status === 'unexplained'
       ? <button type="button" className="btn sm primary" onClick={() => setModal({ t: 'explain', m })}>说明这笔出账</button>
+      : m.kind === 'expense' && pubIds.has(m.account_id) ? <button type="button" className="btn sm primary" onClick={() => setModal({ t: 'hverify', m })}>核对（选分类）</button>
       : <span className="row" style={{ gap: 4 }}><button type="button" className="btn sm primary" onClick={() => decide(m, true)}>{m.kind === 'handover' ? '确认收到' : '同意'}</button>
         <button type="button" className="btn sm" onClick={() => setModal({ t: 'reject', m })}>不同意</button></span>) },
   ];
@@ -152,7 +155,7 @@ export default function Cash() {
       {data.acc.length === 0 && <div className="card card-b muted">还没有账户。中方点「账户设置」先建。</div>}
       {/* 414 (Frank 11-18): 自有账户 / 公户分两块; 卡片可以拖动换位置 (只中方, 顺序全公司一样); 待核对的收款在卡片上看得见 */}
       <div className="acc-blocks">
-      {[['own', '公司自有账户', data.acc.filter((a) => !a.is_public)], ['pub', '公户（钱在个人手里，算他欠公司）', data.acc.filter((a) => a.is_public)]].map(([gk, gt, list]) => (list.length > 0 || gk === 'own') && (
+      {[['own', '公司自有账户', data.acc.filter((a) => !a.is_public)], ].map(([gk, gt, list]) => (list.length > 0 || gk === 'own') && (
         <div key={gk} className="acc-block">
           <div className="acc-block-t">{gt}<span className="small muted">{list.length} 个{dec ? ' · 按住卡片可以拖动换位置' : ''}</span></div>
           <div className="acc-cards">
@@ -163,6 +166,8 @@ export default function Cash() {
                   draggable={dec} onDragStart={() => setDragAcc(a.account_id)} onDragEnd={() => setDragAcc(null)} onDragOver={(e) => { if (dragAcc && dragAcc !== a.account_id) e.preventDefault(); }} onDrop={() => dropAcc(a.account_id)}>
                   <div className="t"><span>{a.name}</span><span>{ACC_KIND[a.kind]}{Number(a.fee_pct) > 0 ? ` · 手续费 ${Number(a.fee_pct)}%` : ''}</span></div>
                   <BigNum size={26}>{money(a.balance, a.currency)}</BigNum>
+                  {!a.is_public && a.kind === 'cash' && heldXof(a.currency) !== 0 && data.acc.filter((x) => !x.is_public && x.kind === 'cash' && x.currency === a.currency)[0]?.account_id === a.account_id &&
+                    <div className="small" style={{ marginTop: 2 }}>实际在手 · 账面 <b>{money(Number(a.balance) + heldXof(a.currency), a.currency)}</b>（其中在个人手里 <b>{money(heldXof(a.currency), a.currency)}</b>）</div>}
                   <div className="small muted">{a.is_public ? `${a.holder || '—'} 欠公司（已核对的）` : a.holder ? `在 ${a.holder} 手上` : '余额'}{a.hold_limit ? <> · <span className="nw">上限 {money(a.hold_limit, a.currency)}</span></> : ''}{a.hold_days ? <> · <span className="nw">最长 {a.hold_days} 天</span></> : ''}</div>
                   <div className="row" style={{ gap: 4, marginTop: 6, flexWrap: 'wrap' }}>
                     {a.pend_n > 0 && <Pill tone="amber">待核对 {a.pend_n} 笔 · {money(a.pend_amount, a.currency)}</Pill>}
@@ -178,7 +183,7 @@ export default function Cash() {
           </div>
         </div>))}</div>
       <ControlAlerts ctl={ctl} onGo={setTab} />
-      <PublicHeld />
+      <HolderLedger accounts={data.acc} />
       <RemitCard accounts={data.acc} />
       <div className="card">
         <div className="tabs">{TABS.map(([k, l, n]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{n ? <span className="queue-n"> {n}</span> : null}</button>)}</div>
@@ -197,6 +202,7 @@ export default function Cash() {
       {modal?.t === 'claim' && <ClaimModal m={modal.m} customers={data.customers} notices={openNotices} onClose={() => setModal(null)} />}
       {modal?.t === 'other' && <NoteModal title="不是客户的钱" label="是什么钱（例：内部转入 / 退款）" sql="select app.mark_other_income($1,$2)" id={modal.m.id} onClose={() => setModal(null)} />}
       {modal?.t === 'reject' && <NoteModal title="不同意" label="原因" sql="select app.decide_move($1,false,$2)" id={modal.m.id} onClose={() => setModal(null)} />}
+      {modal?.t === 'hverify' && <VerifyHolderExpense m={modal.m} classes={data.classes} onClose={() => setModal(null)} />}
       {modal?.t === 'explain' && <ExplainModal m={modal.m} onClose={() => setModal(null)} />}
       {['deposit', 'handover'].includes(modal?.t) && <MoveModal t={modal.t} acc={data.acc} onClose={() => setModal(null)} />}
       {modal?.t === 'expense' && <ExpenseModal acc={data.acc} classes={data.classes} staff={data.staff} customers={data.customers} onClose={() => setModal(null)} />}
@@ -264,7 +270,7 @@ function ExplainModal({ m, onClose }) {
 
 function MoveModal({ t, acc, onClose }) {
   const { role, toast, refresh } = useApp();
-  const [f, setF] = useKeep(`cash.${t}`, 'f', { account: acc[0]?.account_id || '', date: today(), amount: '', payer: '', ref: '', cat: '', proof: '', note: '' });
+  const [f, setF] = useKeep(`cash.${t}2`, 'f', { account: (t === 'handover' ? (acc.find((x) => x.is_public && x.kind === 'cash') || acc.find((x) => x.is_public)) : acc.find((x) => !x.is_public))?.account_id || acc[0]?.account_id || '', date: today(), amount: '', payer: '', ref: '', cat: '', proof: '', note: '' });
   const set = (k) => (v) => setF((x) => ({ ...x, [k]: v?.target ? v.target.value : v }));
   const a = acc.find((x) => x.account_id === f.account);
   const title = { deposit: '登记到账', expense: '登记支出', handover: '交款给公司' }[t];
@@ -274,8 +280,8 @@ function MoveModal({ t, acc, onClose }) {
     try {
       if (t === 'deposit') { await call(role, `select app.record_deposit($1,$2,$3,$4,$5,$6,$7)`, [f.account, f.date, Number(f.amount), f.payer, f.ref, f.proof || null, f.note || null]); toast('已登记到账，等中方认领'); }
       if (t === 'expense') { const [{ s }] = await call(role, `select app.record_expense($1,$2,$3,$4,$5,$6) as s`, [f.account, Number(f.amount), f.date, f.cat, f.proof || null, f.note]); toast(s === 'approved' ? '支出已记账' : '支出已提交，等中方批'); }
-      if (t === 'handover') { await call(role, `select app.request_handover($1,$2,$3,$4,$5)`, [f.account, Number(f.amount), f.date, f.proof, f.note || null]); toast('交款已提交，中方确认收到后才从账户里减掉'); }
-      clearKeep(`cash.${t}`); refresh(); onClose();
+      if (t === 'handover') { await call(role, `select app.request_handover($1,$2,$3,$4,$5)`, [f.account, Number(f.amount), f.date, f.proof, f.note || null]); toast('交款已提交：中方确认收到后，他欠的钱减掉、公司现金同时进一笔'); }
+      clearKeep(`cash.${t}2`); refresh(); onClose();
     } catch (e) { toast(friendlyError(e), 'err'); }
   };
   return (
