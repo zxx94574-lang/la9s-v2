@@ -21,6 +21,7 @@ import { money, today, ymd, dDate, dt, friendlyError } from '../lib/format.js';
 import { saveFile } from '../lib/saveFile.js';
 import { optTag } from '../lib/tableOptions.js';
 import { usePwReveal, PwCell, PwViewers } from '../components/PwReveal.jsx';
+import { pwProblem, PW_RULE } from '../lib/pwRule.js';
 
 const N = (v) => Number(v || 0);
 const ym = (d) => d.slice(0, 7);
@@ -58,7 +59,7 @@ function StaffTable({ staff, opts }) {
   const { org, role, toast, refresh } = useApp();
   const [show, setShow] = useState('active');
   const [edit, setEdit] = useState(null);
-  const R = usePwReveal(); const [viewers, setViewers] = useState(false);
+  const R = usePwReveal(); const [viewers, setViewers] = useState(false); const [initPw, setInitPw] = useState(false);
   // 12-04 Frank：员工档案能删行（上系统前离职的不追究）。删 = 收起来：老单据里名字照样显示，名下客户进待认领，账号锁住；删错了点「撤销」
   const [delAsk, setDelAsk] = useState(null); const [delWhy, setDelWhy] = useState(''); const [lastDel, setLastDel] = useState(null);
   const doDelete = async () => {
@@ -136,11 +137,13 @@ function StaffTable({ staff, opts }) {
           <button type="button" className="btn sm" onClick={() => setEdit({})}>＋ 新员工</button>
           {R.can && (R.pw ? <button type="button" className="btn sm ghost" onClick={R.hide}>藏起密码</button> : null)}
           {R.can && <button type="button" className="btn sm ghost" onClick={() => setViewers(true)}>谁能看密码</button>}
+          {role === 'admin' && <button type="button" className="btn sm ghost" onClick={() => setInitPw(true)}>统一初始密码</button>}
           <Info>怎么改：点一下选中格子，再点一下就能改，改完自动保存。看完整档案（证件照在里面）：点行号旁边的 ↗。</Info></>} />
       {accounts.length > 0 && <div className="small muted" style={{ padding: '8px 14px' }}>另有 {accounts.length} 个系统岗位账号（{accounts.map((a) => a.short_name).join('、')}），只用来右上角切换岗位演示，不算员工。</div>}
       {edit && <EmpModal e={edit} opts={opts} onClose={() => setEdit(null)} />}
       {R.modal}
       {viewers && <PwViewers onClose={() => setViewers(false)} />}
+      {initPw && <InitPwModal onClose={() => setInitPw(false)} onDone={() => { R.reload?.(); refresh(); }} />}
       {delAsk && <Modal risk="yellow" title={`删掉 ${delAsk.length} 个员工`} onClose={() => setDelAsk(null)}
         footer={<><button type="button" className="btn" onClick={() => setDelAsk(null)}>先不删</button><button type="button" className="btn danger" onClick={doDelete}>删掉</button></>}>
         <div className="stack">
@@ -266,6 +269,34 @@ export function EmpModal({ e, opts, onClose }) {
   );
 }
 
+// 12-04 Frank：所有员工账号设成同一个初始密码 → 解锁 → 第一次登录必须改成自己的；改完的新密码照样能在密码列看到
+function InitPwModal({ onClose, onDone }) {
+  const { org, role, toast } = useApp();
+  const [pw, setPw] = useState(''); const [show, setShow] = useState(false); const [skip, setSkip] = useState(true);
+  const [busy, setBusy] = useState(false); const [res, setRes] = useState(null);
+  const err = pw ? pwProblem(pw) : null;
+  const go = async () => {
+    setBusy(true);
+    try { const r = (await call(role, `select app.staff_set_initial_password($1,$2,$3) as r`, [org, pw, skip]))[0]?.r; setRes(r); toast(`已给 ${r?.count || 0} 个账号设好初始密码`); onDone?.(); }
+    catch (er) { toast(friendlyError(er), 'err'); } finally { setBusy(false); }
+  };
+  return (
+    <Modal risk="yellow" title="统一初始密码" onClose={onClose}
+      footer={res ? <button type="button" className="btn primary" onClick={onClose}>好</button>
+        : <><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={busy || !pw || !!err} onClick={go}>设好并解锁</button></>}>
+      {res ? <div className="stack" style={{ gap: 8 }}>
+        <div>已给 <b>{res.count}</b> 个账号设好：{(res.logins || []).join('、') || '—'}</div>
+        <div className="small muted">他们用「工号 + 这个密码」登录，进去第一件事就是改成自己的密码（{PW_RULE}）。{res.days} 天内不改，这个初始密码就失效，要你再设一次。改好的新密码你在密码列能看到。</div>
+      </div> : <div className="stack" style={{ gap: 10 }}>
+        <div>给所有<b>有工号、在职</b>的员工设同一个密码，并解锁；不含你自己的账号、不含停用的（比如测试账号）。</div>
+        <FRow label="初始密码"><PwInput autoComplete="new-password" wrapStyle={{ width: 240 }} value={pw} onChange={setPw} shown={show} onShown={setShow} placeholder={PW_RULE} /></FRow>
+        {err && <div className="small" style={{ color: 'var(--red)' }}>{err}</div>}
+        <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={skip} onChange={(e) => setSkip(e.target.checked)} />跳过已经自己改过密码的人</label>
+        <div className="small muted">安全提醒：这个密码大家都一样，谁先登录谁的账号就被他占了设备。所以当面告诉员工，让他们当天就登录、改成自己的；3 天内没改的自动失效。</div>
+      </div>}
+    </Modal>);
+}
+
 // 11-18 (Frank 第 13 点): 工号 = 登录账号. 有工号就自动有账号位置, 默认锁住; 密码中方在这里手动输; 设了才能解锁. 只中方看得到这一块.
 const XROLES = ['manager', 'sales_manager', 'hotline', 'sales', 'picker', 'finance', 'country_manager'];
 function AccountBlock({ empId, empNo, active }) {
@@ -279,12 +310,12 @@ function AccountBlock({ empId, empNo, active }) {
     <div className="card" style={{ marginTop: 14 }}>
       <div className="card-h"><h2>登录账号</h2>{!a ? <Pill tone="gray">没有工号 = 没有账号</Pill> : a.locked ? <Pill tone="red">锁着</Pill> : <Pill tone="green">已开通</Pill>}
         <Info>工号就是登录账号。填了工号，系统自动留一个账号位置，默认锁着；你在这里输密码，再点「解锁」，这个人才登得进来。密码只能设 / 重设，存的是加密后的，谁也看不到原文。员工离职（停用）自动锁上。</Info>
-<Assumed>服务器版用这里的工号 + 密码登录（工号@staff 自动建好）；你设 / 重设密码后，员工第一次登录必须自己再改一次。浏览器单机版还是右上角切岗位，这里设的先存着。密码至少 6 位，员工自己改时至少 8 位；忘了只能找中方重设。</Assumed></div>
+<Assumed>服务器版用这里的工号 + 密码登录（工号@staff 自动建好）；你设 / 重设密码后，员工第一次登录必须自己再改一次。浏览器单机版还是右上角切岗位，这里设的先存着。密码规矩：至少 8 位、字母和数字都要有、不能带工号（中方设的和员工自己改的一样）；中方设的密码 3 天内没改就失效，要重设；忘了只能找中方重设。</Assumed></div>
       {a ? <div className="card-b stack" style={{ gap: 10 }}>
         {a.reset_asked_at && <div className="banner info">这个人 {dt(a.reset_asked_at)} 在登录页点了「忘记密码」。在下面输一个新密码点保存，再当面或 WhatsApp 告诉他；他登录后要自己再改一次。</div>}
         <FRow label="账号"><b className="mono">{a.login}</b><span className="small muted">（= 工号，改工号这里跟着变）</span></FRow>
         <FRow label="密码"><PwInput autoComplete="new-password" wrapStyle={{ width: 220 }} placeholder={a.has_password ? '已设（输入新的 = 重设）' : '还没设，输入密码'} value={pw} onChange={setPw} shown={show} onShown={setShow} />
-          <button type="button" className="btn sm primary" disabled={busy || pw.length < 6} title={pw.length < 6 ? '至少 6 位' : ''} onClick={() => run(a.has_password ? '密码已重设' : '密码已设好，账号还锁着，要用再点「解锁」', `select app.set_staff_password($1,$2)`, [empId, pw])}>{a.has_password ? '重设密码' : '设密码'}</button>
+          <button type="button" className="btn sm primary" disabled={busy || !!pwProblem(pw, a.login)} title={pwProblem(pw, a.login) || ''} onClick={() => run(a.has_password ? '密码已重设' : '密码已设好，账号还锁着，要用再点「解锁」', `select app.set_staff_password($1,$2)`, [empId, pw])}>{a.has_password ? '重设密码' : '设密码'}</button>
           {a.pass_set_at && <span className="small muted">上次设：{dt(a.pass_set_at)}</span>}</FRow>
         <FRow label="额外岗位"><div className="permb-chips">{XROLES.map((r) => { const on = (a.extra_roles || []).includes(r); return (
           <button key={r} type="button" className={`pchip ${on ? 'on' : ''}`} aria-pressed={on} disabled={busy} onClick={() => run(on ? '已去掉这个岗位' : '已加上这个岗位', `select app.set_staff_roles($1,$2)`, [empId, on ? (a.extra_roles || []).filter((x) => x !== r) : [...(a.extra_roles || []), r]])}>{on ? '✓ ' : ''}{ROLE_LABELS[r] || r}</button>); })}</div>

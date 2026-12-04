@@ -11,7 +11,7 @@ test('工号 = 账号: 自动建位置且锁住; 设密码 → 解锁 → 登录
   assert.equal(a.login, 'S901'); assert.equal(a.locked, true); assert.equal(a.pass_hash, null);
   await rejects(t.as(U.admin, `select app.set_staff_lock($1,false)`, [emp]), /先设密码/);
   await rejects(t.as(U.manager, `select app.set_staff_password($1,'abc12345')`, [emp]), /PERMISSION/);
-  await rejects(t.as(U.admin, `select app.set_staff_password($1,'123')`, [emp]), /至少 6 位/);
+  await rejects(t.as(U.admin, `select app.set_staff_password($1,'123')`, [emp]), /至少 \d 位/);
   await t.as(U.admin, `select app.set_staff_password($1,'abc12345')`, [emp]);
   a = await t.one(`select * from app.staff_accounts where employee_id = $1`, [emp]);
   assert.ok(a.pass_hash && a.pass_hash !== 'abc12345', '存的是加密后的'); assert.equal(a.locked, true, '设了密码仍然锁着，要中方手动解锁');

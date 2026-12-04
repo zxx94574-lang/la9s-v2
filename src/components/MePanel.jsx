@@ -60,7 +60,7 @@ export async function loadAccounts(org) {
     const role = x.roles[0];
     return { key: x.user_id, kind: role === 'admin' || role.startsWith('cn_') ? 'cn' : 'staff', role, roles: x.roles, emp_id: x.emp_id, name: x.short_name || x.full_name || t(ROLES[role].label), emp_no: x.emp_no || '', dept: x.department || '', active: x.active !== false && x.emp_active !== false, switchable: SERVER ? x.user_id !== serverMe()?.uid && role !== 'admin' : demoUids.has(x.user_id), sub: [x.emp_no, t(ROLES[role].label)].filter(Boolean).join(' · ') };
   });
-  const c = cust.map((x) => ({ key: x.user_id, kind: 'customer', role: 'boss', name: x.name, code: x.code, login: x.login, customer_id: x.customer_id, uid: x.user_id, active: x.status !== 'frozen', last: x.last_login_at, switchable: !SERVER, sub: `${x.code || ''} · ${t(ROLES.boss.label)}${x.status === 'frozen' ? ' · 已冻结' : ''}` }));
+  const c = cust.map((x) => ({ key: x.user_id, kind: 'customer', role: 'boss', name: x.name, code: x.code, login: x.login, customer_id: x.customer_id, uid: x.user_id, active: x.status !== 'frozen', last: x.last_login_at, switchable: true, sub: `${x.code || ''} · ${t(ROLES.boss.label)}${x.status === 'frozen' ? ' · 已冻结' : ''}` }));
   const demo = SERVER ? [] : [{ key: 'demo-boss', kind: 'customer', role: 'boss', name: '客户老板（演示）', sub: t(ROLES.boss.label), switchable: true, active: true }, { key: 'demo-clerk', kind: 'shop', role: 'clerk', name: '门店店员（演示）', sub: t(ROLES.clerk.label), switchable: true, active: true }];
   return [...s, ...c, ...demo].sort((a, b) => rankOf(a.role) - rankOf(b.role) || a.name.localeCompare(b.name));
 }
@@ -77,7 +77,7 @@ export function useSwitchAccount() {
       setViewAs({ kind: 'staff', role: a.role, name: a.name, sub: a.sub, key: a.key, uid: a.key, unlockUntil: 0 });
       setCustomerSession(null); setRole(a.role, true); go('todo'); toast(`正在以「${a.name}」的身份查看 · 只看`); return;
     }
-    setViewAs({ kind: a.kind, role: a.role, name: a.name, sub: a.sub, key: a.key, unlockUntil: 0 });
+    setViewAs({ kind: a.kind, role: a.role, name: a.name, sub: a.sub, key: a.key, unlockUntil: 0, ...(SERVER && a.uid ? { uid: a.uid } : {}) });   // 12-04：服务器上客户老板也真的以他的身份只读看
     if (a.uid) { setCustomerSession({ user_id: a.uid, customer_id: a.customer_id, login: a.login }, false); setRole('boss', true); go('p/shop'); }
     else { setCustomerSession(null); setRole(a.role, true); go(a.kind === 'customer' || a.kind === 'shop' ? (a.role === 'clerk' ? 'p/pos' : 'p/shop') : 'todo'); }
     toast(`正在以「${a.name}」的身份查看 · 只看`);
@@ -157,6 +157,7 @@ function AccountSwitch({ onPicked }) {
         options={list.map((a) => [a.key, a.name, a.sub])}
         renderOpt={(o) => { const a = list.find((x) => x.key === o.v); return <span className="acc-opt"><Avatar uid={a?.uid || o.v} name={o.l} size={22} />{o.l}</span>; }}
         onChange={(k) => { const a = list.find((x) => x.key === k); if (a && k !== cur) { switchTo(a); onPicked(); } }} />
+      {SERVER && data && !list.some((a) => a.kind === 'customer') && <div className="small muted">客户老板 / 门店的账号也能在这里切过去看（只看）。现在还没有客户开账号：在「账号管理」给客户开一个就会出现在上面；开了不把密码给客户，就没人能用它登录。</div>}
       <div className="me-card-h" style={{ marginTop: 4 }}>按岗位看 <span className="muted small">不用挑人，看这个岗位能看到什么</span></div>
       <Choice flat={false} value={va?.kind === 'role' ? va.role : ''} placeholder="选一个岗位…"
         options={PREVIEW_ROLES.filter((r) => ROLES[r] || ROLE_LABELS[r]).map((r) => [r, t(ROLES[r]?.label || ROLE_LABELS[r])])}
@@ -177,7 +178,9 @@ export default function MePanel({ onClose, onSystem, lang, changeLang, homeOpts,
   const [sound, setSound] = useState(() => { try { return localStorage.getItem('la9s.sound') !== 'off'; } catch { return true; } });
   const name = meName(me, role);
   const isAdminSelf = role === 'admin' && !va;
-  const canSwitch = isAdminSelf || !!va;   // 12-04：服务器上也能切（只看）
+  // 12-04 Frank：只有我能切换 —— 服务器上 = 「谁能看密码」名单里的人（现在只有 Frank）；数据库 can_view_as 也这么查
+  const swOk = useData(() => (SERVER && isAdminSelf ? q(`select app.can_switch($1) as c`, [org]).then((r) => !!r[0]?.c).catch(() => false) : Promise.resolve(true)), [org, isAdminSelf]).data;
+  const canSwitch = (isAdminSelf && swOk) || !!va;
   const myRoles = SERVER ? (serverMe()?.roles || []).filter((r) => ROLES[r]) : [];
   const isCust = role === 'boss' || role === 'clerk';
   const kv = isCust

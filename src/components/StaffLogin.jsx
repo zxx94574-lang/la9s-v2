@@ -3,6 +3,7 @@ import React, { useState } from 'react';
 import { login, logout, changePassword, forgot } from '../db/server.js';
 import { getLang, setLang, LANGS } from '../lib/i18n.js';
 import PwInput from './PwInput.jsx';
+import { pwProblem } from '../lib/pwRule.js';
 
 export async function doLogout() { await logout(); location.reload(); }
 
@@ -29,9 +30,13 @@ const W = {
   cTitle2: ['改密码', 'Change password', 'Changer le mot de passe'],
   cSub: ['现在的密码是中方帮你设的。换成只有你自己知道的，以后系统里记的「谁做的」就只认你。', 'Your current password was set by the Chinese team. Choose one only you know: from now on the system records what you do under your name.', 'Le mot de passe actuel a été défini par l’équipe chinoise. Choisissez-en un que vous seul connaissez : le système enregistre vos actions à votre nom.'],
   old: ['原密码', 'Current password', 'Mot de passe actuel'], oldF: ['原密码（中方给你的那个）', 'Current password (the one you were given)', 'Mot de passe actuel (celui reçu)'],
-  n1: ['新密码（至少 8 位）', 'New password (8+ characters)', 'Nouveau mot de passe (8 caractères min.)'], n2: ['再输一次新密码', 'New password again', 'Répétez le nouveau mot de passe'],
+  n1: ['新密码（至少 8 位，字母和数字都要有）', 'New password (8+ characters, letters and numbers)', 'Nouveau mot de passe (8 caractères min., lettres et chiffres)'], n2: ['再输一次新密码', 'New password again', 'Répétez le nouveau mot de passe'],
   save: ['保存新密码', 'Save new password', 'Enregistrer'], saving: ['保存中…', 'Saving…', 'Enregistrement…'], cancel: ['取消', 'Cancel', 'Annuler'],
   eOld: ['还差：原密码', 'Enter the current password', 'Saisissez le mot de passe actuel'], eLen: ['新密码至少 8 位', 'New password needs 8+ characters', '8 caractères minimum'],
+  eMix: ['新密码要同时有字母和数字', 'Use both letters and numbers', 'Mettez des lettres et des chiffres'],
+  eLogin: ['新密码里不能带工号', 'Do not put your ID in the password', 'N’utilisez pas votre matricule'],
+  eWeak: ['这个密码太常见，换一个', 'This password is too common, choose another', 'Mot de passe trop courant, choisissez-en un autre'],
+  eExpired: ['初始密码已经过期了（3 天内没改），找中方重设一次。', 'Your starting password has expired (not changed within 3 days). Ask the Chinese team to reset it.', 'Le mot de passe de départ a expiré (non changé sous 3 jours). Demandez à l’équipe chinoise de le réinitialiser.'],
   eSame: ['两次输入的新密码不一样', 'The two new passwords differ', 'Les deux mots de passe diffèrent'], eEq: ['新密码不能和原来的一样', 'New password must differ from the current one', 'Le nouveau doit être différent de l’actuel'],
   eWrong: ['原密码不对', 'Current password is wrong', 'Mot de passe actuel incorrect'],
   cForgot: ['忘了原密码：找中方重设。', 'Forgot it? Ask the Chinese team to reset it.', 'Oublié ? Demandez à l’équipe chinoise.'],
@@ -93,19 +98,22 @@ export function StaffLogin({ noMember }) {
 }
 
 // 0116：改密码。中方设 / 重设密码后第一次登录必须改（forced）；平时在「我的」里也能改
-export function ChangePassword({ forced, who, login: loginId, onDone, onCancel }) {
+export function ChangePassword({ forced, who, login: loginId, expired, onDone, onCancel }) {
   const [w, lang, pick] = useW();
   const [old, setOld] = useState(''); const [a, setA] = useState(''); const [b, setB] = useState(''); const [err, setErr] = useState(''); const [busy, setBusy] = useState(false);
-  const why = !old ? w('eOld') : a.length < 8 ? w('eLen') : a !== b ? w('eSame') : a === old ? w('eEq') : '';
+  const pp = a ? pwProblem(a, loginId) : '密码至少 8 位';
+  const ppW = (m) => (/8 位/.test(m) ? w('eLen') : /字母和数字/.test(m) ? w('eMix') : /工号/.test(m) ? w('eLogin') : /常见|简单/.test(m) ? w('eWeak') : /过期/.test(m) ? w('eExpired') : m);
+  const why = !old ? w('eOld') : pp ? ppW(pp) : a !== b ? w('eSame') : a === old ? w('eEq') : '';
   const go = async (e) => {
     e.preventDefault(); if (why) { setErr(why); return; } setBusy(true); setErr('');
     try { await changePassword(old, a); if (loginId) await offerSave(normId(loginId), a); onDone?.(); }
-    catch (x) { const m = String(x.message || x).replace(/^[A-Z_]+:\s*/, ''); setErr(/原密码不对/.test(m) ? w('eWrong') : m); setBusy(false); }
+    catch (x) { const m = String(x.message || x).replace(/^[A-Z_]+:\s*/, ''); setErr(/原密码不对/.test(m) ? w('eWrong') : ppW(m)); setBusy(false); }
   };
   const form = (
     <form onSubmit={go} className="login-form" autoComplete="on">
       <h1>{forced ? w('cTitle') : w('cTitle2')}</h1>
       {forced && <div className="login-sub left">{who ? `${who}，` : ''}{w('cSub')}</div>}
+      {expired && <div className="banner warn" role="alert">{w('eExpired')}</div>}
       {/* 给浏览器的密码管理器认人用：改完它会问「要更新保存的密码吗」 */}
       <input type="text" name="username" autoComplete="username" value={loginId || ''} readOnly hidden />
       <label>{forced ? w('oldF') : w('old')}</label>
