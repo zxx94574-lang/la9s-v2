@@ -172,7 +172,7 @@ export default function Todo() {
   const [routeOpen, setRouteOpen] = useState(false);
   const mine = (id) => (routeSet?.[id] || SLOTS[id].roles).some((r) => roleSet(role).includes(r));   // 国家经理 / 销售主管按 roleSet 继承
   const ex = (k) => Number(extra?.[k] || 0);
-  const line = (id, to, text) => mine(id) && <div key={id} className="row between todo-row" onClick={() => go(to)}><b>{text}</b><span className="muted">›</span></div>;
+  const line = (id, to, text, k = id) => mine(id) && <div key={k} className="row between todo-row" onClick={() => go(to)}><b>{text}</b><span className="muted">›</span></div>;
   const slot = (id, node, open0) => mine(id) && <Slot key={id} title={SLOTS[id].label} open0={open0}>{node}</Slot>;
   const items = {
     red: [
@@ -199,7 +199,7 @@ export default function Todo() {
       mine('wants') && <WantsTodo key="wants" />,
       ex('notices') > 0 && line('paynotice', 'cash', `${ex('notices')} 笔「客户说付了」还没对上到账`),
       ex('pr_new') > 0 && line('pr', 'purchase', `${ex('pr_new')} 张采购 / 物资申请还没下单`),
-      ex('pr_eta') > 0 && line('pr', 'purchase', `${ex('pr_eta')} 张采购 / 物资申请 5 天内到或已过期`),
+      ex('pr_eta') > 0 && line('pr', 'purchase', `${ex('pr_eta')} 张采购 / 物资申请 5 天内到或已过期`, 'pr_eta'),
       ex('decide_n') > 0 && line('decide', 'decisions', `${ex('decide_n')} 件事等你批（审批）`),
       ex('po_eta') > 0 && line('po_eta', 'po', `${ex('po_eta')} 张采购单快到港 / 已过预计到港，还没收完`),
       ex('cn_offer') > 0 && line('cn_offer', 'purchase', `${ex('cn_offer')} 张备货申请等你回复（能给多少 / 单价 / 哪天发）`),

@@ -2857,3 +2857,4 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .cash-biz { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 6px; padding: 0 12px; }
 .kv-sure { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
 .kv-sure dt { color: var(--muted); } .kv-sure dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.lazy-thumb { min-height: 28px; height: 28px; padding: 0 6px; }

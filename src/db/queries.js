@@ -394,7 +394,7 @@ from app.v_cash_holding h join app.cash_accounts ca on ca.id = h.account_id left
 where h.org_id = $1 order by ca.sort nulls last, h.kind, h.name`;
 
 export const cashMoves = `
-select m.id, m.account_id, a.name as account, a.currency, m.kind, m.amount, m.on_date, m.status, m.payer, m.ref, m.category, m.proof, m.note,
+select m.id, m.account_id, a.name as account, a.currency, m.kind, m.amount, m.on_date, m.status, m.payer, m.ref, m.category, (m.proof is not null) as has_proof, m.note,
   m.decide_note, m.source, m.created_at, m.customer_id, c.code, c.name as customer, r.rcv_no, app.move_sign(m) as sign, m.biz_type, m.flow_class,
   m.qty, m.staff_id, se.short_name as staff, m.seller_id, sc.name as seller, m.receipt_id,
   (select e2.short_name from app.members mb join app.employees e2 on e2.id = mb.employee_id where mb.user_id = m.created_by and mb.org_id = m.org_id limit 1) as by_name

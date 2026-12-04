@@ -495,6 +495,13 @@ function useDupUses(src) {
   }, [src, org]);
   return uses && uses.length > 1 ? uses : null;
 }
+// 自检 12-04：流水这种长清单不把每一行的凭证图都取回来（一张图几十 KB，一个月几百行就是几十 MB）—— 先只知道「有没有」，点了才取那一张
+export function LazyThumb({ has, load, size = 30, label }) {
+  const [src, setSrc] = useState(null); const [busy, setBusy] = useState(false);
+  if (!has) return null;
+  if (src) return <Thumb src={src} size={size} label={label} />;
+  return <button type="button" className="btn sm lazy-thumb" title="看凭证" disabled={busy} onClick={async (e) => { e.stopPropagation(); setBusy(true); try { setSrc((await load()) || ''); } finally { setBusy(false); } }}>{busy ? '…' : '🖼'}</button>;
+}
 export function Thumb({ src, size = 40, group, label }) {
   const [open, setOpen] = useState(false);
   const dupUses = useDupUses(src);

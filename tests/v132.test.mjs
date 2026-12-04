@@ -29,9 +29,10 @@ test('公户交款 + 代付核对 + 借款', async () => {
   // 借款 20 万：公司现金少 20 万，他欠借款 20 万；还 5 万现金
   await assert.rejects(t.asRole(U.hotline, `select app.lend_staff($1,$2,200000,'2026-11-10','p',null)`, [rol, cash]));
   await t.asRole(U.admin, `select app.lend_staff($1,$2,200000,'2026-11-10','p',null)`, [rol, cash]);
-  assert.equal(await bal(cash), 300000); assert.equal(Number((await one(`select app.loan_balance($1) b`, [rol])).b), 200000);
+  assert.equal(await bal(cash), 300000); assert.equal(Number((await t.asRole(U.admin, `select app.loan_balance($1) b`, [rol]))[0].b), 200000);
   await assert.rejects(t.asRole(U.admin, `select app.repay_staff_cash($1,$2,900000,'2026-11-11','p',null)`, [rol, cash]), /只欠/);
   await t.asRole(U.admin, `select app.repay_staff_cash($1,$2,50000,'2026-11-11','p',null)`, [rol, cash]);
-  assert.equal(await bal(cash), 350000); assert.equal(Number((await one(`select app.loan_balance($1) b`, [rol])).b), 150000);
+  assert.equal(await bal(cash), 350000); assert.equal(Number((await t.asRole(U.admin, `select app.loan_balance($1) b`, [rol]))[0].b), 150000);
+  assert.equal((await t.asRole(U.picker, `select app.loan_balance($1) b`, [rol]))[0].b, null);   // 0134：别的员工（库管）查不到他欠多少
   await assert.rejects(t.asRole(U.admin, `select app.repay_staff_payroll($1,'2026-12-01',$2,50000,null)`, [org, rol]), /工资表/);
 });

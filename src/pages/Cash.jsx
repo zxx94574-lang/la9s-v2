@@ -13,7 +13,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { readIntent, useIntent } from '../components/MobileSheet.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Pill, Modal, PhotoInput, DatePicker, Thumb, BigNum, Choice, MoneyIn, Info, usePeriod, PeriodBar, useKeep, clearKeep, MoreMenu } from '../components/ui.jsx';
+import { useApp, useData, Pill, Modal, PhotoInput, DatePicker, Thumb, LazyThumb, BigNum, Choice, MoneyIn, Info, usePeriod, PeriodBar, useKeep, clearKeep, MoreMenu } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';
 import { can, PAY_METHODS } from '../lib/domain.js';
@@ -122,7 +122,7 @@ export default function Cash() {
     { key: 'category', label: '一级科目', w: 120, edit: cls('category', 'subject') },
     { key: 'by_name', label: '经手人', w: 100 },
     { key: 'status', label: '状态', w: 100, render: (m) => st(m.status) },
-    { key: 'proof', label: '凭证', w: 60, render: (m) => m.proof && <Thumb src={m.proof} size={30} /> },
+    { key: 'proof', label: '凭证', w: 60, value: (m) => (m.has_proof ? '有' : ''), render: (m) => <LazyThumb has={m.has_proof} load={async () => (await q(`select proof from app.cash_moves where id = $1`, [m.id]))[0]?.proof} /> },
   ];
   function cls(k, list) {
     return (m) => (can(role, 'receipt') || role === 'admin' ? { type: 'select', value: m[k] || '', options: [['', '—'], ...data.classes[list].map((o) => [o, o]), ...(m[k] && !data.classes[list].includes(m[k]) ? [[m[k], m[k]]] : [])],

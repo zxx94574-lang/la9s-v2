@@ -15,6 +15,15 @@ test('FOB 国内直付 + 我的往来', async () => {
   await t.asRole(U.admin, `select app.fob_direct_arrive($1,null,null)`, [id]);
   assert.equal(await paid(), 112108);                              // 到账才冲
   await assert.rejects(t.asRole(U.admin, `select app.fob_direct_arrive($1,null,null)`, [id]), /处理过/);
+  // 国内财务岗位：能看两张清单、能确认到账；库管不行
+  const cn = '00000000-0000-0000-0000-0000000000cb';
+  await t.db.query(`insert into app.members (org_id, user_id, roles, active) values ($1,$2,'{cn_finance}',true)`, [org, cn]);
+  assert.equal((await t.asRole(cn, `select app.fob_direct_list($1) j`, [org]))[0].j.length, 1);
+  assert.ok(Array.isArray((await t.asRole(cn, `select app.remit_list_cn($1) j`, [org]))[0].j));
+  const id2 = (await t.asRole(U.admin, `select app.fob_direct_register($1,$2) id`, [f, JSON.stringify({ amount_cny: 100, payer: 'PDG', proof: 'p2', kind: 'balance' })]))[0].id;
+  await t.asRole(cn, `select app.fob_direct_arrive($1,null,null)`, [id2]);
+  assert.equal(await paid(), 112208);
+  await assert.rejects(t.asRole(U.picker, `select app.fob_direct_list($1)`, [org]));
   const mh = (await t.asRole(U.admin, `select app.my_holding($1) j`, [org]))[0].j;
   assert.equal(mh.is_holder, false);
 });
