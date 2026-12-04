@@ -728,34 +728,47 @@ export function SortList({ items, keyOf, render, onChange, gap = 6, className = 
     }
     rects.current = now;
   }, [sig]);   // eslint-disable-line react-hooks/exhaustive-deps
+  // 12-04 Frank（全站拖动排序）：按鼠标位置换位（不是按被拖那块的中线——大块拖过小块时要拖半个身位才换，看起来像「没跟着动」）；
+  // 拖到滚动区上下边缘自动滚；滚动时被拖的那块始终跟着鼠标
+  const scroller = (el) => { for (let n = el?.parentElement; n; n = n.parentElement) { const o = getComputedStyle(n).overflowY; if ((o === 'auto' || o === 'scroll') && n.scrollHeight > n.clientHeight + 1) return n; } return null; };
   const down = (e, it) => {
     if (e.button != null && e.button !== 0) return;
     if (e.target.closest('button,input,select,textarea,a,label')) return;
     e.preventDefault(); e.stopPropagation();   // 嵌套列表只拖最里面那层
     const k = String(keyOf(it));
-    let startY = e.clientY;
-    setDrag({ key: k, dy: 0, startY });
-    const move = (ev) => {
+    const el0 = box.current; const me0 = [...el0.children].find((c) => c.dataset.k === k); if (!me0) return;
+    const grab = e.clientY - el0.getBoundingClientRect().top - me0.offsetTop;   // 鼠标抓在这块里的哪个位置
+    let lastY = e.clientY; let raf = 0;
+    const sc = scroller(el0);
+    setDrag({ key: k, dy: 0 });
+    const place = () => {
       const el = box.current; if (!el) return;
-      const dy = ev.clientY - startY;
-      setDrag((d) => d && { ...d, dy });
+      const py = lastY - el.getBoundingClientRect().top;   // 鼠标在列表里的位置（跟着滚动走）
       const kids = [...el.children];
-      const cur = order.current; const i = cur.findIndex((x) => String(keyOf(x)) === k);
+      let cur = order.current; let i = cur.findIndex((x) => String(keyOf(x)) === k);
       const me = kids[i]; if (!me) return;
-      const mid = me.offsetTop + me.offsetHeight / 2 + dy;
       const prev = kids[i - 1], next = kids[i + 1];
       let j = i;
-      if (prev && mid < prev.offsetTop + prev.offsetHeight / 2) j = i - 1;
-      else if (next && mid > next.offsetTop + next.offsetHeight / 2) j = i + 1;
+      if (prev && py < prev.offsetTop + prev.offsetHeight / 2) j = i - 1;
+      else if (next && py > next.offsetTop + next.offsetHeight / 2) j = i + 1;
+      let top = me.offsetTop;
       if (j !== i) {
         const n = [...cur]; const [x] = n.splice(i, 1); n.splice(j, 0, x);
-        const shift = (j > i ? 1 : -1) * ((j > i ? next : prev).offsetHeight + gap);
-        startY += shift;
-        setDrag((d) => d && { ...d, startY, dy: ev.clientY - startY });
+        top += j > i ? next.offsetHeight + gap : -(prev.offsetHeight + gap);   // 换位后这块的新位置
         onChange(n);
       }
+      setDrag((d) => d && { ...d, dy: py - grab - top });
     };
-    const up = () => { setDrag(null); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
+    const tick = () => {
+      raf = 0;
+      const r = sc ? sc.getBoundingClientRect() : { top: 0, bottom: window.innerHeight };
+      const edge = 56; let v = 0;
+      if (lastY < r.top + edge) v = -Math.ceil((r.top + edge - lastY) / 4);
+      else if (lastY > r.bottom - edge) v = Math.ceil((lastY - (r.bottom - edge)) / 4);
+      if (v) { const s0 = sc ? sc.scrollTop : window.scrollY; if (sc) sc.scrollTop += Math.max(-24, Math.min(24, v)); else window.scrollBy(0, Math.max(-24, Math.min(24, v))); if ((sc ? sc.scrollTop : window.scrollY) !== s0) { place(); raf = requestAnimationFrame(tick); } }
+    };
+    const move = (ev) => { lastY = ev.clientY; place(); if (!raf) raf = requestAnimationFrame(tick); };
+    const up = () => { if (raf) cancelAnimationFrame(raf); setDrag(null); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); window.removeEventListener('pointercancel', up); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up); window.addEventListener('pointercancel', up);
   };
   return (

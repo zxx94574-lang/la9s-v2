@@ -1,6 +1,7 @@
 // 0077 客户店里的收银 + 店里库存 (客户老板 / 店员手机上用) + 我们中方的「客户账号」页
 // 收银越简单越好: 点货 → 数量 → (价格默认是他定的零售价) → 收钱 → 一单就完, 进今天的流水. 以后接扫码枪.
 // 他店里的账和我们的应收 / 资金账户完全分开; 他看不到我们的价格和成本.
+import { portalMe } from '../lib/portalPreview.jsx';
 import React, { useMemo, useState } from 'react';
 import { regBase } from '../lib/optRegistry.js';
 import { q, call } from '../db/client.js';
@@ -15,9 +16,9 @@ const QUALITIES = ['LA&9S', '其他 · A 货', '其他 · 普通'];
 const todayIso = () => new Date().toISOString().slice(0, 10);
 
 function useShop(tick) {
-  const { role } = useApp();
+  const { role, org, preview } = useApp();
   return useData(async () => {
-    const [me] = await call(role, `select * from app.portal_me()`);
+    const me = await portalMe(role, org, preview);
     if (!me?.customer_id) return { me: null };
     const [items, sales] = await Promise.all([
       q(`select * from app.shop_items where customer_id = $1 order by model, quality`, [me.customer_id]),

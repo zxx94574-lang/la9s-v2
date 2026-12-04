@@ -109,7 +109,7 @@ export function visibleTo(route, role, cfg) {
   const roles = cfg?.roles?.[route] || ITEMS[route][3];
   const portal = route.startsWith('p/');
   if (['boss', 'clerk'].includes(role)) return portal && (!roles.length || roles.includes(role));
-  if (portal) return false;
+  if (portal) return role === 'admin';   // 12-04 Frank：中方自己也看得到客户下单端（预览）
   // 中国支持: 只看明确给了它的页面 + 待办 / SOP / 库存 (看不到订单、客户、钱)
   if (['cn_support', 'cn_business', 'cn_finance'].includes(role)) return roles.includes(role) || ['todo', 'sop', ...(role === 'cn_finance' ? [] : ['stock'])].includes(route);
   return !roles.length || hasAny(role, roles);

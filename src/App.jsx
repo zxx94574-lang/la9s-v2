@@ -20,6 +20,7 @@ import Decisions from './pages/Decisions.jsx';
 import PoProfit from './pages/PoProfit.jsx';
 import Bins from './pages/Bins.jsx';
 import { DirectiveGate, DirBar } from './components/Directives.jsx';
+import { PortalPreviewBar } from './lib/portalPreview.jsx';
 import { resetPeriods, Ctx, Modal, useToasts, Info, useStickyPagehead, useInstantTips, useExplainDisabled } from './components/ui.jsx';
 import { ArchiveHost } from './components/Archives.jsx';
 import { ExportPanel } from './components/SettingsPanels.jsx';
@@ -295,6 +296,7 @@ export default function App() {
   const home = !portal && homePref && homeOpts.some(([k]) => k === homePref) ? homePref : (!portal && ITEMS.dashboard && !visibleTo('dashboard', role, navCfg) ? 'todo' : 'dashboard');
   if (!portal && ITEMS[page] && !page.startsWith('p/') && !visibleTo(page, role, navCfg)) page = 'todo';
   if (role === 'cn_finance' && !['todo', 'sop', 'po', 'cnfin'].includes(page)) page = 'todo';
+  const pv = page.startsWith('p/') && (role === 'admin' || (viewAs?.kind === 'role' && ['boss', 'clerk'].includes(role)));   // 中方预览客户下单端
   let view;
   switch (page) {
     case 'fob': view = <Fob id={id} key={id || 'list'} />; break;
@@ -409,7 +411,7 @@ export default function App() {
             {!isPersistent() && <div className="demo-banner"><span className="dot warn" /><span>浏览器禁止存储，关闭页面后数据会重置</span></div>}
             {org && !portal && <HubTabs page={page} role={role} cfg={navCfg} go={go} />}
             {org && !portal && page !== 'todo' && <DirBar />}
-            {view}
+            {pv ? <Ctx.Provider value={{ ...ctx, role: role === 'admin' ? 'boss' : role, preview: true }}><PortalPreviewBar />{view}</Ctx.Provider> : view}
             {org && !['boss', 'clerk'].includes(role) && <DirectiveGate />}
             <FlowPrompt role={role} />
           </main>

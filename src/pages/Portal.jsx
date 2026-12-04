@@ -2,6 +2,7 @@
 // 客户老板手机上用: 下单 / 我的订单 / 我的对账 / 我的门店. 门店店员: 向老板下单 / 看自己的单.
 // 客户端只显示「有货 / 少量 / 无货 / 在途」, 不显示精确库存, 不显示底价; 价格以热线发的报价单为准.
 // 我们这边: 「客户门店」页看所有客户的门店和门店订单.
+import { portalMe } from '../lib/portalPreview.jsx';
 import CatFilter from '../components/CatFilter.jsx';
 import React, { useMemo, useState } from 'react';
 import { q, call } from '../db/client.js';
@@ -19,17 +20,18 @@ const PSTATUS = { quoted: '已报价，等确认 · Devis prêt', hotline_ok: '�
 const SOSTATUS = { submitted: ['待老板处理', 'amber'], accepted: ['老板自己发', 'blue'], rejected: ['已拒绝', 'gray'], forwarded: ['已转给 LA&9S', 'blue'], delivered: ['已送达', 'green'] };
 
 function NoCust() {
-  const { role } = useApp();
+  const { role, preview } = useApp();
+  if (preview) return <div className="card card-b">先在上面挑一个客户，这里就按他的数据显示。</div>;
   return <div className="card card-b">{role === 'boss' || role === 'clerk' ? '这是客户那边的菜单。要看具体内容，得挑一个开了账号的客户：「我的」→ 切换账号里选客户（还没有就先在「账号管理」给客户开一个）。' : '这个账号还没有对上客户。'}</div>;
 }
 function useMe() {
-  const { role } = useApp();
-  const { data, loading } = useData(async () => (await call(role, `select * from app.portal_me()`))[0] || null, [role]);
+  const { role, org, preview } = useApp();
+  const { data, loading } = useData(() => portalMe(role, org, preview), [role, org, preview]);
   return loading ? undefined : data;
 }
 
 export function PortalShop() {
-  const { role, toast, refresh, go } = useApp();
+  const { role, toast, refresh, go, preview } = useApp();
   const me = useMe();
   const [cat, setCat] = useState('');
   const [text, setText] = useState('');
@@ -41,7 +43,7 @@ export function PortalShop() {
   const { data } = useData(async () => (me?.customer_id ? call(role, `select * from app.inquiry_catalog($1) order by cat_sort, model`, [me.hq_org]).then((rs) => rs.map((p) => ({ ...p, shared_models: p.shared_models || [], code: String(p.code || '') }))) : []), [me?.customer_id, role]);
   const cats = useMemo(() => [...new Map((data || []).map((p) => [p.category_id, p.category])).entries()], [data]);
   if (me === undefined) return <div className="empty">加载中…</div>;
-  if (!me?.customer_id) return <div className="card card-b">{role === 'boss' || role === 'clerk' ? '这是客户那边的菜单。要看具体内容，得挑一个开了账号的客户：「我的」→ 切换账号里选客户（还没有就先在「账号管理」给客户开一个）。' : '这个账号还没有对上客户。'}</div>;
+  if (!me?.customer_id) return preview ? <NoCust /> : <div className="card card-b">{role === 'boss' || role === 'clerk' ? '这是客户那边的菜单。要看具体内容，得挑一个开了账号的客户：「我的」→ 切换账号里选客户（还没有就先在「账号管理」给客户开一个）。' : '这个账号还没有对上客户。'}</div>;
   const t = text.trim().toUpperCase();
   const list = (data || []).filter((p) => (!cat || p.category_id === cat) && (!t || p.model.includes(t) || p.code.includes(t) || p.shared_models.some((s) => s.includes(t))))
     .sort((a, b) => ({ ok: 0, low: 1, preorder: 2, none: 3 }[a.band] ?? 4) - ({ ok: 0, low: 1, preorder: 2, none: 3 }[b.band] ?? 4)).slice(0, 60);   // 230: 有货的排前面, 可预订的沉底

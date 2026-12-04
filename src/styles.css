@@ -2812,8 +2812,8 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 @media (max-width: 640px){.me-acts{max-width:none;margin-left:0;flex-basis:100%;padding-top:12px;border-top:1px solid var(--line-2)}.me-acts .me-switch{padding-top:0;border-top:0}}
 /* 12-04 Frank（全局）：保存 / 确认 / 取消那一排跟着上下滑，一直在看得见的地方；滑到底就停在原位（和表格冻结列一个道理）。
    弹窗：标题行钉顶、按钮行钉底；页面里的长表单（新订单、订单各步、收款）：底部那排按钮钉在屏幕底；表格筛选框的按钮行同理 */
-.modal-h { position: sticky; top: 0; background: #fff; z-index: 3; }
-.modal-f { position: sticky; bottom: 0; background: #fff; z-index: 3; box-shadow: 0 -6px 14px #0f2a520d; }
+.modal-h { position: sticky; top: 0; background: #fff; z-index: 7; }
+.modal-f { position: sticky; bottom: 0; background: #fff; z-index: 7; box-shadow: 0 -6px 14px #0f2a520d; }
 .actionbar { position: sticky; bottom: 0; z-index: 8; background: #fff; border-radius: 0 0 14px 14px; box-shadow: 0 -6px 14px #0f2a520d; }
 .drawer-b .actionbar { bottom: -14px; }
 .modal-b .actionbar { bottom: -18px; }
