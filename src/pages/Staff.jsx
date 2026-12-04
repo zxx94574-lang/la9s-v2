@@ -19,6 +19,7 @@ import { staffOptions, optLabel, SYS_ROLES } from '../lib/staffOptions.js';
 import { money, today, ymd, dDate, dt, friendlyError } from '../lib/format.js';
 import { saveFile } from '../lib/saveFile.js';
 import { optTag } from '../lib/tableOptions.js';
+import { usePwReveal, PwCell, PwViewers } from '../components/PwReveal.jsx';
 
 const N = (v) => Number(v || 0);
 const ym = (d) => d.slice(0, 7);
@@ -56,6 +57,7 @@ function StaffTable({ staff, opts }) {
   const { org, role, toast, refresh } = useApp();
   const [show, setShow] = useState('active');
   const [edit, setEdit] = useState(null);
+  const R = usePwReveal(); const [viewers, setViewers] = useState(false);
   const people = staff.filter((e) => !e.is_account);
   const accounts = staff.filter((e) => e.is_account);
   const rows = people.filter((e) => (show === 'all' ? true : show === 'active' ? e.active : !e.active));
@@ -84,6 +86,12 @@ function StaffTable({ staff, opts }) {
   // 列照 Frank 11-07 定的顺序: 工号、全称、简称、部门、职位、入职日期、负责城市、电话、邮箱、住址、身份证照片. 拖表头可以调顺序, 定下来就不动.
   const cols = [
     { key: 'emp_no', label: '工号', w: 80, value: (e) => cur(e, 'emp_no'), edit: txt('emp_no') },
+    // 12-04 Frank：工号 = 账号；密码列只有能看密码的人（Frank、波哥）才有，默认星号，点小眼睛输二级密码后整列显示，显示时点格子能直接改
+    ...(R.can ? [{ key: 'password', label: '密码', w: 160, value: (e) => R.pw?.[e.id]?.password || '', render: (e) => <PwCell R={R} emp={e} />,
+      edit: (e) => (R.pw?.[e.id] ? { type: 'text', value: R.pw[e.id].password || '', placeholder: R.pw[e.id].has_password ? '以前设的看不到，点这里重设' : '还没设，点这里设', onChange: async (v) => {
+        if (!v || v === R.pw[e.id].password) return;
+        try { await call(role, `select app.set_staff_password($1,$2)`, [e.id, v]); toast(`${e.short_name || e.full_name} 的密码改好了，他下次登录要先改成自己的`); R.reload(); } catch (err) { toast(friendlyError(err), 'err'); }
+      } } : undefined) }] : []),
     { key: 'full_name', label: '全称', w: 230, value: (e) => cur(e, 'full_name'), edit: txt('full_name') },
     { key: 'short_name', label: '简称', w: 100, value: (e) => cur(e, 'short_name'), edit: txt('short_name') },
     { key: 'department', label: '部门', w: 120, value: (e) => optLabel(opts.departments, cur(e, 'department')), ...optTag(opts.departments, (e) => cur(e, 'department')), edit: sel('department', opts.departments) },
@@ -112,9 +120,13 @@ function StaffTable({ staff, opts }) {
           <div className="chips">{[['active', `在职 ${people.filter((e) => e.active).length}`], ['inactive', `离职 ${people.filter((e) => !e.active).length}`], ['all', '全部']].map(([k, l]) =>
             <button type="button" key={k} className={`chip ${show === k ? 'on' : ''}`} onClick={() => setShow(k)}>{l}</button>)}</div>
           <button type="button" className="btn sm" onClick={() => setEdit({})}>＋ 新员工</button>
+          {R.can && (R.pw ? <button type="button" className="btn sm ghost" onClick={R.hide}>藏起密码</button> : null)}
+          {R.can && <button type="button" className="btn sm ghost" onClick={() => setViewers(true)}>谁能看密码</button>}
           <Info>怎么改：点一下选中格子，再点一下就能改，改完自动保存。看完整档案（证件照在里面）：点行号旁边的 ↗。</Info></>} />
       {accounts.length > 0 && <div className="small muted" style={{ padding: '8px 14px' }}>另有 {accounts.length} 个系统岗位账号（{accounts.map((a) => a.short_name).join('、')}），只用来右上角切换岗位演示，不算员工。</div>}
       {edit && <EmpModal e={edit} opts={opts} onClose={() => setEdit(null)} />}
+      {R.modal}
+      {viewers && <PwViewers onClose={() => setViewers(false)} />}
     </>
   );
 }

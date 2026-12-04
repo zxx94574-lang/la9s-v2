@@ -2768,3 +2768,7 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .inq-done{background:var(--green-bg)}
 .inq-pre{white-space:pre-wrap;font:13px/1.5 ui-monospace,Menlo,monospace;background:#f6f8fb;border:1px solid var(--line);border-radius:8px;padding:10px;margin:0;max-height:260px;overflow:auto}
 .t tr.row-lift td{cursor:grabbing}
+/* 12-04 密码列 */
+.pwcell{display:inline-flex;align-items:center;gap:6px;letter-spacing:2px;color:var(--muted)}
+.pwcell-eye{display:inline-grid;place-items:center;width:26px;height:26px;border:0;border-radius:6px;background:transparent;color:var(--brand);cursor:pointer;letter-spacing:0}
+.pwcell-eye:hover{background:#eef4fd}

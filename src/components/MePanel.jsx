@@ -54,7 +54,8 @@ export async function loadAccounts(org) {
     from app.members m left join app.employees e on e.id = m.employee_id where m.org_id = $1 and m.employee_id is not null`, [org]);
   const cust = await q(`select a.user_id, a.customer_id, a.login, a.status, a.last_login_at, c.name, c.code from app.customer_accounts a join app.customers c on c.id = a.customer_id where a.org_id = $1 order by c.name`, [org]).catch(() => []);
   const demoUids = new Set(Object.values(USERS));
-  const s = staff.filter((x) => ROLES[x.roles?.[0]]).map((x) => {
+  // 12-04 Frank：服务器上那几个早先演示版留下的岗位身份（中方 / cn_* / 销售…，…000a 这类）登不进来，别列出来让人以为能用
+  const s = staff.filter((x) => ROLES[x.roles?.[0]] && !(SERVER && demoUids.has(x.user_id))).map((x) => {
     const role = x.roles[0];
     return { key: x.user_id, kind: role === 'admin' || role.startsWith('cn_') ? 'cn' : 'staff', role, roles: x.roles, emp_id: x.emp_id, name: x.short_name || x.full_name || t(ROLES[role].label), emp_no: x.emp_no || '', dept: x.department || '', active: x.active !== false && x.emp_active !== false, switchable: SERVER ? false : demoUids.has(x.user_id), sub: [x.emp_no, t(ROLES[role].label)].filter(Boolean).join(' · ') };
   });

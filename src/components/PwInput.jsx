@@ -1,8 +1,8 @@
 // 密码输入框：右边一只小眼睛（点一下看 / 再点藏），全站密码框统一用这一个（12-01 Frank：不要「显示」两个字）
 import React, { useState } from 'react';
 
-const Eye = ({ off }) => (
-  <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+export const Eye = ({ off, size = 20 }) => (
+  <svg viewBox="0 0 24 24" width={size} height={size} fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7z" />
     <circle cx="12" cy="12" r="3" />
     {off && <path d="M4 4l16 16" />}
