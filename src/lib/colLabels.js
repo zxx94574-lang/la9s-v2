@@ -17,10 +17,20 @@ export function useColLabels(org, gridId) {
   useEffect(() => { subs.add(setAll); loadColLabels(org).then(setAll); return () => subs.delete(setAll); }, [org]);
   return (all || {})[gridId] || {};
 }
+// 12-04：是否为必填（蓝底）也存在这里：{ req: true / false }，不动列名
+export async function saveColReq(role, org, gridId, key, req) {
+  const [r] = await q(`select value from app.org_settings where org_id = $1 and key = 'col_labels'`, [org]);
+  const cur = r?.value || {}; const g = { ...(cur[gridId] || {}) };
+  g[key] = { ...(g[key] || {}), req };
+  const next = { ...cur, [gridId]: g };
+  await call(role, `select app.set_org_setting($1,'col_labels',$2)`, [org, JSON.stringify(next)]);
+  CACHE = next; subs.forEach((f) => f(CACHE));
+}
 export async function saveColLabel(role, org, gridId, key, val) {
   const [r] = await q(`select value from app.org_settings where org_id = $1 and key = 'col_labels'`, [org]);
   const cur = r?.value || {}; const g = { ...(cur[gridId] || {}) };
-  if (val) g[key] = val; else delete g[key];
+  const keep = g[key]?.req;
+  if (val) g[key] = { ...val, ...(keep != null ? { req: keep } : {}) }; else if (keep != null) g[key] = { req: keep }; else delete g[key];
   const next = { ...cur, [gridId]: g };
   await call(role, `select app.set_org_setting($1,'col_labels',$2)`, [org, JSON.stringify(next)]);
   CACHE = next; register(CACHE); subs.forEach((f) => f(CACHE));

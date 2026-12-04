@@ -2786,3 +2786,9 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 /* 电脑上：表头菜单里「钉在最左边」了才冻结（手机上第一列一直钉着，见上面 760px 那段） */
 .grid.has-upin .t th.pin, .grid.has-upin .t td.pin { position: sticky; left: var(--rh, 40px); z-index: 2; background: #fff; box-shadow: 4px 0 8px -6px #0f2a5240; }
 .grid.has-upin .t thead th.pin { background: #f7f8fa; z-index: 7; }
+.colmenu .cm-sw{width:30px;height:18px;border-radius:9px;background:#cfd6e1;position:relative;transition:background .15s;flex:none}
+.colmenu .cm-sw i{position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;transition:left .15s;box-shadow:0 1px 2px #0003}
+.colmenu .cm-sw.on{background:var(--brand)}
+.colmenu .cm-sw.on i{left:14px}
+.colmenu .cm-sub{font-size:12px;color:var(--muted);padding:6px 10px 2px}
+.colmenu .cm-hidden{color:#5b6b82}

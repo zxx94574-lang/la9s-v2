@@ -105,7 +105,7 @@ function passes(c, row, f) {
 //  · onChange 在「保存」时才调一次 (不是每敲一个字), 页面在 onChange 里直接写库 = 改一格存一格
 //  · ⌘C 复制选中那块 (制表符表格); ⌘V 只填进选中区域: 选一格 → 从这格铺整块, 选一片 → 只填这一片, 剪贴板不够就重复铺满
 //  · Delete 清空选中的可编辑格; 点行号选整行; onReorder(fromRow, toRow) 时左侧出现 ⋮⋮ 拖动手柄
-import { useColLabels } from '../lib/colLabels.js';
+import { useColLabels, saveColReq } from '../lib/colLabels.js';
 import { FilterPanel, GroupPanel, ColMenu, RenameCol, GROUP_MAX, Schemes, newCond, condReady, splitVals } from './GridFilter.jsx';
 const LAST_COPY = { out: '', raw: '' };   // 最近一次从表格复制的内容: out = 带行号 (给 Excel), raw = 不带 (表格内粘贴)
 
@@ -439,6 +439,8 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     else if (act === 'pin') { choosePin(c.key); setLayout((l) => ({ ...l, order: [c.key, ...l.order.filter((k) => k !== c.key)] })); }   // 电脑上：挪到最左并冻结
     else if (act === 'unpin') { setUserPin(null); try { localStorage.removeItem('la9s.gpin.' + id); } catch { /* ignore */ } }
     else if (act === 'hide') toggleCol(c.key);
+    else if (act === 'req') saveColReq(app.role, app.org, id, c.key, !isFill(c)).then(() => flash(isFill(c) ? `「${c.label}」不再标必填` : `「${c.label}」标成必填（蓝底）`)).catch((e) => flash(e.message));
+    else if (act.startsWith('show:')) toggleCol(act.slice(5));
     else if (act === 'rename') setRename({ key: c.key, orig: c.origLabel || c.label, cur: colLbl[c.key] || null });
   };
 
@@ -874,7 +876,9 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const colIdx = Object.fromEntries(vis.map((c, i) => [c.key, i]));
   const footObj = typeof foot === 'function' ? foot(shown) : foot;
   const footObjKeys = new Set(Object.keys(footObj || {}).filter((k) => footObj[k] !== "" && footObj[k] != null));
-  const isFill = (c) => c.fill || (!!c.edit && shown.some((r, i) => { const ed = c.edit(r, i); return ed && !ed.disabled; }));
+  const isFill0 = (c) => c.fill || (!!c.edit && shown.some((r, i) => { const ed = c.edit(r, i); return ed && !ed.disabled; }));
+  // 12-04 Frank：表头 ▾「是否为必填」—— 中方定哪列蓝底（全公司一样）；没定过照原来（能填的列蓝底）
+  const isFill = (c) => (colLbl[c.key]?.req != null ? !!colLbl[c.key].req : isFill0(c));
   // 有可编辑列的表: 点格子 = 选格子, 不再整行打开; 打开走行号旁的 ↗ (飞书的「查看」)
   const hasEdit = vis.some((c) => !!c.edit);
   // 11-11 Frank 207 (底层统一): 点格子 = 选中, 永远不整行打开; 打开走单号 / 名字链接或行号旁 ↗
@@ -963,7 +967,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
           {dangerAsk.rs.length > 12 && <div className="small muted">…还有 {dangerAsk.rs.length - 12} 条</div>}
           {dangerAsk.rs.length >= 5 && <label className="field req" style={{ marginTop: 6 }}><span className="small">一次处理 {dangerAsk.rs.length} 条，防手滑：请输入数字 <b>{dangerAsk.rs.length}</b> 确认</span><input className="in" inputMode="numeric" autoFocus value={dangerCode} onChange={(e) => setDangerCode(e.target.value)} /></label>}</div>
       </Modal>}
-      {colMenu && byKey[colMenu.key] && <ColMenu at={colMenu.at} col={byKey[colMenu.key]} sort={sort} filtered={liveConds.some((x) => x.key === colMenu.key)} grouped={groupDefs.length > 0} firstGroup={groupDefs[0]?.key === colMenu.key} pinned={userPin === colMenu.key} canRename={app.role === 'admin' && !!byKey[colMenu.key].label} onClose={() => setColMenu(null)} onPick={colPick} />}
+      {colMenu && byKey[colMenu.key] && <ColMenu at={colMenu.at} col={byKey[colMenu.key]} sort={sort} filtered={liveConds.some((x) => x.key === colMenu.key)} grouped={groupDefs.length > 0} firstGroup={groupDefs[0]?.key === colMenu.key} pinned={userPin === colMenu.key} canRename={app.role === 'admin' && !!byKey[colMenu.key].label} req={app.role === 'admin' && byKey[colMenu.key].edit ? isFill(byKey[colMenu.key]) : null} hiddenCols={layout.hidden.filter((k) => byKey[k]?.label).map((k) => [k, byKey[k].label])} onClose={() => setColMenu(null)} onPick={colPick} />}
       {rename && <RenameCol r={rename} gridId={id} onClose={() => setRename(null)} />}
       {panel && <FilterPanel at={panel} cols={filterCols} isNum={isNumCol} optionsOf={optionsOf} conds={filters} setConds={setFilters} any={gf.any} setAny={(v) => setGf((g) => ({ ...g, any: v }))} onClose={() => setPanel(null)} />}
       {optOpen && <TableOptionsModal table={table} opts={tbl.opts} builtin={baseColumns.filter((c) => c.label).map((c) => c.label)} onClose={() => setOptOpen(false)} onSaved={() => { setOptOpen(false); setTblTick((x) => x + 1); }} />}
@@ -1077,11 +1081,9 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
                     className={`${fill || c.tint ? 'fill-col' : ''} ${activeCol === c.key ? 'fill-active' : ''} ${colSel.has(c.key) ? 'col-sel' : ''} ${c.key === pinKey ? 'pin' : ''}`}>
                     <span className="th-inner" style={{ justifyContent: headAlign() === 'right' ? 'flex-end' : headAlign() === 'center' ? 'center' : 'flex-start' }}>
                       <span className="grip" onPointerDown={(e) => startDrag(e, c.key)}>⠿</span>
-                      {fill && <span className="pen" title="这一列要填">✎</span>}
-                      <span className="th-label" onClick={() => !skipSort.current && c.sortable !== false && toggleSort(c.key)} title="点 = 排序；按住横着拖 = 选几列一起拖 / 隐藏 / 复制（Shift 点 = 选到这列，⌘ 点 = 加减一列）">{c.head || c.label}</span>
+                      <span className="th-label">{c.head || c.label}</span>
                       {narrow && c.label && <button type="button" className={`pinbtn ${c.key === pinKey ? 'on' : ''}`} title="把这一列钉在左边（往右滑时一直看得到）" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); choosePin(c.key); }}>📌</button>}
-                      {c.sortable !== false && <span className={`sort ${sort?.key === c.key ? 'on' : ''}`} onClick={() => !skipSort.current && toggleSort(c.key)}>{sort?.key === c.key ? (sort.dir === 'asc' ? '▲' : '▼') : '⇅'}</span>}
-                      {c.filterable !== false && (
+                      {c.label && (
                         <button type="button" className={`funnel gf-keep ${f ? 'on' : ''} ${colMenu?.key === c.key ? 'open' : ''}`} onClick={(e) => { e.stopPropagation(); if (colMenu?.key === c.key) setColMenu(null); else { setPanel(null); setGpanel(null); setColMenu({ key: c.key, at: anchorAt(e.currentTarget), th: e.currentTarget.closest('th') }); } }}>⏷</button>
                       )}
                     </span>

@@ -1,32 +1,31 @@
 // 0123（Frank 12-04）员工密码列：默认全是星号，点小眼睛 → 输二级密码 → 整列显示；关掉网页就要重新输。
 // 只有名单里的人（Frank、波哥）有这一列；二级密码各自设，忘了用自己的登录密码重设，或请名单里另一个人清掉再设。
-import React, { useCallback, useEffect, useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { call } from '../db/client.js';
 import { useApp, Modal } from './ui.jsx';
 import PwInput, { Eye } from './PwInput.jsx';
 import { friendlyError } from '../lib/format.js';
 
-const TK = 'la9s.pwtok';
-const getTok = () => { try { return sessionStorage.getItem(TK) || ''; } catch { return ''; } };
+// 12-04 Frank：钥匙只放在这一页的内存里 —— 点到别的页面、关网页、刷新，回来都是星号，要重新输
 
 export function usePwReveal() {
   const { org, role, tick } = useApp();
   const [st, setSt] = useState(null);           // { can, has_pin }
   const [pw, setPw] = useState(null);           // { [employee_id]: { login, has_password, password } }
   const [ask, setAsk] = useState(false);
+  const tok = useRef('');
   const load = useCallback(async () => {
     const [r] = await call(role, `select app.pw_reveal_state($1) s`, [org]).catch(() => [{ s: { can: false } }]);
     setSt(r?.s || { can: false });
-    const t = getTok();
-    if (r?.s?.can && t) {
-      try { const rows = await call(role, `select * from app.staff_passwords($1,$2)`, [org, t]); setPw(Object.fromEntries(rows.map((x) => [x.employee_id, x]))); }
-      catch { try { sessionStorage.removeItem(TK); } catch { /* ignore */ } setPw(null); }
+    if (r?.s?.can && tok.current) {
+      try { const rows = await call(role, `select * from app.staff_passwords($1,$2)`, [org, tok.current]); setPw(Object.fromEntries(rows.map((x) => [x.employee_id, x]))); }
+      catch { tok.current = ''; setPw(null); }
     }
   }, [org, role]);
   useEffect(() => { load(); }, [load, tick]);
-  const hide = () => { try { sessionStorage.removeItem(TK); } catch { /* ignore */ } setPw(null); };
+  const hide = () => { tok.current = ''; setPw(null); };
   return { can: !!st?.can, hasPin: !!st?.has_pin, pw, open: () => setAsk(true), hide, reload: load,
-    modal: ask && st?.can ? <PinModal hasPin={st.has_pin} onClose={() => setAsk(false)} onOk={() => { setAsk(false); load(); }} /> : null };
+    modal: ask && st?.can ? <PinModal hasPin={st.has_pin} onClose={() => setAsk(false)} onOk={(t) => { tok.current = t; setAsk(false); load(); }} /> : null };
 }
 
 function PinModal({ hasPin, onClose, onOk }) {
@@ -41,8 +40,7 @@ function PinModal({ hasPin, onClose, onOk }) {
     try {
       const [r] = await call(role, `select app.pw_unlock($1,$2) as tok`, [org, code]);   // 别起名叫 t：服务器上 exec_sql 外面包的那层也叫 t，会撞
       if (!r?.tok) { setErr('二级密码不对'); setPin(''); return; }
-      try { sessionStorage.setItem(TK, r.tok); } catch { /* ignore */ }
-      onOk();
+      onOk(r.tok);
     } catch (e) { setErr(friendlyError(e)); } finally { setBusy(false); }
   };
   const setup = async () => {
@@ -59,7 +57,7 @@ function PinModal({ hasPin, onClose, onOk }) {
           : <button type="button" className="btn primary" disabled={busy || !login || p1.length !== 6 || p2.length !== 6} onClick={setup}>设好并查看</button>}</>}>
       <div className="stack">
         {mode === 'pin' ? <>
-          <div className="small muted">输对后这一列全部显示；关掉网页再打开要重新输。</div>
+          <div className="small muted">输对后这一列全部显示；点到别的页面、关掉网页再回来，要重新输。</div>
           <PwInput value={pin} onChange={setPin} autoFocus autoComplete="off" name="pw-pin" onKeyDown={(e) => e.key === 'Enter' && pin.length === 6 && unlock(pin)} inputMode="numeric" placeholder="6 位数字" />
         </> : <>
           <div className="small muted">{hasPin ? '用你自己的登录密码确认身份，再设一个新的二级密码。' : '二级密码只有你自己知道，看员工密码时用。6 位数字。'}</div>
