@@ -301,29 +301,58 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     if (sig === shownSig.current) return;
     shownSig.current = sig; onShown(shown, liveConds, gf.q || '');
   }, [shown, gf]);   // eslint-disable-line react-hooks/exhaustive-deps
-  const [dragRow, setDragRow] = useState(null);   // {from, over}
+  const [dragRow, setDragRow] = useState(null);   // {from, over, block: Set<行号>}
+  // 12-04 Frank：先选好几行（点行号 + Shift 连选 / ⌘ 点行号或勾方框挑几行）再拖其中一行 = 这几行一起挪
+  const blockOf = (from) => {
+    const b = new Set();
+    if (range && range.c0 === 0 && range.c1 === vis.length - 1 && range.r0 <= from && from <= range.r1) for (let i = range.r0; i <= range.r1; i++) b.add(i);
+    if (selectable?.selected?.size && selectable.selected.has(rowKey(shown[from]))) shown.forEach((x, i) => { if (selectable.selected.has(rowKey(x))) b.add(i); });
+    if (!b.has(from)) { b.clear(); b.add(from); }
+    return b;
+  };
+  // 12-04 Frank：拖行要跟拖列一样有过渡 —— 拖着的那几行跟手走，其它行实时让位（.16s，只动 transform，不卡）
   const startRowDrag = (e, from) => {
-    let state = { from, over: from }; setDragRow(state);
+    const tb = tableRef.current?.querySelector('tbody'); if (!tb) return;
+    const trs = [...tb.querySelectorAll('tr[data-row]')]; const tops = [], hs = [];
+    const tb0 = tb.getBoundingClientRect().top;
+    trs.forEach((tr) => { const i = +tr.dataset.row; const r = tr.getBoundingClientRect(); tops[i] = r.top - tb0; hs[i] = r.height; });
+    const y0 = e.clientY - tb0;
+    let state = { from, over: from, block: blockOf(from), dy: 0, tops, hs, n: trs.length }; setDragRow(state);
     const es = edgeScroller(tableRef.current?.parentElement);
-    const move = (ev) => { es.update(ev, { x: false }); const el = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('tr[data-row]'); if (el) { const over = +el.dataset.row; if (over !== state.over) { state = { ...state, over }; setDragRow(state); } } };
-    const up = () => { es.stop(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); setDragRow(null); moveRow(state.from, state.over); };
+    const move = (ev) => {
+      es.update(ev, { x: false });
+      const y = ev.clientY - tb.getBoundingClientRect().top;
+      let over = state.over;
+      for (let i = 0; i < state.n; i++) if (tops[i] != null && y >= tops[i] && y < tops[i] + hs[i]) { over = i; break; }
+      if (y < 0) over = 0; else if (y >= tops[state.n - 1] + hs[state.n - 1]) over = state.n - 1;
+      state = { ...state, over, dy: y - y0 }; setDragRow(state);
+    };
+    const up = () => { es.stop(); window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); setDragRow(null); moveRows(state.block, state.from, state.over); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
   };
-  const moveRow = (from, to) => {
+  // 把一组 key 挪到 target 前面 / 后面（target 在这组里 = 不动）
+  const shift = (keys, blockKeys, targetKey, after) => {
+    if (blockKeys.has(targetKey)) return null;
+    const rest = keys.filter((k) => !blockKeys.has(k)); const moving = keys.filter((k) => blockKeys.has(k));
+    const t = rest.indexOf(targetKey); if (t < 0) return null;
+    rest.splice(after ? t + 1 : t, 0, ...moving); return rest;
+  };
+  const moveRows = (block, from, to) => {
     if (from === to) return;
-    if (onReorder) { onReorder(from, to, shown); return; }
+    const after = to > from;
+    if (onReorder && block.size === 1) { onReorder(from, to, shown); return; }
+    let next;
     if (parentOf) {   // 父子表: 只排顶层行, 拖子行 = 拖它的父行; 落点落在别人的子行上 = 落到那个父行
       const top = (i) => { const r = shown[i]; const pk = r && parentOf(r); return pk == null ? rowKey(r) : pk; };
       const tops = shown.filter((r) => parentOf(r) == null).map(rowKey);
-      const f = tops.indexOf(top(from)), t = tops.indexOf(top(to));
-      if (f < 0 || t < 0 || f === t) return;
-      const [k] = tops.splice(f, 1); tops.splice(t, 0, k);
-      setLayout((l) => ({ ...l, rowOrder: tops })); setSort(null);
-      if (navigator.vibrate) navigator.vibrate(8);
-      return;
+      next = shift(tops, new Set([...block].map(top)), top(to), after);
+    } else {
+      next = shift(shown.map(rowKey), new Set([...block].map((i) => rowKey(shown[i]))), rowKey(shown[to]), after);
     }
-    const keys = shown.map(rowKey); const [k] = keys.splice(from, 1); keys.splice(to, 0, k);
-    setLayout((l) => ({ ...l, rowOrder: keys })); setSort(null);
+    if (!next) return;
+    setLayout((l) => ({ ...l, rowOrder: next })); setSort(null);
+    // 挪完选区跟着走，方便接着挪
+    if (!parentOf && block.size > 1 && range) { const keysNow = next; const ks = new Set([...block].map((i) => rowKey(shown[i]))); const idx = keysNow.map((k, i) => (ks.has(k) ? i : -1)).filter((i) => i >= 0); if (idx.length) setSel({ a: [idx[0], 0], b: [idx[idx.length - 1], vis.length - 1] }); }
     if (navigator.vibrate) navigator.vibrate(8);
   };
   const nFilters = liveConds.length + (String(gf.q || '').trim() ? 1 : 0) + (groupCol ? 1 : 0);
@@ -739,6 +768,20 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     return rules.join('\n');
   }, [drag, vis, gid]);
 
+  const rowDragCss = useMemo(() => {
+    if (!dragRow?.tops) return '';
+    const { block, from, over, dy, tops, hs, n } = dragRow;
+    const idx = [...Array(n).keys()];
+    const order = shift(idx, block, over, over > from) || idx;
+    const newTop = []; let acc = tops[0] || 0; order.forEach((i) => { newTop[i] = acc; acc += hs[i] || 0; });
+    const R = [`#${gid} tbody tr[data-row] > td{transition:transform .16s cubic-bezier(.2,.8,.2,1)}`];
+    idx.forEach((i) => {
+      if (block.has(i)) R.push(`#${gid} tbody tr[data-row="${i}"] > td{transform:translateY(${dy}px);transition:none;position:relative;z-index:6;background:#e3ecf9!important;box-shadow:0 6px 18px #0f2a5222}`);
+      else { const off = (newTop[i] ?? tops[i]) - tops[i]; if (off) R.push(`#${gid} tbody tr[data-row="${i}"] > td{transform:translateY(${off}px)}`); }
+    });
+    return R.join('\n');
+  }, [dragRow, gid]);   // eslint-disable-line react-hooks/exhaustive-deps
+
   // ── column resize + double-click auto-fit ──
   const startResize = (e, key) => {
     e.preventDefault(); e.stopPropagation();
@@ -887,7 +930,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   return (
     <div id={gid} className="grid" style={{ '--cell-px': `${PAD_PX[gridAlign().pad] ?? 10}px` }} onKeyDown={onKeyDown} onPaste={onPaste}>
       {selStats && createPortal(<div className="sel-stats" role="status">{selStats.nums > 0 && <><span>平均值 <b>{fmtStat(selStats.sum / selStats.nums)}</b></span><i /></>}<span>计数 <b>{selStats.count}</b></span>{selStats.nums > 0 && <><i /><span>求和 <b>{fmtStat(selStats.sum)}</b></span></>}</div>, document.body)}
-      <style>{dragCss}</style>
+      <style>{dragCss}{rowDragCss ? '\n' + rowDragCss : ''}</style>
       {gpanel && <GroupPanel at={gpanel} cols={filterCols} groups={Array.isArray(gf.groups) && gf.groups.length ? gf.groups : groupDefs} setGroups={setGroups} onClose={() => setGpanel(null)} />}
       {tip && createPortal(<div className="cell-tip" style={{ left: tip.left, top: tip.top }}>{tip.text}</div>, document.body)}
       {zoom && createPortal(<div className="cell-zoom" style={{ left: zoom.left, top: zoom.top, minWidth: zoom.minWidth, minHeight: zoom.minHeight }}>{zoom.text}</div>, document.body)}
@@ -999,7 +1042,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
         <table className="t" ref={tableRef} style={{ '--rh': `${rhW}px` }} onMouseOver={cellOver} onMouseLeave={cellOut}>
           <thead>
             <tr>
-              <th className="rowhead" style={{ width: rhW, minWidth: rhW }}>{selectable ? <label className="selall" title="全选 / 全不选"><input type="checkbox" checked={allSel} onChange={() => selectable.onChange(allSel ? new Set() : new Set(shown.map(rowKey)))} />全选</label> : <span className="muted">#</span>}</th>
+              <th className="rowhead" style={{ width: rhW, minWidth: rhW }}>{selectable ? <label className="selall"><input type="checkbox" checked={allSel} onChange={() => selectable.onChange(allSel ? new Set() : new Set(shown.map(rowKey)))} />全选</label> : <span className="muted">#</span>}</th>
               {vis.map((c) => {
                 const fill = isFill(c);
                 const f = liveConds.some((x) => x.key === c.key);
@@ -1008,7 +1051,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
                     onPointerDown={(e) => headDown(e, c.key)}
                     className={`${fill || c.tint ? 'fill-col' : ''} ${activeCol === c.key ? 'fill-active' : ''} ${colSel.has(c.key) ? 'col-sel' : ''} ${c.key === pinKey ? 'pin' : ''}`}>
                     <span className="th-inner" style={{ justifyContent: headAlign() === 'right' ? 'flex-end' : headAlign() === 'center' ? 'center' : 'flex-start' }}>
-                      <span className="grip" onPointerDown={(e) => startDrag(e, c.key)} title="拖动调整列顺序">⠿</span>
+                      <span className="grip" onPointerDown={(e) => startDrag(e, c.key)}>⠿</span>
                       {fill && <span className="pen" title="这一列要填">✎</span>}
                       <span className="th-label" onClick={() => !skipSort.current && c.sortable !== false && toggleSort(c.key)} title="点 = 排序；按住横着拖 = 选几列一起拖 / 隐藏 / 复制（Shift 点 = 选到这列，⌘ 点 = 加减一列）">{c.head || c.label}</span>
                       {narrow && c.label && <button type="button" className={`pinbtn ${c.key === pinKey ? 'on' : ''}`} title="把这一列钉在左边（往右滑时一直看得到）" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); choosePin(c.key); }}>📌</button>}
@@ -1017,7 +1060,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
                         <button type="button" className={`funnel gf-keep ${f ? 'on' : ''}`} title="按这一列筛选" onClick={(e) => { e.stopPropagation(); if (panel?.forKey === c.key) setPanel(null); else openPanel(c, e.currentTarget); }}>⏷</button>
                       )}
                     </span>
-                    <span className="resizer" onPointerDown={(e) => startResize(e, c.key)} onDoubleClick={(e) => autoFit(e, c.key)} title="拖动调宽，双击自适应" />
+                    <span className="resizer" onPointerDown={(e) => startResize(e, c.key)} onDoubleClick={(e) => autoFit(e, c.key)} />
                   </th>
                 );
               })}
@@ -1029,9 +1072,10 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
               const k = rowKey(row);
               return (<React.Fragment key={k}>
                 {groupHeads?.before.get(k)?.map(groupHead)}
-                <tr data-row={r} className={`${rowClass?.(row) || ''} ${rowOpen ? 'click' : ''} ${dragRow ? (dragRow.from === r ? 'dragging' : dragRow.over === r ? (dragRow.over > dragRow.from ? 'drop-below' : 'drop-above') : '') : ''}`} onClick={rowOpen ? (e) => !e.target.closest('input,select,button,.shared,.thumb,.rowhead,.cell-pop') && rowOpen(row) : undefined}>
-                  <td className={`rowhead ${range && range.r0 <= r && r <= range.r1 ? 'sel' : ''}`} onPointerDown={(e) => { if (e.pointerType === 'touch' || e.target.closest('input,.rgrip,.ropen')) return;   /* 手机：手指按行号是要滑，不选整行（不然会冒出计数条） */ e.preventDefault(); if (editing) commitEdit(); if (e.shiftKey && sel) setSel({ a: [sel.a[0], 0], b: [r, vis.length - 1] }); else { setSel({ a: [r, 0], b: [r, vis.length - 1] }); anchor.current = [r, 0]; } }} title="点行号选中整行，Shift 点选多行">
-                    <span className="rgrip" title="按住拖动，上下挪行" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); startRowDrag(e, r); }}>⋮⋮</span>
+                <tr data-row={r} className={`${rowClass?.(row) || ''} ${rowOpen ? 'click' : ''} ${dragRow?.block.has(r) ? 'row-lift' : ''}`} onClick={rowOpen ? (e) => !e.target.closest('input,select,button,.shared,.thumb,.rowhead,.cell-pop') && rowOpen(row) : undefined}>
+                  <td className={`rowhead ${range && range.r0 <= r && r <= range.r1 ? 'sel' : ''}`} onPointerDown={(e) => { if (e.pointerType === 'touch' || e.target.closest('input,.rgrip,.ropen')) return;   /* 手机：手指按行号是要滑，不选整行（不然会冒出计数条） */ e.preventDefault(); if (editing) commitEdit(); if ((e.metaKey || e.ctrlKey) && selectable) { const s2 = new Set(selectable.selected); if (range && range.c0 === 0 && range.c1 === vis.length - 1 && !s2.size) for (let i = range.r0; i <= range.r1; i++) s2.add(rowKey(shown[i])); s2.has(k) ? s2.delete(k) : s2.add(k); selectable.onChange(s2); return; }   /* ⌘ / Ctrl 点行号 = 挑这一行（勾上方框），挑好几行一起拖 */
+                      if (e.shiftKey && sel) setSel({ a: [sel.a[0], 0], b: [r, vis.length - 1] }); else { setSel({ a: [r, 0], b: [r, vis.length - 1] }); anchor.current = [r, 0]; } }}>
+                    <span className="rgrip" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); startRowDrag(e, r); }}>⋮⋮</span>
                     {selectable && <input type="checkbox" checked={selectable.selected.has(k)} onChange={() => { const s = new Set(selectable.selected); s.has(k) ? s.delete(k) : s.add(k); selectable.onChange(s); }} />}
                     <span className="rnum">{r + 1}</span>
                     {onRowClick && <button type="button" className="ropen" title="打开" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onRowClick(row); }}>↗</button>}

@@ -18,6 +18,7 @@ import { ROLE_LABELS, hasAny } from '../lib/domain.js';
 import { staffOptions, optLabel, SYS_ROLES } from '../lib/staffOptions.js';
 import { money, today, ymd, dDate, dt, friendlyError } from '../lib/format.js';
 import { saveFile } from '../lib/saveFile.js';
+import { optTag } from '../lib/tableOptions.js';
 
 const N = (v) => Number(v || 0);
 const ym = (d) => d.slice(0, 7);
@@ -73,6 +74,11 @@ function StaffTable({ staff, opts }) {
     try { await call(role, `select app.upsert_employee($1,$2,$3)`, [org, e.id, JSON.stringify(payload)]); if (!meta?.batch || meta.last) { toast(meta?.batch ? `已保存 ${meta.total} 格` : '已保存'); refresh(); } }
     catch (err) { toast(friendlyError(err), 'err'); }
   };
+  const setPosCell = (e, v, m) => {
+    const p = opts.positions.find((x) => x.v === v);
+    pend.current[e.id] = { ...(pend.current[e.id] || {}), ...(p?.role ? { sys_role: p.role } : {}), ...(!cur(e, 'department') && p?.dept ? { department: p.dept } : {}) };
+    return saveCell(e, 'position', v, m);
+  };
   const txt = (k) => (e) => ({ type: 'text', value: cur(e, k), onChange: (v, m) => saveCell(e, k, v, m) });
   const sel = (k, options) => (e) => ({ type: 'select', value: cur(e, k), onChange: (v, m) => saveCell(e, k, v, m), options: [['', '—'], ...options.map((o) => [o.v, o.l]), ...(cur(e, k) && !options.some((o) => o.v === cur(e, k)) ? [[cur(e, k), cur(e, k)]] : [])] });
   // 列照 Frank 11-07 定的顺序: 工号、全称、简称、部门、职位、入职日期、负责城市、电话、邮箱、住址、身份证照片. 拖表头可以调顺序, 定下来就不动.
@@ -80,18 +86,19 @@ function StaffTable({ staff, opts }) {
     { key: 'emp_no', label: '工号', w: 80, value: (e) => cur(e, 'emp_no'), edit: txt('emp_no') },
     { key: 'full_name', label: '全称', w: 230, value: (e) => cur(e, 'full_name'), edit: txt('full_name') },
     { key: 'short_name', label: '简称', w: 100, value: (e) => cur(e, 'short_name'), edit: txt('short_name') },
-    { key: 'department', label: '部门', w: 120, value: (e) => optLabel(opts.departments, cur(e, 'department')), edit: sel('department', opts.departments) },
-    { key: 'position', label: '职位', w: 130, value: (e) => optLabel(opts.positions, cur(e, 'position')), edit: sel('position', opts.positions) },
+    { key: 'department', label: '部门', w: 120, value: (e) => optLabel(opts.departments, cur(e, 'department')), ...optTag(opts.departments, (e) => cur(e, 'department')), edit: sel('department', opts.departments) },
+    // 12-04 Frank：职位选项里定好了属于哪个部门、对应哪个系统岗位 → 表格里改职位，部门（空着时）和系统岗位跟着变，同弹窗里一样
+    { key: 'position', label: '职位', w: 130, value: (e) => optLabel(opts.positions, cur(e, 'position')), ...optTag(opts.positions, (e) => cur(e, 'position')), edit: (e) => ({ ...sel('position', opts.positions)(e), onChange: (v, m) => setPosCell(e, v, m) }) },
     { key: 'joined_on', label: '入职日期', w: 110, value: (e) => cur(e, 'joined_on'), edit: (e) => ({ type: 'date', value: cur(e, 'joined_on'), onChange: (v, m) => saveCell(e, 'joined_on', v, m) }) },
     { key: 'tenure', label: '在职天数', w: 90, type: 'number', value: (e) => daysSince(e.active ? e.joined : null) ?? (e.joined && e.resigned ? Math.floor((new Date(e.resigned) - new Date(e.joined)) / 864e5) : null), render: (e) => { const d = e.active ? daysSince(e.joined) : (e.joined && e.resigned ? Math.floor((new Date(e.resigned) - new Date(e.joined)) / 864e5) : null); return d == null ? '' : <span title={e.active ? '从入职日期算到今天' : '入职到离职'}>{d.toLocaleString('en-US')}</span>; } },
-    { key: 'city', label: '负责城市', w: 100, value: (e) => optLabel(opts.cities, cur(e, 'city')), edit: sel('city', opts.cities) },
+    { key: 'city', label: '负责城市', w: 100, value: (e) => optLabel(opts.cities, cur(e, 'city')), ...optTag(opts.cities, (e) => cur(e, 'city')), edit: sel('city', opts.cities) },
     { key: 'phone', label: '电话', w: 150, value: (e) => cur(e, 'phone'), render: (e) => fmtPhone(cur(e, 'phone')), edit: (e) => ({ type: 'text', value: cur(e, 'phone'), onChange: (v, m) => { const n = normPhone(v); if (!n.valid) return toast(`电话位数不对：${v}（+${n.cc} 要 ${n.need} 位）`, 'err'); saveCell(e, 'phone', n.formatted, m); } }) },
     { key: 'email', label: '邮箱', w: 190, value: (e) => cur(e, 'email'), edit: txt('email') },
     { key: 'address', label: '住址', w: 200, value: (e) => cur(e, 'address'), edit: txt('address') },
     { key: 'files', label: '身份证照片', w: 90, value: (e) => N(e.files), render: (e) => (N(e.files) ? <Pill tone="blue">{N(e.files)} 张</Pill> : <span className="muted small">没有</span>) },
     { key: 'active', label: '状态', w: 80, value: (e) => (e.active ? '在职' : '离职'), render: (e) => (e.active ? <Pill tone="green">在职</Pill> : <Pill>离职{e.resigned ? ` ${e.resigned.slice(5)}` : ''}</Pill>) },
     { key: 'base_salary', label: '底薪', w: 110, hidden: true, type: 'money', value: (e) => N(cur(e, 'base_salary')), edit: (e) => ({ type: 'number', value: cur(e, 'base_salary'), onChange: (v, m) => saveCell(e, 'base_salary', v.replace(/[^\d.]/g, ''), m) }) },
-    { key: 'sales_channel', label: '销售渠道', w: 100, hidden: true, value: (e) => optLabel(opts.sales_channels, e.sales_channel) },
+    { key: 'sales_channel', label: '销售渠道', w: 100, hidden: true, value: (e) => optLabel(opts.sales_channels, e.sales_channel), ...optTag(opts.sales_channels, (e) => e.sales_channel) },
     { key: 'sys_role', label: '系统岗位', w: 100, hidden: true, value: (e) => ROLE_LABELS[e.sys_role] || '' },
     { key: 'feishu_name', label: '飞书账号', w: 150, hidden: true },
     { key: 'missing', label: '缺什么', w: 130, value: (e) => [!cur(e, 'emp_no') && '工号', !cur(e, 'department') && '部门', !cur(e, 'position') && '职位', !cur(e, 'joined_on') && '入职日期', !cur(e, 'phone') && '电话'].filter(Boolean).join('、'),
@@ -309,8 +316,8 @@ function Payroll({ staff, opts }) {
     { key: 'emp_no', label: '工号', w: 70, value: (l) => emp(l).emp_no || '', render: (l) => <span className="mono">{emp(l).emp_no || ''}</span> },
     { key: 'snap_name', label: '全称', w: 230, value: (l) => l.snap_name, render: (l) => <button type="button" className="linkbtn" style={{ fontWeight: 700 }} title="打开完整档案" onClick={(e) => { e.stopPropagation(); if (emp(l).id) setProfile(emp(l)); }}>{l.snap_name}</button> },
     { key: 'short_name', label: '简称', w: 100, value: (l) => l.short_name || '' },
-    { key: 'snap_dept', label: '部门', w: 110, value: (l) => optLabel(opts.departments, l.snap_dept) },
-    { key: 'snap_position', label: '职位', w: 120, value: (l) => optLabel(opts.positions, l.snap_position) },
+    { key: 'snap_dept', label: '部门', w: 110, value: (l) => optLabel(opts.departments, l.snap_dept), ...optTag(opts.departments, (l) => l.snap_dept) },
+    { key: 'snap_position', label: '职位', w: 120, value: (l) => optLabel(opts.positions, l.snap_position), ...optTag(opts.positions, (l) => l.snap_position) },
     { key: 'att', label: '打卡情况', w: 120, value: (l) => N(l.days_auto), render: (l) => <button type="button" className="linkbtn" title="看他这个月每天的打卡时间、地点、迟到、申诉" onClick={(e) => { e.stopPropagation(); setAttOf(l); }}>{l.days_auto == null ? '查看' : `到岗 ${N(l.days_auto)} 天 ›`}</button> },
     { key: 'days_worked', label: '实到工作日', w: 110, type: 'number', value: (l) => N(l.days_worked), edit: editNum('days_worked'), render: withDev('days_worked', 'days_auto', (v) => String(N(v))) },
     { key: 'contract_salary', label: '合同底薪', w: 110, type: 'money', value: (l) => N(l.contract_salary), edit: editNum('contract_salary'), render: (l) => money(l.contract_salary) },
