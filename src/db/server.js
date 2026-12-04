@@ -23,7 +23,7 @@ export async function login(id, password) {
   // 复制粘贴带进来的空格 / 全角字符：原样不对再收拾一下试一次
   const p2 = String(password || '').normalize('NFKC').trim();
   if (error && /invalid/i.test(error.message) && p2 && p2 !== password) ({ error } = await sbc().auth.signInWithPassword({ email, password: p2 }));
-  if (error) throw new Error(/invalid/i.test(error.message) ? `工号或密码不对（系统认到的工号：${email.split('@')[0].toUpperCase()}）` : /banned/i.test(error.message) ? '这个账号被锁住或已停用，请找中方' : error.message);
+  if (error) throw new Error(/invalid/i.test(error.message) ? `工号或密码不对（系统认到的工号：${email.split('@')[0].toUpperCase()}）` : /banned/i.test(error.message) ? '这个账号还锁着（或已停用）：请中方在「员工档案」里给你设密码 / 解锁' : error.message);
 }
 // 忘记密码：记一条给中方的待办（0118）。工号对不对服务器都回同样的结果
 export async function forgot(id) { const { error } = await sbc().rpc('staff_forgot', { p_login: loginEmail(id).split('@')[0] }); if (error) throw new Error(error.message); }

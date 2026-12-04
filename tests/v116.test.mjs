@@ -11,9 +11,10 @@ test('设密码 → 登录身份 + 岗位；首次改密码；锁住 / 停用后
   assert.equal((await acc()).user_id, null, '没设密码：还没有登录身份');
   await rejects(t.as(U.manager, `select app.set_staff_password($1,'abc12345')`, [emp]), /PERMISSION_DENIED/);
   await t.as(U.admin, `select app.set_staff_password($1,'abc12345')`, [emp]);
-  let a = await acc(); assert.ok(a.user_id); assert.equal(a.must_change, true); assert.equal(a.locked, true, '设了密码还要解锁');
+  let a = await acc(); assert.ok(a.user_id); assert.equal(a.must_change, true); assert.equal(a.locked, false, '0129：设了密码就自动解锁');
   const mem = () => t.one(`select roles::text[] as roles, active, employee_id from app.members where user_id = $1`, [a.user_id]);
-  assert.deepEqual((await mem()).roles, ['picker']); assert.equal((await mem()).active, false, '锁着：身份不生效');
+  assert.deepEqual((await mem()).roles, ['picker']); assert.equal((await mem()).active, true, '0129：设完密码身份就生效');
+  await t.as(U.admin, `select app.set_staff_lock($1,true)`, [emp]); assert.equal((await mem()).active, false, '锁着：身份不生效');
   assert.equal((await t.asRole(a.user_id, `select count(*)::int n from app.customers`))[0].n, 0);
   await t.as(U.admin, `select app.set_staff_lock($1,false)`, [emp]);
   assert.equal((await mem()).active, true);

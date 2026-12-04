@@ -309,13 +309,13 @@ function AccountBlock({ empId, empNo, active }) {
   return (
     <div className="card" style={{ marginTop: 14 }}>
       <div className="card-h"><h2>登录账号</h2>{!a ? <Pill tone="gray">没有工号 = 没有账号</Pill> : a.locked ? <Pill tone="red">锁着</Pill> : <Pill tone="green">已开通</Pill>}
-        <Info>工号就是登录账号。填了工号，系统自动留一个账号位置，默认锁着；你在这里输密码，再点「解锁」，这个人才登得进来。密码只能设 / 重设，存的是加密后的，谁也看不到原文。员工离职（停用）自动锁上。</Info>
+        <Info>工号就是登录账号。填了工号，系统自动留一个账号位置，默认锁着；你在这里设了密码就自动解锁，这个人就登得进来（要拦住他就点「锁住」）。密码只能设 / 重设，存的是加密后的，谁也看不到原文。员工离职（停用）自动锁上。</Info>
 <Assumed>服务器版用这里的工号 + 密码登录（工号@staff 自动建好）；你设 / 重设密码后，员工第一次登录必须自己再改一次。浏览器单机版还是右上角切岗位，这里设的先存着。密码规矩：至少 8 位、字母和数字都要有、不能带工号（中方设的和员工自己改的一样）；中方设的密码 3 天内没改就失效，要重设；忘了只能找中方重设。</Assumed></div>
       {a ? <div className="card-b stack" style={{ gap: 10 }}>
         {a.reset_asked_at && <div className="banner info">这个人 {dt(a.reset_asked_at)} 在登录页点了「忘记密码」。在下面输一个新密码点保存，再当面或 WhatsApp 告诉他；他登录后要自己再改一次。</div>}
         <FRow label="账号"><b className="mono">{a.login}</b><span className="small muted">（= 工号，改工号这里跟着变）</span></FRow>
         <FRow label="密码"><PwInput autoComplete="new-password" wrapStyle={{ width: 220 }} placeholder={a.has_password ? '已设（输入新的 = 重设）' : '还没设，输入密码'} value={pw} onChange={setPw} shown={show} onShown={setShow} />
-          <button type="button" className="btn sm primary" disabled={busy || !!pwProblem(pw, a.login)} title={pwProblem(pw, a.login) || ''} onClick={() => run(a.has_password ? '密码已重设' : '密码已设好，账号还锁着，要用再点「解锁」', `select app.set_staff_password($1,$2)`, [empId, pw])}>{a.has_password ? '重设密码' : '设密码'}</button>
+          <button type="button" className="btn sm primary" disabled={busy || !!pwProblem(pw, a.login)} title={pwProblem(pw, a.login) || ''} onClick={() => run(a.has_password ? '密码已重设，账号已解锁' : '密码已设好，账号已解锁', `select app.set_staff_password($1,$2)`, [empId, pw])}>{a.has_password ? '重设密码' : '设密码'}</button>
           {a.pass_set_at && <span className="small muted">上次设：{dt(a.pass_set_at)}</span>}</FRow>
         <FRow label="额外岗位"><div className="permb-chips">{XROLES.map((r) => { const on = (a.extra_roles || []).includes(r); return (
           <button key={r} type="button" className={`pchip ${on ? 'on' : ''}`} aria-pressed={on} disabled={busy} onClick={() => run(on ? '已去掉这个岗位' : '已加上这个岗位', `select app.set_staff_roles($1,$2)`, [empId, on ? (a.extra_roles || []).filter((x) => x !== r) : [...(a.extra_roles || []), r]])}>{on ? '✓ ' : ''}{ROLE_LABELS[r] || r}</button>); })}</div>
