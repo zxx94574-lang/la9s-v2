@@ -2796,3 +2796,17 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .grid-tools .icon-btn{min-width:32px;padding:0 8px;font-size:16px;line-height:1}
 .grid-tools .icon-btn.on{background:var(--brand-soft);color:var(--brand)}
 .menu.grid-more{right:0;left:auto;top:calc(100% + 4px);min-width:200px;padding:6px}
+/* 12-04 设备管控 */
+.devlock{position:fixed;inset:0;z-index:2000;background:#f3f6fb;display:grid;place-items:center;padding:20px}
+.devlock-card{background:#fff;border-radius:16px;box-shadow:0 20px 50px #0f2a5220;padding:28px 24px;max-width:420px;text-align:center}
+.devlock-card h2{margin:8px 0;font-size:20px}
+.devlock-ico{font-size:40px}
+.dev-user{border:1px solid var(--line-2);border-radius:12px;padding:8px 10px}
+.dev-user-h{display:flex;gap:10px;align-items:baseline;padding:2px 2px 6px}
+.dev-row{display:flex;gap:10px;align-items:center;padding:6px 2px;border-top:1px solid var(--line-2)}
+.dev-row.pending{background:#fff8e6;border-radius:8px}
+.dev-k{font-size:20px}
+.devbanner{margin:0 0 10px}
+.me-acts{margin-left:auto;flex:1 1 280px;max-width:380px;display:flex;flex-direction:column;gap:10px;min-width:0}
+.me-acts .me-switch{margin-left:0;max-width:none;flex:none}
+@media (max-width: 640px){.me-acts{max-width:none;margin-left:0;flex-basis:100%;padding-top:12px;border-top:1px solid var(--line-2)}.me-acts .me-switch{padding-top:0;border-top:0}}

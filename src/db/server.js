@@ -30,6 +30,20 @@ export async function forgot(id) { const { error } = await sbc().rpc('staff_forg
 export async function logout() { await sbc().auth.signOut(); }
 
 const clean = (s) => s.trim().replace(/;+\s*$/, '');
+// 12-04（0126）这台设备的编号：第一次打开时生成一个，存在这台设备的浏览器里；清了浏览器数据 = 算新设备，要中方再批一次
+export function devKey() {
+  try { let k = localStorage.getItem('la9s.devid'); if (!k) { k = (crypto.randomUUID?.() || String(Date.now()) + Math.random().toString(36).slice(2)); localStorage.setItem('la9s.devid', k); } return k; } catch { return ''; }
+}
+export const devKind = () => (/Mobi|Android|iPhone|iPad/i.test(navigator.userAgent) ? 'phone' : 'pc');
+export function devLabel() {
+  const u = navigator.userAgent;
+  const os = /iPhone|iPad/.test(u) ? 'iPhone' : /Android/.test(u) ? 'Android' : /Mac OS X/.test(u) ? 'Mac' : /Windows/.test(u) ? 'Windows' : /Linux/.test(u) ? 'Linux' : '其他';
+  const br = /Edg\//.test(u) ? 'Edge' : /OPR\//.test(u) ? 'Opera' : /Chrome\//.test(u) ? 'Chrome' : /Firefox\//.test(u) ? 'Firefox' : /Safari\//.test(u) ? 'Safari' : '浏览器';
+  return `${os} · ${br}`;
+}
+// 中方「以员工身份看」时带上那个员工的登录 id（服务器在只读子事务里用他的身份跑，lib/viewAs.js 存在 sessionStorage）
+const viewAsUid = () => { try { const v = JSON.parse(sessionStorage.getItem('la9s.viewas') || 'null'); return v?.uid || ''; } catch { return ''; } };
+const rpcExec = (q) => { let b = sbc().rpc('exec_sql', { q }).setHeader('x-la9s-device', devKey()); const va = viewAsUid(); if (va) b = b.setHeader('x-la9s-viewas', va); return b; };
 // 登录失效了（换了密码 / 账号被停 / 太久没用登录过期）：以前页面照旧开着、每句查询都悄悄失败，看起来像「数据没了」。
 // 现在：先让登录服务续一次；续不上就回登录页（12-02 从服务器日志里看到的：一台电脑挂着失效的登录，每分钟白发两句）。
 let hadSession = false, leaving = false;
@@ -38,10 +52,10 @@ const toLogin = async () => { if (!hadSession || leaving || typeof window === 'u
 const deadAuth = (error, status) => status === 401 || /JWT|NOT_AUTHENTICATED|permission denied for function exec_sql/i.test(error?.message || '');
 export async function exec(sql, params = []) {
   const q = clean(inlineSql(sql, params));
-  let { data, error, status } = await sbc().rpc('exec_sql', { q });
+  let { data, error, status } = await rpcExec(q);
   if (error && deadAuth(error, status)) {
     const { data: r } = await sbc().auth.refreshSession().catch(() => ({ data: null }));
-    if (r?.session) ({ data, error, status } = await sbc().rpc('exec_sql', { q }));
+    if (r?.session) ({ data, error, status } = await rpcExec(q));
     else await toLogin();
   }
   if (error) {

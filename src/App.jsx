@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { openDb, resetDemo, q, call, isPersistent, REAL, TEST, SERVER, serverMe, setCustomerSession, customerSession, setCurrentRole } from './db/client.js';
 import { logout } from './db/server.js';
 import { StaffLogin, ChangePassword, doLogout } from './components/StaffLogin.jsx';
+import { checkDevice, DeviceLock, PendingDevices } from './components/Devices.jsx';
 import { CustomerLogin, GuestShop, MustChange } from './pages/Guest.jsx';
 import * as Q from './db/queries.js';
 import Kpi from './pages/Kpi.jsx';
@@ -213,6 +214,7 @@ export default function App() {
 
   // 0106 (Frank 11-27): 下班卡后锁系统 —— 本地员工打了下班卡 / 过了晚上截止 / 早上开门前, 进不了系统; 每分钟查一次, 打卡后马上查
   const [lock, setLock] = useState(null);
+  const [devBlock, setDevBlock] = useState(null);   // 12-04（0126）这台设备没批准 / 被停用
   const [peerLock, setPeerLock] = useState(false);   // 中方以员工身份查看时：那个员工现在被下班锁着（只提示，不锁中方）
   useEffect(() => {
     if (!org || !boot.ready || customerSession()) return undefined;
@@ -231,7 +233,11 @@ export default function App() {
     let hiddenAt = 0;
     const busy = () => { const a = document.activeElement; return !!(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) || document.documentElement.classList.contains('layer-lock') || !!document.querySelector('.modal, .drawer, .g-edit, .cell-edit'); };
     // 账号被锁 / 停用以后，手上这次登录最长还能撑一小时（数据已经看不到，但页面还开着）→ 每 90 秒问一句「我还在吗」，不在就退回登录页
-    const alive = async () => { try { const m = (await q('select app.staff_me() as m'))[0]?.m; if (m && m.active === false) doLogout(); } catch { /* 网络抖一下不算 */ } };
+    const alive = async () => {
+      try { const m = (await q('select app.staff_me() as m'))[0]?.m; if (m && m.active === false) doLogout(); } catch { /* 网络抖一下不算 */ }
+      const d = await checkDevice(); setDevBlock(d.status && d.status !== 'approved' ? d : null);   // 12-04 设备管控：这台设备被停 / 还没批准 → 整页挡住
+    };
+    alive();
     const vis = () => { if (document.hidden) { hiddenAt = Date.now(); return; } if (hiddenAt && Date.now() - hiddenAt > 15e3) { alive(); if (!busy()) setTick((t) => t + 1); } hiddenAt = 0; };
     const t = setInterval(() => { if (document.hidden) return; alive(); if (!busy()) setTick((x) => x + 1); }, 90e3);
     document.addEventListener('visibilitychange', vis);
@@ -252,6 +258,7 @@ export default function App() {
 
   if (!boot.ready && SERVER && (boot.needLogin || boot.noMember)) return <StaffLogin noMember={boot.noMember} />;
   if (boot.ready && SERVER && serverMe()?.mustChange && !pwDone) return <ChangePassword forced who={serverMe()?.staff?.name} login={serverMe()?.staff?.login} onDone={() => setPwDone(true)} />;   // 0116：中方设的密码，第一次登录先换掉
+  if (devBlock) return <DeviceLock st={devBlock} onRetry={async () => { const d = await checkDevice(); setDevBlock(d.status && d.status !== 'approved' ? d : null); if (!d.status || d.status === 'approved') setTick((x) => x + 1); }} onLogout={doLogout} />;
   if (lock) return <LockScreen lock={lock} demoSwitch={!SERVER ? () => { setLock(null); setRole('admin'); } : null} />;
   if (!boot.ready) {
     return (
@@ -397,6 +404,7 @@ export default function App() {
           <ViewAsBar peerLock={peerLock} onUnlock={() => setUnlockAsk(true)} onLock={() => { lockView(); toast('已锁上，回到只看'); }}
             onBack={() => { setViewAs(null); setCustomerSession(null); setRole('admin', true); go('dashboard'); toast('已切回你自己'); }} />
           <main className="content">
+            <PendingDevices />
             {/* Frank 11-11 (224 ⑤): 说明小字不占版面, 收进右上角 ⓘ; 只有「存不住数据」这种真问题才显示红条 */}
             {!isPersistent() && <div className="demo-banner"><span className="dot warn" /><span>浏览器禁止存储，关闭页面后数据会重置</span></div>}
             {org && !portal && <HubTabs page={page} role={role} cfg={navCfg} go={go} />}

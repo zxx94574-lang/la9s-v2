@@ -262,7 +262,9 @@ export const isStrict = () => STRICT;
 const uidOf = (role) => (role === 'boss' && custUid ? custUid : USERS[role] || '');
 // 「我是谁」：浏览器版 = 当前岗位那个演示身份；服务器版 = 登录的这个账号本人。页面里一律用这个，不要再写 USERS[role]
 // （12-02 深检：服务器上打卡记录 / 请假 / 草稿 / 给我的指令 / 我的盘点任务 / 「我的」资料原来都按演示身份查，查到的是别人）
-export const myUid = (role) => (SERVER ? (srvMe?.uid || '') : uidOf(role));
+// 12-04：服务器上中方「以员工身份看」时，「我」= 那个员工（他的打卡、待办、草稿）
+const vaUid = () => { try { return JSON.parse(sessionStorage.getItem('la9s.viewas') || 'null')?.uid || ''; } catch { return ''; } };
+export const myUid = (role) => (SERVER ? (vaUid() || srvMe?.uid || '') : uidOf(role));
 const runTagged = async (sql, params) => { try { return (await db.query(sql, params)).rows; } catch (e) { e.__sql = String(sql).replace(/\s+/g, ' ').slice(0, 160); throw e; } };
 async function asUser(uid, onBehalf, fn) {
   await db.query(`select set_config('request.jwt.claim.sub', $1, false), set_config('app.on_behalf', $2, false)`, [uid, onBehalf || '']);

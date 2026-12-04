@@ -5,11 +5,12 @@
 //   底部：系统设置 ›（只有中方）· 退出登录
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { DevicesPanel } from './Devices.jsx';
 import { q, SERVER, serverMe, customerSession, setCustomerSession, myUid } from '../db/client.js';
 import { USERS } from '../db/bootstrap.js';
 import { useApp, useData, Drawer, Modal, Choice } from './ui.jsx';
 import { doLogout, ChangePassword } from './StaffLogin.jsx';
-import { ROLES } from '../lib/domain.js';
+import { ROLES, ROLE_LABELS } from '../lib/domain.js';
 import { t, LANGS } from '../lib/i18n.js';
 import { fmtPhone } from '../lib/phone.js';
 import { dDate } from '../lib/format.js';
@@ -57,7 +58,7 @@ export async function loadAccounts(org) {
   // 12-04 Frank：服务器上那几个早先演示版留下的岗位身份（中方 / cn_* / 销售…，…000a 这类）登不进来，别列出来让人以为能用
   const s = staff.filter((x) => ROLES[x.roles?.[0]] && !(SERVER && demoUids.has(x.user_id))).map((x) => {
     const role = x.roles[0];
-    return { key: x.user_id, kind: role === 'admin' || role.startsWith('cn_') ? 'cn' : 'staff', role, roles: x.roles, emp_id: x.emp_id, name: x.short_name || x.full_name || t(ROLES[role].label), emp_no: x.emp_no || '', dept: x.department || '', active: x.active !== false && x.emp_active !== false, switchable: SERVER ? false : demoUids.has(x.user_id), sub: [x.emp_no, t(ROLES[role].label)].filter(Boolean).join(' · ') };
+    return { key: x.user_id, kind: role === 'admin' || role.startsWith('cn_') ? 'cn' : 'staff', role, roles: x.roles, emp_id: x.emp_id, name: x.short_name || x.full_name || t(ROLES[role].label), emp_no: x.emp_no || '', dept: x.department || '', active: x.active !== false && x.emp_active !== false, switchable: SERVER ? x.user_id !== serverMe()?.uid && role !== 'admin' : demoUids.has(x.user_id), sub: [x.emp_no, t(ROLES[role].label)].filter(Boolean).join(' · ') };
   });
   const c = cust.map((x) => ({ key: x.user_id, kind: 'customer', role: 'boss', name: x.name, code: x.code, login: x.login, customer_id: x.customer_id, uid: x.user_id, active: x.status !== 'frozen', last: x.last_login_at, switchable: !SERVER, sub: `${x.code || ''} · ${t(ROLES.boss.label)}${x.status === 'frozen' ? ' · 已冻结' : ''}` }));
   const demo = SERVER ? [] : [{ key: 'demo-boss', kind: 'customer', role: 'boss', name: '客户老板（演示）', sub: t(ROLES.boss.label), switchable: true, active: true }, { key: 'demo-clerk', kind: 'shop', role: 'clerk', name: '门店店员（演示）', sub: t(ROLES.clerk.label), switchable: true, active: true }];
@@ -68,6 +69,14 @@ export function useSwitchAccount() {
   const { setRole, go, toast } = useApp();
   return useCallback((a) => {
     if (a.role === 'admin') { setViewAs(null); setCustomerSession(null); setRole('admin', true); toast('已切回你自己'); go('dashboard'); return; }
+    if (a.kind === 'role') {   // 12-04 Frank：按岗位看 —— 不挑具体的人，看这个岗位的菜单和页面（数据是你自己能看的范围）
+      setViewAs({ kind: 'role', role: a.role, name: a.name, sub: '岗位预览', key: 'role:' + a.role, unlockUntil: 0 });
+      setCustomerSession(null); setRole(a.role, true); go('todo'); toast(`正在按「${a.name}」岗位看 · 只看`); return;
+    }
+    if (SERVER && (a.kind === 'staff' || a.kind === 'cn')) {   // 12-04：服务器上 = 真的以他的身份看（服务器只读跑他的查询），要改回自己账号改
+      setViewAs({ kind: 'staff', role: a.role, name: a.name, sub: a.sub, key: a.key, uid: a.key, unlockUntil: 0 });
+      setCustomerSession(null); setRole(a.role, true); go('todo'); toast(`正在以「${a.name}」的身份查看 · 只看`); return;
+    }
     setViewAs({ kind: a.kind, role: a.role, name: a.name, sub: a.sub, key: a.key, unlockUntil: 0 });
     if (a.uid) { setCustomerSession({ user_id: a.uid, customer_id: a.customer_id, login: a.login }, false); setRole('boss', true); go('p/shop'); }
     else { setCustomerSession(null); setRole(a.role, true); go(a.kind === 'customer' || a.kind === 'shop' ? (a.role === 'clerk' ? 'p/pos' : 'p/shop') : 'todo'); }
@@ -133,6 +142,7 @@ function AvatarViewer({ uid, name, editable, onClose }) {
     </Modal>, document.body);
 }
 
+const PREVIEW_ROLES = ['country_manager', 'manager', 'sales_manager', 'sales', 'picker', 'hotline', 'finance', 'recycle_manager', 'recycler'];
 function AccountSwitch({ onPicked }) {
   const { org, go } = useApp();
   const va = useViewAs();
@@ -147,12 +157,16 @@ function AccountSwitch({ onPicked }) {
         options={list.map((a) => [a.key, a.name, a.sub])}
         renderOpt={(o) => { const a = list.find((x) => x.key === o.v); return <span className="acc-opt"><Avatar uid={a?.uid || o.v} name={o.l} size={22} />{o.l}</span>; }}
         onChange={(k) => { const a = list.find((x) => x.key === k); if (a && k !== cur) { switchTo(a); onPicked(); } }} />
+      <div className="me-card-h" style={{ marginTop: 4 }}>按岗位看 <span className="muted small">不用挑人，看这个岗位能看到什么</span></div>
+      <Choice flat={false} value={va?.kind === 'role' ? va.role : ''} placeholder="选一个岗位…"
+        options={PREVIEW_ROLES.filter((r) => ROLES[r] || ROLE_LABELS[r]).map((r) => [r, t(ROLES[r]?.label || ROLE_LABELS[r])])}
+        onChange={(r) => { if (r) { switchTo({ kind: 'role', role: r, name: t(ROLES[r]?.label || ROLE_LABELS[r]) }); onPicked(); } }} />
     </div>);
 }
 
 export default function MePanel({ onClose, onSystem, lang, changeLang, homeOpts, homePref, setHomePref }) {
   const { org, role, go, setRole, toast } = useApp();
-  const [pwOpen, setPwOpen] = useState(false);
+  const [pwOpen, setPwOpen] = useState(false); const [devOpen, setDevOpen] = useState(false);
   const va = useViewAs();
   const uid = currentUid(role);
   const me = useMe(uid);
@@ -163,7 +177,7 @@ export default function MePanel({ onClose, onSystem, lang, changeLang, homeOpts,
   const [sound, setSound] = useState(() => { try { return localStorage.getItem('la9s.sound') !== 'off'; } catch { return true; } });
   const name = meName(me, role);
   const isAdminSelf = role === 'admin' && !va;
-  const canSwitch = !SERVER && (isAdminSelf || !!va);
+  const canSwitch = isAdminSelf || !!va;   // 12-04：服务器上也能切（只看）
   const myRoles = SERVER ? (serverMe()?.roles || []).filter((r) => ROLES[r]) : [];
   const isCust = role === 'boss' || role === 'clerk';
   const kv = isCust
@@ -178,7 +192,14 @@ export default function MePanel({ onClose, onSystem, lang, changeLang, homeOpts,
           <div className="me-id"><b>{name}</b>
             <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{!isCust && me?.emp_no && <span className="pill gray">{me.emp_no}</span>}<span className="pill blue">{t(ROLES[role]?.label || '')}</span>{me?.department && <span className="muted small">{optLabel(so.departments, me.department)}</span>}</span>
             {va && <span className="pill amber sm-pill">你正以这个身份查看 · 只看</span>}</div>
-          {canSwitch && <AccountSwitch onPicked={onClose} />}
+          {/* 12-04 Frank：切换账号、改密码、设备挪到上面这块 */}
+          <div className="me-acts">
+            {canSwitch && <AccountSwitch onPicked={onClose} />}
+            {SERVER && !va && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
+              <button type="button" className="btn sm" onClick={() => setPwOpen(true)}>改密码</button>
+              <button type="button" className="btn sm" onClick={() => setDevOpen(true)}>{isAdminSelf ? '设备登录管控' : '我的设备'}</button>
+            </div>}
+          </div>
         </div>
         <div className="me-grid">
           <div className="me-card">
@@ -196,11 +217,11 @@ export default function MePanel({ onClose, onSystem, lang, changeLang, homeOpts,
         </div>
         <div className="me-foot">
           {isAdminSelf && <button type="button" className="me-link" onClick={onSystem}><span>系统设置</span><small className="muted">规则 · 选项 · 布局 · 导出整库</small><span className="muted">›</span></button>}
-          {SERVER && !va && <button type="button" className="me-link" onClick={() => setPwOpen(true)}><span>改密码</span><small className="muted">换一个只有你知道的</small><span className="muted">›</span></button>}
           {!va && <button type="button" className="me-link" onClick={() => { onClose(); if (SERVER) doLogout(); else go('login'); }}><span>退出登录</span><small className="muted">{SERVER ? '回到工号登录页' : '回登录页：员工 / 客户 / 游客'}</small><span className="muted">›</span></button>}
         </div>
       </div>
       {view && <AvatarViewer uid={uid} name={name} editable={!va} onClose={() => setView(false)} />}
+      {devOpen && <DevicesPanel onClose={() => setDevOpen(false)} />}
       {pwOpen && <Modal title="改密码" onClose={() => setPwOpen(false)}><ChangePassword login={serverMe()?.staff?.login} onCancel={() => setPwOpen(false)} onDone={() => { setPwOpen(false); toast?.('密码已改好'); }} /></Modal>}
     </Drawer>);
 }
@@ -216,7 +237,7 @@ export function ViewAsBar({ onUnlock, onBack, onLock, peerLock }) {
     <div className={`viewas-bar ${unlocked ? 'open' : ''}`}>
       <span className="va-t">{unlocked ? '🔓' : '👁'} 正在以 <b>{va.name}</b>（{va.sub}）的身份查看 · {unlocked ? <b>已解锁：改动记在你（中方）名下</b> : '只看'}{peerLock && <span className="pill gray sm-pill" style={{ marginLeft: 6 }}>他现在被下班锁着，你照样能看</span>}</span>
       <span className="grow" />
-      {unlocked ? <button type="button" className="btn sm" onClick={onLock}>锁上</button> : <button type="button" className="btn sm" onClick={onUnlock}>🔓 解锁修改</button>}
+      {SERVER ? <span className="small muted">要改东西：切回自己的账号再改</span> : unlocked ? <button type="button" className="btn sm" onClick={onLock}>锁上</button> : <button type="button" className="btn sm" onClick={onUnlock}>🔓 解锁修改</button>}
       <button type="button" className="btn sm primary" onClick={onBack}>↩ 切回我自己</button>
     </div>);
 }
