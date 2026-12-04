@@ -4,7 +4,8 @@ import CatFilter, { useCatPrefs } from './CatFilter.jsx';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { money } from '../lib/format.js';
-import { useOutside } from './ui.jsx';
+import { useOutside, useApp } from './ui.jsx';
+import { hideQty } from '../lib/stockLevel.js';
 import { AvailPill } from './DocPeek.jsx';
 
 export const avail = (p) => p.stock.reduce((a, s) => a + s.on_hand - s.reserved, 0);
@@ -15,6 +16,7 @@ export const StockPill = ({ n, pid }) => <AvailPill n={n} pid={pid} />;
 export default function ModelPicker({ catalog: catalogAll, categories, tier, onPick, onUnpick, showPrice = true, extra, picked, forSale = true, placeholder }) {
   // 种类筛选全站同一个 CatFilter；选货场景（forSale）里「不卖」的种类连型号一起不出现
   const cp = useCatPrefs();
+  const { role } = useApp(); const hq = hideQty(role);
   const catalog = useMemo(() => (forSale && cp.hidden.length ? catalogAll.filter((p) => !cp.hidden.includes(p.category_id)) : catalogAll), [catalogAll, cp.hidden, forSale]);
   const present = useMemo(() => new Set(catalog.map((x) => x.category_id)), [catalog]);
   const [cat, setCat] = useState('');
@@ -94,7 +96,7 @@ export default function ModelPicker({ catalog: catalogAll, categories, tier, onP
           <div className="small"><span className="muted">编码</span> <span className="mono">{tip.p.code}</span></div>
           {tip.p.variant && <div className="small"><span className="muted">区分</span> {tip.p.variant}</div>}
           {tip.p.shared_models.length > 0 && <div className="small"><span className="muted">通用机型</span> {tip.p.shared_models.join(' / ')}</div>}
-          <div className="small"><span className="muted">可售</span> {avail(tip.p)} 片{showPrice && tier ? <> · <span className="muted">单价</span> {money(tip.p.prices[tier])} XOF</> : null}</div>
+          <div className="small"><span className="muted">可售</span> {hq ? (avail(tip.p) >= 50 ? '有货' : avail(tip.p) > 0 ? '少量' : '没货') : `${avail(tip.p)} 片`}{showPrice && tier ? <> · <span className="muted">单价</span> {money(tip.p.prices[tier])} XOF</> : null}</div>
         </div>, document.body)}
     </div>
   );

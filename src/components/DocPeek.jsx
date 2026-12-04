@@ -2,6 +2,7 @@
 // 销售订单的在 Archives.jsx (DealPeek, 老的不动); 这里是 采购单 / 出库单 / 收款单 / 退货单.
 // 权限照旧: 找货员看不到价; 手机上弹框居中 (.peek 的手机样式).
 import React, { useEffect, useRef, useState } from 'react';
+import { hideQty } from '../lib/stockLevel.js';
 import { q, call } from '../db/client.js';
 import { useApp } from './ui.jsx';
 import { seesPrice } from '../lib/domain.js';
@@ -119,6 +120,7 @@ export const DocNo = ({ kind, id, no, strike }) => <span className="deal-link"><
 export function AvailPill({ n, band, pid }) {
   const { role } = useApp();
   const ok = n != null ? Number(n) > 0 : band === 'ok' || band === 'low';
+  if (ok && n != null && hideQty(role)) return <span className="pill green">{Number(n) >= 50 ? '有货' : '少量'}</span>;   // 12-04：销售岗位不看片数
   if (ok) return <span className="pill green">{n != null ? `可售 ${qty(n)}` : '可售'}</span>;
   const pill = <span className="pill amber">可预订</span>;
   return pid && ['admin', 'cn_support'].includes(role) ? <DocPeek kind="transit" id={pid} trigger={pill} /> : pill;

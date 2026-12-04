@@ -60,7 +60,7 @@ test('拜访 / 询单：只看自己客户的；拜访当场建询单并挂上�
   assert.equal(await cnt(R.sales1, 'visits'), 1); assert.equal(await cnt(R.sales2, 'visits'), 0); assert.equal(await cnt(R.rec1, 'visits'), 1);
   assert.equal(await cnt(R.smgr, 'visits'), 1, '销售主管看销售员的拜访，不看回收员的');
   assert.equal(await cnt(R.rmgr, 'visits'), 1); assert.equal(await cnt(U.admin, 'visits'), 2);
-  assert.equal(await cnt(R.sales1, 'inquiries'), 1); assert.equal(await cnt(R.sales2, 'inquiries'), 0); assert.equal(await cnt(U.hotline, 'inquiries'), 2);
+  assert.equal(await cnt(R.sales1, 'inquiries'), 1); assert.equal(await cnt(R.sales2, 'inquiries'), 0); assert.equal(await cnt(U.hotline, 'inquiries'), 0, '0128：热线是执行层，只看自己建的'); assert.equal(await cnt(U.manager, 'inquiries'), 2);
 });
 
 test('没填完的单子：一人一种一张，只看得到自己的；作废要原因并留记录', async () => {

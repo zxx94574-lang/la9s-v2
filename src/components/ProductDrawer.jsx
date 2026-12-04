@@ -3,6 +3,7 @@ import { ordersJump } from '../lib/dirWork.js';
 // 员工: 基本信息 + 库存 + 这单客户档位的价. 中方 (see_cost):
 //   分块 (Frank 11-11 206): ① 基本信息 ② 成本 (采购价 + 运费 = 到岸, 实际值 → 进位) ③ 利润 ④ 各档售价 ⑤ 采购批次 ⑥ 库存 ⑦ 修改记录
 //   档案里直接改: 「✎ 修改」解锁一次 → 改几项 → 保存前列出 改前 → 改后 + 自检 (低于成本红 / 运费没填黄 / 档位倒挂黄 / 改动太大黄) → 确认后存 + 留记录, 自动锁回
+import { hideQty, stockLevel } from '../lib/stockLevel.js';
 import { sumMargin, MarginPill, MarginKpis, useMarginRules } from './Margin.jsx';
 import React, { useState } from 'react';
 import { ProductSales } from './SalesStats.jsx';
@@ -172,8 +173,11 @@ export default function ProductDrawer({ product, tier, onClose }) {
           : seeTier && tier ? (
             <section className="pd-sec"><div className="kv"><div><div className="k">本单客户档位价 <TierPill tier={tier} /></div><div className="v" style={{ fontSize: 18 }}>{priceOf(tier) != null ? `${money(priceOf(tier))} XOF` : <Pill tone="amber">没定价，等中方</Pill>}</div></div></div></section>
           ) : <div className="hint">价格只有中方看得到。</div>}
-        {/* ⑥ 库存 */}
-        <section className="pd-sec">
+        {/* ⑥ 库存 —— 12-04 Frank：销售岗位只看有没有货 + 预计哪天到 */}
+        {hideQty(role) ? <section className="pd-sec">
+          <div className="pd-h">⑥ 库存 {(() => { const tr = (data?.transit || []).reduce((x, t) => x + N(t.remaining) - N(t.fob_remaining), 0); const l = stockLevel(avail, tr); return <span className={`pill ${l[2]}`}>{l[1]}</span>; })()}</div>
+          {(data?.transit || []).some((t) => N(t.remaining) - N(t.fob_remaining) > 0) && <div className="small"><span className="muted">在路上，预计到：</span>{(data.transit || []).filter((t) => N(t.remaining) - N(t.fob_remaining) > 0).map((t) => dDate(t.eta) || '日期未定').join('、')}</div>}
+        </section> : <section className="pd-sec">
           <div className="pd-h">⑥ 库存 <span className="muted small">LA / 9S 可售 <b>{qty(avail)}</b></span></div>
           <div className="small" style={{ margin: '2px 0 6px' }}><span className="muted">放在：</span><b className="mono">{data?.p?.bins_at || '还没上架到库位'}</b>{data?.p?.last_count && <span className="muted">　上次盘点 {data.p.last_count.no}{Number(data.p.last_count.diff) ? `，系统比实物${Number(data.p.last_count.diff) > 0 ? '多' : '少'} ${qty(Math.abs(Number(data.p.last_count.diff)))} 片` : '，对上了'}</span>}</div>
           <Grid id="pd-stock" compactTools rows={stock} rowKey={(x) => x.warehouse + (x.bin || '')} empty="没有库存记录" columns={[
@@ -188,7 +192,7 @@ export default function ProductDrawer({ product, tier, onClose }) {
               { key: 'remaining', label: '在途', w: 80, type: 'number', render: (t) => <b>{qty(t.remaining)}</b> },
               { key: 'eta', label: '预计到', w: 100, render: (t) => dDate(t.eta) }]} />
           </>}
-        </section>
+        </section>}
         {seeAll && data?.recent?.length > 0 && (
           <section className="pd-sec">
             <div className="pd-h row" style={{ gap: 8 }}>最近成交（出库）<span className="grow" /><button type="button" className="linkbtn small" data-tip="去订单总览，自动筛这个机型" onClick={() => ordersJump(go, { model: data.p?.model || product.model }, openArchive)}>看这个机型的全部订单 ↗</button></div>

@@ -26,6 +26,15 @@ export async function saveColReq(role, org, gridId, key, req) {
   await call(role, `select app.set_org_setting($1,'col_labels',$2)`, [org, JSON.stringify(next)]);
   CACHE = next; subs.forEach((f) => f(CACHE));
 }
+// 12-04 Frank：这一列哪些岗位看不到 —— { hide: ['sales', ...] }（中方永远看得到）
+export async function saveColHide(role, org, gridId, key, hide) {
+  const [r] = await q(`select value from app.org_settings where org_id = $1 and key = 'col_labels'`, [org]);
+  const cur = r?.value || {}; const g = { ...(cur[gridId] || {}) };
+  g[key] = { ...(g[key] || {}), hide: hide.length ? hide : undefined };
+  const next = { ...cur, [gridId]: g };
+  await call(role, `select app.set_org_setting($1,'col_labels',$2)`, [org, JSON.stringify(next)]);
+  CACHE = next; subs.forEach((f) => f(CACHE));
+}
 export async function saveColLabel(role, org, gridId, key, val) {
   const [r] = await q(`select value from app.org_settings where org_id = $1 and key = 'col_labels'`, [org]);
   const cur = r?.value || {}; const g = { ...(cur[gridId] || {}) };

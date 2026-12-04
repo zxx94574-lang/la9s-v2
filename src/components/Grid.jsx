@@ -106,7 +106,7 @@ function passes(c, row, f) {
 //  · ⌘C 复制选中那块 (制表符表格); ⌘V 只填进选中区域: 选一格 → 从这格铺整块, 选一片 → 只填这一片, 剪贴板不够就重复铺满
 //  · Delete 清空选中的可编辑格; 点行号选整行; onReorder(fromRow, toRow) 时左侧出现 ⋮⋮ 拖动手柄
 import { useColLabels, saveColReq } from '../lib/colLabels.js';
-import { FilterPanel, GroupPanel, ColMenu, RenameCol, GROUP_MAX, Schemes, newCond, condReady, splitVals } from './GridFilter.jsx';
+import { FilterPanel, GroupPanel, ColMenu, RenameCol, ColRoles, GROUP_MAX, Schemes, newCond, condReady, splitVals } from './GridFilter.jsx';
 const LAST_COPY = { out: '', raw: '' };   // 最近一次从表格复制的内容: out = 带行号 (给 Excel), raw = 不带 (表格内粘贴)
 
 // 拖列 / 拖行时鼠标靠近边缘自动滚 (Frank 11-13 295): 横向滚表格, 纵向滚表格自己 (有限高时) 再滚页面
@@ -187,7 +187,8 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [baseColumns, table, tbl, canEditAttrs]);
   // 12-04：中方改过的列名（全公司一样）
-  const columns = useMemo(() => columns0.map((c) => (colLbl[c.key]?.zh ? { ...c, label: colLbl[c.key].zh, head: undefined, origLabel: c.label } : c)), [columns0, colLbl]);
+  // 12-04 Frank：中方在表头 ▾「哪些岗位能看」里对某些岗位隐藏的列，这些岗位直接没有这一列
+  const columns = useMemo(() => columns0.filter((c) => app.role === 'admin' || !(colLbl[c.key]?.hide || []).includes(app.role)).map((c) => (colLbl[c.key]?.zh ? { ...c, label: colLbl[c.key].zh, head: undefined, origLabel: c.label } : c)), [columns0, colLbl, app.role]);
   const [layout, setLayout] = useState(() => loadLayout(id, columns));
   useEffect(() => { setLayout(loadLayout(id, columns)); // eslint-disable-next-line
   }, [id, columns.map((c) => c.key).join()]);
@@ -424,7 +425,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const toggleSort = (k) => setSort((s) => (!s || s.key !== k ? { key: k, dir: 'asc' } : s.dir === 'asc' ? { key: k, dir: 'desc' } : null));
   // 12-04 Frank：表头 ▾ 的小菜单（照飞书：一级选做什么，筛选 / 分组再进二级面板）
   const [colMenu, setColMenu] = useState(null);   // { key, at, th }
-  const [rename, setRename] = useState(null);
+  const [rename, setRename] = useState(null); const [colRoles, setColRoles] = useState(null);
   const [more, setMore] = useState(false); const [schemesKey, setSchemesKey] = useState(0); const moreBtn = useRef(null);
   const colPick = (act) => {
     const m = colMenu; const c = byKey[m.key]; setColMenu(null);
@@ -442,6 +443,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     else if (act === 'hide') toggleCol(c.key);
     else if (act === 'req') saveColReq(app.role, app.org, id, c.key, !isFill(c)).then(() => flash(isFill(c) ? `「${c.label}」不再标必填` : `「${c.label}」标成必填（蓝底）`)).catch((e) => flash(e.message));
     else if (act.startsWith('show:')) toggleCol(act.slice(5));
+    else if (act === 'roles') setColRoles({ key: c.key, label: c.label, hide: colLbl[c.key]?.hide || [] });
     else if (act === 'rename') setRename({ key: c.key, orig: c.origLabel || c.label, cur: colLbl[c.key] || null });
   };
 
@@ -969,8 +971,9 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
           {dangerAsk.rs.length > 12 && <div className="small muted">…还有 {dangerAsk.rs.length - 12} 条</div>}
           {dangerAsk.rs.length >= 5 && <label className="field req" style={{ marginTop: 6 }}><span className="small">一次处理 {dangerAsk.rs.length} 条，防手滑：请输入数字 <b>{dangerAsk.rs.length}</b> 确认</span><input className="in" inputMode="numeric" autoFocus value={dangerCode} onChange={(e) => setDangerCode(e.target.value)} /></label>}</div>
       </Modal>}
-      {colMenu && byKey[colMenu.key] && <ColMenu at={colMenu.at} col={byKey[colMenu.key]} sort={sort} filtered={liveConds.some((x) => x.key === colMenu.key)} grouped={groupDefs.length > 0} firstGroup={groupDefs[0]?.key === colMenu.key} pinned={userPin === colMenu.key} canRename={app.role === 'admin' && !!byKey[colMenu.key].label} req={app.role === 'admin' && byKey[colMenu.key].edit ? isFill(byKey[colMenu.key]) : null} hiddenCols={layout.hidden.filter((k) => byKey[k]?.label).map((k) => [k, byKey[k].label])} onClose={() => setColMenu(null)} onPick={colPick} />}
+      {colMenu && byKey[colMenu.key] && <ColMenu at={colMenu.at} col={byKey[colMenu.key]} sort={sort} filtered={liveConds.some((x) => x.key === colMenu.key)} grouped={groupDefs.length > 0} firstGroup={groupDefs[0]?.key === colMenu.key} pinned={userPin === colMenu.key} canRename={app.role === 'admin' && !!byKey[colMenu.key].label} req={app.role === 'admin' && byKey[colMenu.key].edit ? isFill(byKey[colMenu.key]) : null} hideN={(colLbl[colMenu.key]?.hide || []).length} hiddenCols={layout.hidden.filter((k) => byKey[k]?.label).map((k) => [k, byKey[k].label])} onClose={() => setColMenu(null)} onPick={colPick} />}
       {rename && <RenameCol r={rename} gridId={id} onClose={() => setRename(null)} />}
+      {colRoles && <ColRoles r={colRoles} gridId={id} onClose={() => setColRoles(null)} />}
       {panel && <FilterPanel at={panel} cols={filterCols} isNum={isNumCol} optionsOf={optionsOf} conds={filters} setConds={setFilters} any={gf.any} setAny={(v) => setGf((g) => ({ ...g, any: v }))} onClose={() => setPanel(null)} />}
       {optOpen && <TableOptionsModal table={table} opts={tbl.opts} builtin={baseColumns.filter((c) => c.label).map((c) => c.label)} onClose={() => setOptOpen(false)} onSaved={() => { setOptOpen(false); setTblTick((x) => x + 1); }} />}
       {noTools && onDelete && !checkedRows.length && delRows.length > 0 && (

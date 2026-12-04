@@ -93,7 +93,9 @@ export function buildNav(cfg, role) {
     if (placed.has(r)) continue;
     (groups.find((g) => g.id === ITEMS[r][2]) || groups[groups.length - 1]).items.push(r);
   }
-  const hidden = new Set(cfg?.hidden || []);
+  // 12-04 Frank：「对员工隐藏」= 除中方外谁都看不到（连入口都没有、地址也打不开）；中方自己照样看。
+  // 「我这边不显示」= 只收起我自己这台设备上的侧栏，不影响别人，页面照样能从搜索 / 链接打开
+  const hidden = new Set(role === 'admin' ? myNavHide() : (cfg?.hidden || []));
   return groups.map((g) => ({
     ...g,
     // 合并进别的入口的页不单独出现; 入口本身: 里面有一页能看就显示, 点了去能看的第一页
@@ -101,7 +103,9 @@ export function buildNav(cfg, role) {
       .map((r) => ({ route: HUBS[r] ? hubTabsOf(r, cfg).find(([x]) => ITEMS[x] && visibleTo(x, role, cfg))[0] : r, hub: HUBS[r] ? r : null, ico: ITEMS[r][0], label: cfg?.labels?.[r] || HUB_LABEL[r] || ITEMS[r][1] })),
   })).filter((g) => g.items.length);
 }
+export const myNavHide = () => { try { return JSON.parse(localStorage.getItem('la9s.nav.mine') || '[]'); } catch { return []; } };
 export function visibleTo(route, role, cfg) {
+  if (role !== 'admin' && (cfg?.hidden || []).includes(route)) return false;
   const roles = cfg?.roles?.[route] || ITEMS[route][3];
   const portal = route.startsWith('p/');
   if (['boss', 'clerk'].includes(role)) return portal && (!roles.length || roles.includes(role));
@@ -118,10 +122,12 @@ export function NavEditor({ cfg, onClose }) {
     return { groups: base, labels: { ...(cfg?.labels || {}) }, hidden: [...(cfg?.hidden || [])], roles: { ...(cfg?.roles || {}) } };
   };
   const [d, setD] = useState(init);
+  const [mine, setMine] = useState(myNavHide);
   const [open, setOpen] = useState(null);   // route whose role chips are open
   const mut = (f) => setD((x) => { const y = structuredClone(x); f(y); return y; });
   const move = (arr, i, j) => { if (j < 0 || j >= arr.length) return; const [v] = arr.splice(i, 1); arr.splice(j, 0, v); };
   const save = async (value) => {
+    try { localStorage.setItem('la9s.nav.mine', JSON.stringify(value == null ? [] : mine)); } catch { /* 存不了就算了 */ }
     try { await call(role, `select app.set_org_setting($1,'nav',$2)`, [org, value == null ? null : JSON.stringify(value)]); toast(value ? '侧栏已保存，所有人刷新后生效' : '侧栏已恢复默认'); refresh(); onClose(); }
     catch (e) { toast(friendlyError(e), 'err'); }
   };
@@ -132,7 +138,7 @@ export function NavEditor({ cfg, onClose }) {
         <button type="button" className="btn" onClick={onClose}>取消</button>
         <button type="button" className="btn primary" onClick={() => save({ groups: d.groups.map((g) => ({ id: g.id, label: g.label, items: g.items })), labels: d.labels, hidden: d.hidden, roles: d.roles })}>保存</button></>}>
       <div className="stack">
-        <div className="hint">改名字直接在框里改；按住空白处上下拖调顺序（分组整块拖、组里的项单独拖）；「放到」换分组；「谁能看」选岗位（中方永远都能看）；「隐藏」后所有人都看不到这一项。宽度在侧栏右边缘拖。</div>
+        <div className="hint">改名字直接在框里改；按住空白处上下拖调顺序（分组整块拖、组里的项单独拖）；「放到」换分组；「谁能看」选岗位（中方永远都能看）；「对员工隐藏」= 除了中方谁都看不到这一项，连入口都没有，你自己照样看得到；「我这边不显示」= 只把你自己侧栏上不常用的收起来，不影响别人。宽度在侧栏右边缘拖。</div>
         <SortList items={d.groups} keyOf={(g) => g.id} gap={10} onChange={(n) => mut((y) => { const by = Object.fromEntries(y.groups.map((g) => [g.id, g])); y.groups = n.map((g) => by[g.id]); })} render={(g) => { const gi = d.groups.indexOf(g); return (
           <div className="navedit-group" style={{ flex: 1, minWidth: 0 }}>
             <div className="row" style={{ gap: 6 }}>
@@ -150,7 +156,8 @@ export function NavEditor({ cfg, onClose }) {
                   {!portal && <select className="in" value={g.id} style={{ maxWidth: 120 }} onChange={(e) => mut((y) => { y.groups[gi].items.splice(ii, 1); y.groups.find((x) => x.id === e.target.value).items.push(r); })}>
                     {staffGroups.map((x) => <option key={x.id} value={x.id}>放到：{x.label}</option>)}</select>}
                   <button type="button" className="btn sm" onClick={() => setOpen(open === r ? null : r)}>谁能看：{roles.length ? roles.map((x) => ROLES[x]?.label || (x === 'boss' ? '客户老板' : '门店店员')).join('、') : '全员'}</button>
-                  <label className="small row" style={{ gap: 4 }}><input type="checkbox" checked={hid} onChange={() => mut((y) => { y.hidden = hid ? y.hidden.filter((x) => x !== r) : [...y.hidden, r]; })} />隐藏</label>
+                  <label className="small row" style={{ gap: 4 }}><input type="checkbox" checked={hid} onChange={() => mut((y) => { y.hidden = hid ? y.hidden.filter((x) => x !== r) : [...y.hidden, r]; })} />对员工隐藏</label>
+                  {!portal && <label className="small row" style={{ gap: 4 }}><input type="checkbox" checked={mine.includes(r)} onChange={() => setMine(mine.includes(r) ? mine.filter((x) => x !== r) : [...mine, r])} />我这边不显示</label>}
                   {open === r && (
                     <div className="chips" style={{ flexBasis: '100%', paddingLeft: 28 }}>
                       {!portal && <button type="button" className={`chip ${!roles.length ? 'on' : ''}`} onClick={() => mut((y) => { y.roles[r] = []; })}>全员</button>}

@@ -3,6 +3,7 @@
 // 不用外部 AI（数据不出这台电脑 / 服务器）：本地听懂「谁 / 哪个客户 / 哪个型号或种类 / 什么时候 / 看什么 / 按什么分」，
 // 听懂的部分显示成一排小块，点 × 去掉、点分组换一种分法；结果是一张表 + 一句话，客户 / 型号 / 员工都能点开。
 // 销量 = 出库（作废的不算，退货另列）；员工 = 订单上的归属销售员（激励也按这个算）；金额一律折成 XOF。
+import { hideQty } from '../lib/stockLevel.js';
 import { hasAny, dealLight, dealPay, reachedStep, STEPS } from '../lib/domain.js';
 import { orders as ORDERS_SQL } from '../db/queries.js';
 import { poListSql, poMatch, poJump, stageOf } from '../pages/Po.jsx';
@@ -430,7 +431,7 @@ function AskPanel({ onClose }) {
             {sec('型号（型号 / 编码 / 通用型号）', hits.prods.length)}{hits.prods.map((p) => { const i = idx++; return (
               <button type="button" key={p.id} className={`ask-hit ${cls(i)}`} onMouseEnter={() => setHi(i)} onClick={() => flat[i]()}>
                 <b>{p.model}</b><span className="muted small">{p.category}{p.variant ? ` · ${p.variant}` : ''}</span><span className="mono small muted">{p.code}</span>
-                <span className="grow" /><span className={`pill ${p.avail > 0 ? 'green' : 'gray'}`}>{p.avail > 0 ? `可售 ${fmt(p.avail)}` : '没货'}</span>
+                <span className="grow" /><span className={`pill ${p.avail > 0 ? 'green' : 'gray'}`}>{p.avail > 0 ? (hideQty(role) ? (p.avail >= 50 ? '有货' : '少量') : `可售 ${fmt(p.avail)}`) : '没货'}</span>
                 {(p.shared_models || []).length > 0 && <span className="small muted ask-sh">通用 {p.shared_models.slice(0, 3).join(' / ')}{p.shared_models.length > 3 ? ' …' : ''}</span>}</button>); })}
             {sec('员工', hits.emps.length)}{hits.emps.map((e) => { const i = idx++; return (
               <button type="button" key={e.id} className={`ask-hit ${cls(i)}`} onMouseEnter={() => setHi(i)} onClick={() => flat[i]()}><b>{e.short_name}</b><span className="muted small">{e.emp_no || ''} {e.full_name && e.full_name !== e.short_name ? e.full_name : ''}</span></button>); })}

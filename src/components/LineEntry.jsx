@@ -11,6 +11,8 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import Grid from './Grid.jsx';
 import ModelPicker, { avail, StockPill } from './ModelPicker.jsx';
+import { hideQty } from '../lib/stockLevel.js';
+const LV = (n) => (n >= 50 ? '有货' : n > 0 ? '少量' : '没货');
 import { AvailPill } from './DocPeek.jsx';
 import { Modal, Shared, useApp, useHistory, UndoBar, Bang, lowTip, MoneyIn, Info } from './ui.jsx';
 import { call } from '../db/client.js';
@@ -116,7 +118,7 @@ function mergeDup(lines) {
 const BLANK = () => ({ key: newKey(), product: null, code_in: '', category_id: '', model: '', qty_req: '0', note: '' });
 
 export default function LineEntry({ id, catalog, categories, tier, lines, setLines, showErrors, showPrice = true, currency = 'XOF', canPrice = false, priceMode = null, onProductOpen, errors, fx = null, extraTools = null }) {
-  const { toast, openArchive } = useApp();
+  const { toast, openArchive, role } = useApp(); const hq = hideQty(role);   // 12-04：销售岗位不看片数
   const openP = onProductOpen || (openArchive ? (pr) => openArchive({ kind: 'product', product: pr, tier }) : null);
   const [unmet, setUnmet] = useState(false);
   const [pickList, setPickList] = useState(false);
@@ -350,11 +352,12 @@ export default function LineEntry({ id, catalog, categories, tier, lines, setLin
         if (!l.product) return null;
         if (l.product.stock.length <= 1) { const s = l.product.stock[0]; return s ? `${s.warehouse} · ${s.bin || ''}` : <span className="pill red">无库存行</span>; }
         return <select className="cell-in" value={l.stock_item_id} onChange={(e) => patch(l.key, { stock_item_id: e.target.value }, `${nameOf(l)} 换仓`)}>
-          {l.product.stock.map((s) => <option key={s.stock_item_id} value={s.stock_item_id}>{s.warehouse} · 可售 {s.on_hand - s.reserved}</option>)}</select>;
+          {l.product.stock.map((s) => <option key={s.stock_item_id} value={s.stock_item_id}>{s.warehouse} · {hq ? LV(s.on_hand - s.reserved) : `可售 ${s.on_hand - s.reserved}`}</option>)}</select>;
       } },
+      ...(hq ? [] : [
       { key: 'on_hand', label: '实存', w: 60, value: (l) => (l.product ? stockOf(l).on_hand : null), render: (l) => (l.product ? qty(stockOf(l).on_hand) : null) },
-      { key: 'reserved', label: '预占', w: 60, value: (l) => (l.product ? stockOf(l).reserved : null), render: (l) => (l.product ? qty(stockOf(l).reserved) : null) },
-      { key: 'avail', label: '可售', w: 120, value: (l) => (l.product ? stockOf(l).on_hand - stockOf(l).reserved : null), render: (l) => { if (!l.product) return null; const a = stockOf(l).on_hand - stockOf(l).reserved; const need = Number(l.qty_req) || 0; return <span><b style={{ color: a < need ? 'var(--red)' : '' }}>{qty(a)}</b>{need > Math.max(a, 0) && <span className="pill amber" style={{ marginLeft: 4 }} title="客户要的比库存多：需求数量照实填，差的自动记进未满足需求（备货依据）">缺 {qty(need - Math.max(a, 0))}</span>}</span>; } },
+      { key: 'reserved', label: '预占', w: 60, value: (l) => (l.product ? stockOf(l).reserved : null), render: (l) => (l.product ? qty(stockOf(l).reserved) : null) }, ]),
+      { key: 'avail', label: '可售', w: 120, value: (l) => (l.product ? stockOf(l).on_hand - stockOf(l).reserved : null), render: (l) => { if (!l.product) return null; const a = stockOf(l).on_hand - stockOf(l).reserved; if (hq) { const need = Number(l.qty_req) || 0; return <span className={`pill ${a >= need && a > 0 ? 'green' : 'amber'}`}>{a <= 0 ? '没货' : a < need ? '不够' : LV(a)}</span>; } const need = Number(l.qty_req) || 0; return <span><b style={{ color: a < need ? 'var(--red)' : '' }}>{qty(a)}</b>{need > Math.max(a, 0) && <span className="pill amber" style={{ marginLeft: 4 }} title="客户要的比库存多：需求数量照实填，差的自动记进未满足需求（备货依据）">缺 {qty(need - Math.max(a, 0))}</span>}</span>; } },
       { key: 'qty_req', label: '需求数量', w: 96, type: 'number', fill: true, value: (l) => Number(l.qty_req) || 0,
         render: (l) => cell(l, 'qty_req', <span className={showErrors && lineStatus(l) !== 'blank' && !(Number(l.qty_req) > 0) ? 'red-t' : ''}>{l.qty_req === '' ? '' : Number(l.qty_req) || 0}</span>) },
       ...(showPrice ? [
@@ -411,6 +414,7 @@ export default function LineEntry({ id, catalog, categories, tier, lines, setLin
 
 // 格子编辑: 编码 = 输入框; 种类 / 型号 = 带搜索的下拉 (白底黑字, 和上面搜索框一样); 型号可以填没建档的 (变补录需求)
 function CellEditor({ kind, row, init, categories, catalog, onCommit, onCancel }) {
+  const hq = hideQty(useApp().role);
   const multi = kind === 'model' && lineStatus(row) === 'multi';
   const plain = ['code', 'qty_req', 'note', 'price'].includes(kind);
   const start = init ?? (kind === 'price' ? String((Number(row.req_price) > 0 ? row.req_price : row.unit_price) || '') : kind === 'code' ? row.code_in || '' : kind === 'qty_req' ? String(row.qty_req ?? '') : kind === 'note' ? row.note || '' : kind === 'category' ? '' : multi ? '' : row.model || '');
@@ -422,7 +426,7 @@ function CellEditor({ kind, row, init, categories, catalog, onCommit, onCancel }
   const T = text.trim().toUpperCase();
   const options = kind === 'category' ? categories.filter((c) => !T || c.name.toUpperCase().includes(T)).map((c) => ({ v: c.id, l: c.name }))
     : multi ? row.cands.map((id) => catalog.find((p) => p.id === id)).filter(Boolean).filter((p) => !T || `${p.code} ${p.model} ${p.variant || ''}`.toUpperCase().includes(T))
-      .map((p) => ({ v: '#' + p.id, l: `${p.code} · ${p.model}${p.variant ? ' ' + p.variant : ''}`, r: `可售 ${avail(p)}` }))
+      .map((p) => ({ v: '#' + p.id, l: `${p.code} · ${p.model}${p.variant ? ' ' + p.variant : ''}`, r: hq ? LV(avail(p)) : `可售 ${avail(p)}` }))
     : kind === 'model' ? [...new Set(catalog.filter((p) => (!row.category_id || p.category_id === row.category_id) && (!T || p.model.includes(T) || p.shared_models.some((x) => x.includes(T)))).map((p) => p.model))]
       .sort((a, b) => (b.startsWith(T) - a.startsWith(T)) || a.localeCompare(b)).slice(0, 60).map((m) => ({ v: m, l: m }))
     : [];
@@ -504,6 +508,7 @@ export function PickList({ catalog, categories, picked, onClose, onAdd, stockLab
 
 // 补录需求：先选种类，再选/输型号，自动大写，有相似的提示
 function UnmetModal({ catalog, categories, onClose, onAdd, onUseProduct }) {
+  const hq = hideQty(useApp().role);
   const [cat, setCat] = useState('');
   const [model, setModel] = useState('');
   const [n, setN] = useState('');
@@ -523,7 +528,7 @@ function UnmetModal({ catalog, categories, onClose, onAdd, onUseProduct }) {
         <div className="field req"><label>② 再填型号（自动转大写）</label>
           <input className="in" disabled={!cat} value={typed} onChange={(e) => setModel(e.target.value)} placeholder={cat ? '例如 SPARK 30 PRO' : '请先选种类'} list="unmet-models" />
           <datalist id="unmet-models">{inCat.map((p) => <option key={p.id} value={p.model} />)}</datalist></div>
-        {exact && <div className="lock">这个型号已经建档（编码 {exact.code}，可售 {avail(exact)}）。<button type="button" className="btn sm" onClick={() => onUseProduct(exact)}>直接用它</button></div>}
+        {exact && <div className="lock">这个型号已经建档（编码 {exact.code}，{hq ? LV(avail(exact)) : `可售 ${avail(exact)}`}）。<button type="button" className="btn sm" onClick={() => onUseProduct(exact)}>直接用它</button></div>}
         {!exact && similar.length > 0 && <div className="lock">有相似型号，是不是这些？{similar.map((p) => <button type="button" key={p.id} className="btn sm" style={{ margin: '4px 4px 0 0' }} onClick={() => onUseProduct(p)}>{p.model}（{p.code}）</button>)}</div>}
         {!exact && otherCat.length > 0 && <div className="hint">提示：{M} 在其他种类有货：{otherCat.map((p) => p.category).join('、')}。客户要的种类没有，就记录在这里，用于备货。</div>}
         <div className="field"><label>③ 客户要的数量</label><MoneyIn className="in" inputMode="numeric" value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ''))} placeholder="0" style={{ maxWidth: 160 }} /></div>

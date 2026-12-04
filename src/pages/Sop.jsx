@@ -7,17 +7,22 @@ import { useApp, useData, Pill, Modal } from '../components/ui.jsx';
 import { ITEMS } from '../components/Nav.jsx';
 import { dt, friendlyError } from '../lib/format.js';
 
-const DEPTS = ['全员', '热线', '仓库', '主管', '财务', '销售', '国内采购', '中方'];
-const MINE = { hotline: ['热线'], picker: ['仓库'], manager: ['仓库', '主管'], finance: ['财务'], sales: ['销售'], cn_support: ['国内采购'], admin: [] };
+// 12-04 Frank：员工只看自己岗位那一类 + 全员；销售主管 / 仓库主管分开（数据库 0128 app.my_sop_depts 同一套）
+const DEPTS = ['全员', '热线', '仓库', '仓库主管', '销售', '销售主管', '主管', '财务', '回收', '回收主管', '国内采购', '国内商务', '国内财务', '中方'];
+const MINE = { hotline: ['热线'], picker: ['仓库'], manager: ['仓库', '仓库主管', '主管'], finance: ['财务'], sales: ['销售'], sales_manager: ['销售', '销售主管', '主管'],
+  recycler: ['回收'], recycle_manager: ['回收', '回收主管', '主管'], cn_support: ['国内采购'], cn_business: ['国内商务'], cn_finance: ['国内财务'] };
+const ALL = (role) => role === 'admin' || role === 'country_manager';
 
 export default function Sop() {
   const { org, role, toast, refresh, go } = useApp();
-  const [dept, setDept] = useState(() => (MINE[role] ? MINE[role][0] : ''));
+  const [dept, setDept] = useState('');
+  const depts = ALL(role) ? DEPTS : ['全员', ...(MINE[role] || [])];
   const [edit, setEdit] = useState(null);
   const { data } = useData(() => q(Q.sopList, [org, myUid(role)]), [org, role]);
   if (!data) return <div className="empty">加载中…</div>;
-  const rows = data.filter((d) => !dept || d.dept === dept || d.dept === '全员');
-  const todo = data.filter((d) => !d.acked && (role === 'admin' || (MINE[role] || []).includes(d.dept) || d.dept === '全员')).length;
+  const mine = data.filter((d) => depts.includes(d.dept));   // 按岗位看时也只列这个岗位的（服务器上数据库本来就只给这些）
+  const rows = mine.filter((d) => !dept || d.dept === dept || d.dept === '全员');
+  const todo = mine.filter((d) => !d.acked).length;
   const ack = async (d) => { try { await call(role, `select app.ack_sop($1)`, [d.id]); toast('已确认'); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
     <>
@@ -27,7 +32,7 @@ export default function Sop() {
       </div>
       <div className="card card-b row" style={{ gap: 10, marginBottom: 12 }}>
         <div className="chips"><button type="button" className={`chip ${!dept ? 'on' : ''}`} onClick={() => setDept('')}>全部</button>
-          {DEPTS.map((d) => <button type="button" key={d} className={`chip ${dept === d ? 'on' : ''}`} onClick={() => setDept(d)}>{d}</button>)}</div>
+          {depts.map((d) => <button type="button" key={d} className={`chip ${dept === d ? 'on' : ''}`} onClick={() => setDept(d)}>{d}</button>)}</div>
         <span className="grow" />{todo > 0 && <Pill tone="amber">{todo} 份还没确认</Pill>}
       </div>
       <div className="stack">

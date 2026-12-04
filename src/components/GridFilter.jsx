@@ -4,7 +4,8 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { createPortal } from 'react-dom';
 import { q, call } from '../db/client.js';
 import { useApp, useData, SortList, usePopBus, Assumed, Modal } from './ui.jsx';
-import { saveColLabel, guessLabel } from '../lib/colLabels.js';
+import { saveColLabel, saveColHide, guessLabel } from '../lib/colLabels.js';
+import { ROLES } from '../lib/domain.js';
 import { friendlyError } from '../lib/format.js';
 
 export const OPS_PICK = [['in', '等于（其中之一）'], ['not_in', '不等于'], ['contains', '包含'], ['not_contains', '不包含'], ['empty', '为空'], ['not_empty', '不为空']];
@@ -144,14 +145,14 @@ export function GroupPanel({ at, cols, groups, setGroups, onClose, schemes }) {
 
 // 12-04 Frank：表头 ▾ = 先出一张小菜单（照飞书），点了再进二级（筛选面板 / 分组面板），常用的一下就做完
 const I = {
-  asc: 'M7 4v16M3 8l4-4 4 4M14 6h7M14 12h5M14 18h3', desc: 'M7 4v16M3 16l4 4 4-4M14 6h3M14 12h5M14 18h7',
+  eye: 'M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12zM12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6', asc: 'M7 4v16M3 8l4-4 4 4M14 6h7M14 12h5M14 18h3', desc: 'M7 4v16M3 16l4 4 4-4M14 6h3M14 12h5M14 18h7',
   filter: 'M3 5h18l-7 8v6l-4-2v-4z', group: 'M4 5h16M4 12h16M4 19h16M8 5v14', copy: 'M8 8h11v12H8zM5 16V4h11',
   fit: 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4', pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7', hide: 'M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c6 0 9 6 9 6a15 15 0 0 1-3 3.6M6.6 6.6C4.1 8.2 3 12 3 12s3 6 9 6c1.6 0 3-.4 4.2-1',
   req: 'M4 6h16v12H4zM8 12h8', show: 'M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7-10-7-10-7zM12 9a3 3 0 1 0 0 6a3 3 0 1 0 0-6',
   x: 'M6 6l12 12M18 6L6 18', edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
 };
 const Ico = ({ d }) => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
-export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, canRename, req, hiddenCols = [], onPick, onClose }) {
+export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, canRename, req, hideN = 0, hiddenCols = [], onPick, onClose }) {
   const ref = usePop(true, onClose); usePopBus(true, onClose);
   const place = usePlace(ref, at, []);
   const it = (k, icon, label, extra) => <button type="button" key={k} className={`mi ${extra?.on ? 'on' : ''} ${extra?.danger ? 'danger' : ''}`} onClick={() => { onPick(k); }}><Ico d={I[icon]} /><span className="grow">{label}</span>{extra?.on && <span className="cm-ok">✓</span>}{extra?.more && <span className="cm-more">›</span>}</button>;
@@ -160,6 +161,7 @@ export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, 
     <div className="menu colmenu gf-keep" ref={ref} style={place} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
       {(canRename || req != null) && <div className="cm-sec">
         {canRename && it('rename', 'edit', '修改列名', { more: true })}
+        {canRename && it('roles', 'eye', hideN ? `哪些岗位能看（${hideN} 个看不到）` : '哪些岗位能看', { more: true })}
         {req != null && <button type="button" className="mi" onClick={() => onPick('req')}><Ico d={I.req} /><span className="grow">是否为必填</span><span className={`cm-sw ${req ? 'on' : ''}`}><i /></span></button>}
       </div>}
       {can.sort && <div className="cm-sec">
@@ -189,6 +191,21 @@ export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, 
 }
 
 // 修改列名：中文改好，英 / 法按词表自动配（配不上的那几个字标出来，自己补一下）；全公司一样，只有中方能改
+// 12-04 Frank：这一列对哪些岗位隐藏（点一下变灰 = 这个岗位看不到；中方永远看得到）
+const COL_ROLES = ['country_manager', 'manager', 'sales_manager', 'sales', 'picker', 'hotline', 'finance', 'recycle_manager', 'recycler', 'cn_support', 'cn_business', 'cn_finance'];
+export function ColRoles({ r, gridId, onClose }) {
+  const { org, role, toast } = useApp();
+  const [hide, setHide] = useState(r.hide || []);
+  const save = async () => { try { await saveColHide(role, org, gridId, r.key, hide); toast(hide.length ? `「${r.label}」对 ${hide.length} 个岗位隐藏了` : `「${r.label}」所有岗位都能看`); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  return (
+    <Modal title={`「${r.label}」哪些岗位能看`} onClose={onClose} footer={<><span className="grow" /><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" onClick={save}>保存</button></>}>
+      <div className="stack">
+        <div className="permb-chips">{COL_ROLES.filter((k) => ROLES[k]).map((k) => { const on = !hide.includes(k); return (
+          <button key={k} type="button" className={`pchip ${on ? 'on' : ''}`} aria-pressed={on} onClick={() => setHide(on ? [...hide, k] : hide.filter((x) => x !== k))}>{on ? '✓ ' : ''}{ROLES[k].label}</button>); })}</div>
+        <div className="small muted">绿 = 能看，点一下变灰 = 这个岗位看不到这一列；中方永远看得到。全公司这张表都一样。</div>
+      </div>
+    </Modal>);
+}
 export function RenameCol({ r, gridId, onClose }) {
   const { org, role, toast } = useApp();
   const [zh, setZh] = useState(r.cur?.zh || r.orig);
