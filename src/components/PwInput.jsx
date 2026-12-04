@@ -8,13 +8,13 @@ export const Eye = ({ off, size = 20 }) => (
     {off && <path d="M4 4l16 16" />}
   </svg>);
 
-export default function PwInput({ value, onChange, className = 'in', style, wrapStyle, autoComplete = 'current-password', name, id, placeholder, autoFocus, onKeyDown, onCaps, big, shown, onShown, labels = ['看密码', '藏起来'] }) {
+export default function PwInput({ value, onChange, className = 'in', style, wrapStyle, autoComplete = 'current-password', name, id, placeholder, autoFocus, onKeyDown, onCaps, big, shown, onShown, inputMode, labels = ['看密码', '藏起来'] }) {
   const [own, setOwn] = useState(false);
   const show = shown ?? own; const setShow = onShown ?? setOwn;
   const caps = (e) => { try { onCaps?.(!!e.getModifierState?.('CapsLock')); } catch { /* 老浏览器没有 */ } };
   return (
     <span className={`pwin ${big ? 'big' : ''}`} style={wrapStyle}>
-      <input className={className} style={style} type={show ? 'text' : 'password'} name={name} id={id} autoComplete={autoComplete} placeholder={placeholder} autoFocus={autoFocus}
+      <input className={className} style={style} type={show ? 'text' : 'password'} name={name} id={id} autoComplete={autoComplete} placeholder={placeholder} autoFocus={autoFocus} inputMode={inputMode}
         autoCapitalize="off" autoCorrect="off" spellCheck={false} value={value} onChange={(e) => onChange(e.target.value)} onKeyDown={onKeyDown} onKeyUp={caps} />
       <button type="button" className="pwin-eye" tabIndex={-1} aria-label={show ? labels[1] : labels[0]} title={show ? labels[1] : labels[0]} aria-pressed={show} onClick={() => setShow(!show)}><Eye off={show} /></button>
     </span>);

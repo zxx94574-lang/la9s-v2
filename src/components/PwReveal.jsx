@@ -32,14 +32,16 @@ export function usePwReveal() {
 function PinModal({ hasPin, onClose, onOk }) {
   const { org, role, toast } = useApp();
   const [mode, setMode] = useState(hasPin ? 'pin' : 'setup');
-  const [pin, setPin] = useState(''); const [login, setLogin] = useState(''); const [p1, setP1] = useState(''); const [p2, setP2] = useState('');
+  const six = (f) => (v) => f(String(v).replace(/\D/g, '').slice(0, 6));   // 12-04 Frank：二级密码 = 6 位数字
+  const [pin, setPin0] = useState(''); const [login, setLogin] = useState(''); const [p1, setP10] = useState(''); const [p2, setP20] = useState('');
+  const setPin = six(setPin0), setP1 = six(setP10), setP2 = six(setP20);
   const [busy, setBusy] = useState(false); const [err, setErr] = useState('');
   const unlock = async (code) => {
     setBusy(true); setErr('');
     try {
-      const [r] = await call(role, `select app.pw_unlock($1,$2) t`, [org, code]);
-      if (!r?.t) { setErr('二级密码不对'); setPin(''); return; }
-      try { sessionStorage.setItem(TK, r.t); } catch { /* ignore */ }
+      const [r] = await call(role, `select app.pw_unlock($1,$2) as tok`, [org, code]);   // 别起名叫 t：服务器上 exec_sql 外面包的那层也叫 t，会撞
+      if (!r?.tok) { setErr('二级密码不对'); setPin(''); return; }
+      try { sessionStorage.setItem(TK, r.tok); } catch { /* ignore */ }
       onOk();
     } catch (e) { setErr(friendlyError(e)); } finally { setBusy(false); }
   };
@@ -53,17 +55,17 @@ function PinModal({ hasPin, onClose, onOk }) {
     <Modal title={mode === 'pin' ? '输二级密码' : hasPin ? '重设二级密码' : '先设一个二级密码'} onClose={onClose}
       footer={<>{mode === 'pin' ? <button type="button" className="btn ghost sm" onClick={() => { setMode('setup'); setErr(''); }}>忘了二级密码</button> : hasPin ? <button type="button" className="btn ghost sm" onClick={() => { setMode('pin'); setErr(''); }}>← 记得，回去输</button> : null}
         <span className="grow" /><button type="button" className="btn" onClick={onClose}>取消</button>
-        {mode === 'pin' ? <button type="button" className="btn primary" disabled={busy || !pin} onClick={() => unlock(pin)}>看密码</button>
-          : <button type="button" className="btn primary" disabled={busy || !login || p1.length < 4 || !p2} onClick={setup}>设好并查看</button>}</>}>
+        {mode === 'pin' ? <button type="button" className="btn primary" disabled={busy || pin.length !== 6} onClick={() => unlock(pin)}>看密码</button>
+          : <button type="button" className="btn primary" disabled={busy || !login || p1.length !== 6 || p2.length !== 6} onClick={setup}>设好并查看</button>}</>}>
       <div className="stack">
         {mode === 'pin' ? <>
           <div className="small muted">输对后这一列全部显示；关掉网页再打开要重新输。</div>
-          <PwInput value={pin} onChange={setPin} autoFocus autoComplete="off" name="pw-pin" onKeyDown={(e) => e.key === 'Enter' && pin && unlock(pin)} />
+          <PwInput value={pin} onChange={setPin} autoFocus autoComplete="off" name="pw-pin" onKeyDown={(e) => e.key === 'Enter' && pin.length === 6 && unlock(pin)} inputMode="numeric" placeholder="6 位数字" />
         </> : <>
-          <div className="small muted">{hasPin ? '用你自己的登录密码确认身份，再设一个新的二级密码。' : '二级密码只有你自己知道，看员工密码时用。至少 4 位，不能和登录密码一样。'}</div>
+          <div className="small muted">{hasPin ? '用你自己的登录密码确认身份，再设一个新的二级密码。' : '二级密码只有你自己知道，看员工密码时用。6 位数字。'}</div>
           <div className="field req"><label>你的登录密码</label><PwInput value={login} onChange={setLogin} autoFocus autoComplete="current-password" name="pw-login" /></div>
-          <div className="field req"><label>新的二级密码</label><PwInput value={p1} onChange={setP1} autoComplete="new-password" name="pw-new" /></div>
-          <div className="field req"><label>再输一次</label><PwInput value={p2} onChange={setP2} autoComplete="new-password" name="pw-new2" onKeyDown={(e) => e.key === 'Enter' && setup()} /></div>
+          <div className="field req"><label>新的二级密码</label><PwInput value={p1} onChange={setP1} autoComplete="new-password" name="pw-new" inputMode="numeric" placeholder="6 位数字" /></div>
+          <div className="field req"><label>再输一次</label><PwInput value={p2} onChange={setP2} autoComplete="new-password" name="pw-new2" inputMode="numeric" placeholder="6 位数字" onKeyDown={(e) => e.key === 'Enter' && setup()} /></div>
         </>}
         {err && <div className="banner warn">{err}</div>}
       </div>

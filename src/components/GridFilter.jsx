@@ -3,7 +3,8 @@
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { q, call } from '../db/client.js';
-import { useApp, useData, SortList, usePopBus, Assumed } from './ui.jsx';
+import { useApp, useData, SortList, usePopBus, Assumed, Modal } from './ui.jsx';
+import { saveColLabel, guessLabel } from '../lib/colLabels.js';
 import { friendlyError } from '../lib/format.js';
 
 export const OPS_PICK = [['in', '等于（其中之一）'], ['not_in', '不等于'], ['contains', '包含'], ['not_contains', '不包含'], ['empty', '为空'], ['not_empty', '不为空']];
@@ -143,16 +144,17 @@ const I = {
   asc: 'M7 4v16M3 8l4-4 4 4M14 6h7M14 12h5M14 18h3', desc: 'M7 4v16M3 16l4 4 4-4M14 6h3M14 12h5M14 18h7',
   filter: 'M3 5h18l-7 8v6l-4-2v-4z', group: 'M4 5h16M4 12h16M4 19h16M8 5v14', copy: 'M8 8h11v12H8zM5 16V4h11',
   fit: 'M4 12h16M8 8l-4 4 4 4M16 8l4 4-4 4', pin: 'M9 4h6l-1 6 3 3H7l3-3zM12 13v7', hide: 'M3 3l18 18M10.6 6.2A9.8 9.8 0 0 1 12 6c6 0 9 6 9 6a15 15 0 0 1-3 3.6M6.6 6.6C4.1 8.2 3 12 3 12s3 6 9 6c1.6 0 3-.4 4.2-1',
-  x: 'M6 6l12 12M18 6L6 18',
+  x: 'M6 6l12 12M18 6L6 18', edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
 };
 const Ico = ({ d }) => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
-export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, onPick, onClose }) {
+export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, canRename, onPick, onClose }) {
   const ref = usePop(true, onClose); usePopBus(true, onClose);
   const place = usePlace(ref, at, []);
   const it = (k, icon, label, extra) => <button type="button" key={k} className={`mi ${extra?.on ? 'on' : ''} ${extra?.danger ? 'danger' : ''}`} onClick={() => { onPick(k); }}><Ico d={I[icon]} /><span className="grow">{label}</span>{extra?.on && <span className="cm-ok">✓</span>}{extra?.more && <span className="cm-more">›</span>}</button>;
   const can = { sort: col.sortable !== false, filter: col.filterable !== false };
   return createPortal(
     <div className="menu colmenu gf-keep" ref={ref} style={place} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+      {canRename && <div className="cm-sec">{it('rename', 'edit', '修改列名', { more: true })}</div>}
       {can.sort && <div className="cm-sec">
         {it('asc', 'asc', '升序（小 → 大）', { on: sort?.key === col.key && sort.dir === 'asc' })}
         {it('desc', 'desc', '降序（大 → 小）', { on: sort?.key === col.key && sort.dir === 'desc' })}
@@ -174,4 +176,32 @@ export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, 
       </div>
       <div className="cm-sec">{it('hide', 'hide', '隐藏这一列')}</div>
     </div>, document.body);
+}
+
+// 修改列名：中文改好，英 / 法按词表自动配（配不上的那几个字标出来，自己补一下）；全公司一样，只有中方能改
+export function RenameCol({ r, gridId, onClose }) {
+  const { org, role, toast } = useApp();
+  const [zh, setZh] = useState(r.cur?.zh || r.orig);
+  const g0 = guessLabel(r.cur?.zh || r.orig);
+  const [en, setEn] = useState(r.cur?.en || g0.en); const [fr, setFr] = useState(r.cur?.fr || g0.fr);
+  const [touched, setTouched] = useState(false);
+  const [miss, setMiss] = useState(r.cur ? [] : g0.miss);
+  const onZh = (v) => { setZh(v); if (!touched) { const g = guessLabel(v); setEn(g.en); setFr(g.fr); setMiss(g.miss); } };
+  const save = async (reset) => {
+    try { await saveColLabel(role, org, gridId, r.key, reset ? null : { zh: zh.trim(), en: en.trim(), fr: fr.trim() }); toast(reset ? '已改回原来的名字' : '列名改好了，所有人都一样'); onClose(); }
+    catch (e) { toast(friendlyError(e), 'err'); }
+  };
+  return (
+    <Modal title="修改列名" onClose={onClose} footer={<>{r.cur && <button type="button" className="btn ghost sm" onClick={() => save(true)}>改回「{r.orig}」</button>}<span className="grow" />
+      <button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!zh.trim()} onClick={() => save(false)}>保存</button></>}>
+      <div className="stack">
+        <div className="field req"><label>中文</label><input className="in" autoFocus value={zh} onChange={(e) => onZh(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && zh.trim() && save(false)} /></div>
+        <div className="row" style={{ gap: 10, flexWrap: 'wrap' }}>
+          <div className="field" style={{ flex: '1 1 180px' }}><label>English</label><input className="in" value={en} onChange={(e) => { setTouched(true); setEn(e.target.value); }} /></div>
+          <div className="field" style={{ flex: '1 1 180px' }}><label>Français</label><input className="in" value={fr} onChange={(e) => { setTouched(true); setFr(e.target.value); }} /></div>
+        </div>
+        {miss.length > 0 && !touched && <div className="small" style={{ color: 'var(--amber-ink, #9a6400)' }}>「{miss.join('、')}」词表里没有，英 / 法那边先照抄了中文，改一下再保存。</div>}
+        <div className="small muted">原名：{r.orig}。改了以后所有人看到的都是新名字，切到英语 / 法语自动换成上面这两个。</div>
+      </div>
+    </Modal>);
 }

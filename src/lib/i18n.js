@@ -151,6 +151,8 @@ export function t(zh) {
 }
 // 中文词的英 / 法写法（智能搜索按英法页面名找用）
 export const tAll = (zh) => D[zh] || [];
+// 12-04：中方改的列名（lib/colLabels.js）登记进来，切英 / 法时自动换
+export function addTerms(m) { for (const [k, v] of Object.entries(m || {})) D[k] = v; }
 // share of a Chinese string list that has a translation (shown in settings so nobody mistakes partial for done)
 export const coverage = () => Object.keys(D).length;
 
