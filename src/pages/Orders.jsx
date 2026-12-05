@@ -123,8 +123,10 @@ export default function Orders() {
     const ok = new Map(base.map((d) => [d.id, d])); const m = new Map();
     for (const l of olines) { const d = ok.get(l.deal_id); if (!d || !l.model) continue; if (fm.length && !fm.includes(String(l.model).toUpperCase())) continue; if (fcat && l.category !== fcat) continue;
       const pcs = Number(l.qty_shipped) - Number(l.qty_returned); const k = l.model + '|' + (l.category || '');
-      const r = m.get(k) || { key: k, model: l.model, category: l.category, product_id: l.product_id, pcs: 0, amount: 0, req: 0, deals: new Set(), custs: new Set() };
-      r.pcs += pcs; r.amount += pcs * Number(l.unit_price || 0); r.req += Number(l.qty_req); r.deals.add(l.deal_id); r.custs.add(d.customer_id); m.set(k, r); }
+      const r = m.get(k) || { key: k, model: l.model, category: l.category, product_id: l.product_id, pcs: 0, amount: 0, req: 0, unmet: 0, deals: new Set(), custs: new Set() };
+      r.pcs += pcs; r.amount += pcs * Number(l.unit_price || 0); r.req += Number(l.qty_req);
+      if (d.status !== 'cancelled' && (!l.product_id || !['quoted', 'hotline_ok'].includes(d.status))) r.unmet += Math.max(0, Number(l.qty_req) - Number(l.qty_supply));   // 没满足 = 找完货以后，要的比给的多出来的（和「未满足需求」同一个算法）
+      r.deals.add(l.deal_id); r.custs.add(d.customer_id); m.set(k, r); }
     return [...m.values()].map((r) => ({ ...r, deal_n: r.deals.size, cust_n: r.custs.size })).sort((a, b) => b.pcs - a.pcs);
   }, [rows, olines, gridShown, fcat]);
   const counts = useMemo(() => { const c = { done: 0, active: 0, cancelled: 0 }; for (const d of data || []) c[dealLight(d)] += 1; return c; }, [data]);
@@ -178,9 +180,10 @@ export default function Orders() {
               { key: 'pcs', label: '出库片数', w: 100, type: 'number', value: (r) => r.pcs, render: (r) => <b>{qty(r.pcs)}</b> },
               ...(price ? [{ key: 'amount', label: '金额 XOF', w: 130, type: 'money', value: (r) => r.amount, render: (r) => <b>{money(r.amount)}</b> }] : []),
               { key: 'req', label: '客户要的', w: 100, type: 'number', value: (r) => r.req, render: (r) => <span className={r.req > r.pcs ? 'amber-t2' : ''}>{qty(r.req)}</span> },
+              { key: 'unmet', label: '没满足', w: 90, type: 'number', value: (r) => r.unmet, render: (r) => (r.unmet > 0 ? <b style={{ color: 'var(--red)' }}>{qty(r.unmet)}</b> : <span className="muted">0</span>) },
               { key: 'deal_n', label: '几张单', w: 80, type: 'number' },
               { key: 'cust_n', label: '几个客户', w: 90, type: 'number' },
-            ]} foot={(rs) => ({ model: '合计', pcs: `${qty(rs.reduce((a, r) => a + r.pcs, 0))} 片`, ...(price ? { amount: money(rs.reduce((a, r) => a + r.amount, 0)) } : {}) })} />
+            ]} foot={(rs) => ({ model: '合计', pcs: `${qty(rs.reduce((a, r) => a + r.pcs, 0))} 片`, req: qty(rs.reduce((a, r) => a + r.req, 0)), unmet: qty(rs.reduce((a, r) => a + r.unmet, 0)), deal_n: '', cust_n: '', ...(price ? { amount: money(rs.reduce((a, r) => a + r.amount, 0)) } : {}) })} />
           </>
         ) : null}
         {(fcust.length > 0 || fmodel.length > 0 || fcat || femp || ftier.length > 0 || fpay.length > 0) && <div className={`banner of-bar ${fromAsk ? 'ask' : ''}`} style={{ marginBottom: 8 }}>

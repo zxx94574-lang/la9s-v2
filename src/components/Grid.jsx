@@ -902,7 +902,11 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
       const bars = [document.querySelector('header.top'), document.querySelector('.content .pagehead')]; let top = 0; for (const b of bars) { if (!b) continue; const cs = getComputedStyle(b); if (cs.position === 'sticky' || cs.position === 'fixed') top = Math.max(top, b.getBoundingClientRect().bottom); }   /* 顶栏 + 钉住的页面标题条，表头贴在它们下面 */
       const r = t.getBoundingClientRect(); const room = r.height - tb.offsetHeight - 36;
       const off = room > 0 ? Math.min(Math.max(0, top - r.top), room) : 0;
-      t.style.setProperty('--hy', `${Math.round(off)}px`); t.classList.toggle('head-float', off > 0); };
+      t.style.setProperty('--hy', `${Math.round(off)}px`); t.classList.toggle('head-float', off > 0);
+      // 12-05 Frank：合计行也冻结 —— 表格比屏幕长时，合计贴在屏幕底边，滑到表尾就回到原位
+      const tf = t.tFoot; if (tf) { const vh = window.innerHeight; const froom = r.height - tb.offsetHeight - tf.offsetHeight - 36;
+        const up = froom > 0 && r.top < vh - tf.offsetHeight - tb.offsetHeight ? Math.min(Math.max(0, r.bottom - vh), froom) : 0;
+        t.style.setProperty('--fy', `${-Math.round(up)}px`); t.classList.toggle('foot-float', up > 0); } };
     const on = () => { if (!raf) raf = requestAnimationFrame(upd); };
     window.addEventListener('scroll', on, { capture: true, passive: true }); window.addEventListener('resize', on);
     upd();
