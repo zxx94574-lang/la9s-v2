@@ -2,6 +2,7 @@
 // 销售订单的在 Archives.jsx (DealPeek, 老的不动); 这里是 采购单 / 出库单 / 收款单 / 退货单.
 // 权限照旧: 找货员看不到价; 手机上弹框居中 (.peek 的手机样式).
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { hideQty } from '../lib/stockLevel.js';
 import { q, call } from '../db/client.js';
 import { useApp } from './ui.jsx';
@@ -96,7 +97,7 @@ export function DocPeek({ kind, id, trigger }) {
         onMouseEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(open, 120); }}
         onMouseLeave={() => { clearTimeout(timer.current); timer.current = setTimeout(() => shut.current(), 150); }}
         onClick={(e) => { e.stopPropagation(); clearTimeout(timer.current); if (at) shut.current(); else open(); }}>{trigger || '☰'}</button>
-      {at && (
+      {at && createPortal(
         <div className="peek" style={{ left: at.left, width: at.w, top: at.top, bottom: at.bottom, maxHeight: Math.max(180, at.maxH) }} onClick={(e) => e.stopPropagation()}
           onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={() => shut.current()}>
           {!d ? <div className="muted small" style={{ padding: 10 }}>加载中…</div> : !d.h ? <div className="muted small" style={{ padding: 10 }}>没找到这张单</div> : (() => { const [no, sub, sub2] = def.head(d.h); const foot = def.foot(d.lines, d.h).filter((_, i) => keep[i] ?? true); return (
@@ -109,7 +110,7 @@ export function DocPeek({ kind, id, trigger }) {
                 <tfoot><tr>{foot.map((x, i) => <td key={i} className={cols[i]?.[2] || ''}><b>{x}</b></td>)}</tr></tfoot>
               </table>
             </>); })()}
-        </div>)}
+        </div>, document.body)}
     </>);
 }
 // 单号 + 小眼睛 (不带跳转的地方用)

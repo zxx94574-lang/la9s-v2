@@ -11,7 +11,7 @@ import * as Q from '../db/queries.js';
 import { TierPill, Light, useApp, useData, Pill, useOutside, usePeriod, PeriodBar } from '../components/ui.jsx';
 import { call } from '../db/client.js';
 import { friendlyError, dDate, today } from '../lib/format.js';
-import { ModelLink, CustLink, DealLink, setPeekHighlight } from '../components/Archives.jsx';
+import { ModelLink, CustLink, DealLink, DealPeek, setPeekHighlight } from '../components/Archives.jsx';
 import Grid from '../components/Grid.jsx';
 
 import Inquiry from './Inquiry.jsx';
@@ -78,26 +78,34 @@ export default function Orders() {
   const margins = useMemo(() => { const by = {}; for (const r of mRows || []) (by[r.deal_id] ||= []).push(r); return Object.fromEntries(Object.entries(by).map(([k, v]) => [k, sumMargin(v)])); }, [mRows]);
   const { lowPct: mLow } = useMarginRules();
   const catsOf = useMemo(() => { const m = new Map(); for (const l of olines) { if (!l.category) continue; const set = m.get(l.deal_id) || new Set(); set.add(l.category); m.set(l.deal_id, set); } return new Map([...m].map(([k, v]) => [k, [...v].join(' / ')])); }, [olines]);
+  const shipDue = (d) => (d.planned_ship_date && ['confirmed', 'reviewed', 'partial'].includes(d.status) && dDate(d.planned_ship_date) <= today() ? (dDate(d.planned_ship_date) < today() ? '过期未出库' : '今天该出库') : '');
   const cols = [
     { key: 'biz_no', label: '订单号', w: 150, render: (d) => <b><DealLink id={d.id} no={d.biz_no} /></b> },
     { key: 'created_at', label: '创建时间', w: 130, render: (d) => dt(d.created_at) },
-    { key: 'customer_code', label: '客户编码', w: 70 },
-    { key: 'customer_name', label: '客户', w: 160, render: (d) => <><CustLink id={d.customer_id} name={d.customer_name} /> <span className="muted small">{d.city}</span></> },
+    // 575 (Frank 12-05)：订单表瘦身 —— 客户四列并一格、「卡在哪一步」并进单据阶段、种类 / 机型 / 型号数 / 件数 / 异价并成「订单明细」、付款 + 未收并成「收款」。
+    // 并掉的列没删，默认收在「已隐藏的列」里，要按城市 / 档位 / 机型分组筛选时叫出来。客户档案那边不动。
+    { key: 'customer_name', label: '客户', w: 240, value: (d) => [d.customer_name, d.customer_code, d.city, TIERS[d.tier]].filter(Boolean).join(' '),
+      render: (d) => <span className="cell2"><span className="cell2-a one"><CustLink id={d.customer_id} name={d.customer_name} /> <TierPill tier={d.tier} /></span><span className="cell2-b">{[d.customer_code, d.city].filter(Boolean).join(' · ')}</span></span> },
+    { key: 'customer_code', label: '客户编码', w: 70, hidden: true },
     { key: 'city', label: '城市', w: 100, hidden: true },
-    { key: 'tier', label: '档位', w: 100, value: (d) => TIERS[d.tier], render: (d) => <TierPill tier={d.tier} /> },
+    { key: 'tier', label: '档位', w: 100, hidden: true, value: (d) => TIERS[d.tier], render: (d) => <TierPill tier={d.tier} /> },
     { key: 'light', label: '订单状态', w: 96, value: (d) => LIGHT_LABEL[dealLight(d)], render: (d) => <Light v={dealLight(d)} /> },
-    { key: 'stuck', label: '卡在哪一步', w: 170, value: (d) => stuckOf(d), render: (d) => <span className="small">{stuckOf(d)}</span> },
+    { key: 'status', label: '单据阶段', w: 210, value: (d) => [d.status === 'quoted' && d.tier_pending ? '等中方定档' : '', stuckOf(d), STATUS[d.status].label, Number(d.price_req_n) > 0 ? '改价待批' : '', shipDue(d)].filter(Boolean).join(' '),
+      render: (d) => { const [main, sub] = stuckOf(d).split(' · '); const done = main === '已完成'; const due = shipDue(d); return (
+        <span className="cell2"><span className="cell2-a">{d.status === 'quoted' && d.tier_pending ? <Pill tone="red">等中方定档</Pill> : <Pill tone={STATUS[d.status].tone}>{done ? STATUS[d.status].label : main}</Pill>}
+          {Number(d.price_req_n) > 0 && <Pill tone="red">改价待批</Pill>}{due && <Pill tone={due === '过期未出库' ? 'red' : 'amber'}>{due}</Pill>}</span>
+          {sub && <span className="cell2-b">{sub}</span>}</span>); } },
+    { key: 'detail', label: '订单明细', w: 170, value: (d) => [catsOf.get(d.id), d.models, d.odd_price ? '异价单' : ''].filter(Boolean).join(' '),
+      render: (d) => <span className="deal-link"><DealPeek id={d.id} label={`${qty(d.line_count)} 型号 · ${qty(['quoted', 'hotline_ok'].includes(d.status) ? d.qty_req : d.qty_supply)} 片`} />{d.odd_price && <Pill tone="amber" title="有行的单价偏离档位价超过设定比例（比例在「物料与定价」标题旁 ⚙ 里改）。原因和中方备注在操作记录里。">异价</Pill>}</span> },
     { key: 'odd', label: '异价', w: 70, hidden: true, value: (d) => (d.odd_price ? '异价单' : '正常') },
-    { key: 'status', label: '单据阶段', w: 150, value: (d) => (d.status === 'quoted' && d.tier_pending ? '等中方定档' : STATUS[d.status].label) + (d.odd_price ? ' 异价单' : ''), render: (d) => <>{d.status === 'quoted' && d.tier_pending ? <Pill tone="red">等中方定档</Pill> : <Pill tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Pill>}{d.odd_price && <Pill tone="amber" title="有行的单价偏离档位价超过设定比例（比例在「物料与定价」标题旁 ⚙ 里改）。原因和中方备注在操作记录里。">异价单</Pill>}{Number(d.price_req_n) > 0 && <Pill tone="red">改价待批</Pill>}{d.approval === 'pending' && d.status === 'quoted' && <Pill tone="amber">等审批</Pill>}{d.approval === 'rejected' && <Pill tone="red">没批</Pill>}
-      {d.planned_ship_date && ['confirmed', 'reviewed', 'partial'].includes(d.status) && dDate(d.planned_ship_date) <= today() && <Pill tone={dDate(d.planned_ship_date) < today() ? 'red' : 'amber'}>{dDate(d.planned_ship_date) < today() ? '过期未出库' : '今天该出库'}</Pill>}</> },
-    { key: 'cats', label: '种类', w: 130, value: (d) => catsOf.get(d.id) || '', render: (d) => <span className="small">{catsOf.get(d.id) || ''}</span> },
-    { key: 'models', label: '机型', w: 220, value: (d) => d.models || '', render: (d) => <span className="small" title={d.models || ''}>{d.models || ''}</span> },
-    { key: 'pay', label: '付款', w: 100, value: (d) => PAY_LABEL[dealPay(d)], render: (d) => { const k = dealPay(d); return k === 'none' ? <span className="muted small">还没出库</span> : <Pill tone={k === 'paid' ? 'green' : k === 'partial' ? 'amber' : 'red'}>{PAY_LABEL[k]}</Pill>; } },
-    { key: 'line_count', label: '型号数', w: 60 },
-    { key: 'qty', label: '件数', w: 70, render: (d) => qty(['quoted', 'hotline_ok'].includes(d.status) ? d.qty_req : d.qty_supply) },
+    { key: 'cats', label: '种类', w: 130, hidden: true, value: (d) => catsOf.get(d.id) || '', render: (d) => <span className="small">{catsOf.get(d.id) || ''}</span> },
+    { key: 'models', label: '机型', w: 220, hidden: true, value: (d) => d.models || '', render: (d) => <span className="small" title={d.models || ''}>{d.models || ''}</span> },
+    { key: 'line_count', label: '型号数', w: 60, hidden: true },
+    { key: 'qty', label: '件数', w: 70, hidden: true, render: (d) => qty(['quoted', 'hotline_ok'].includes(d.status) ? d.qty_req : d.qty_supply) },
+    { key: 'pay', label: price ? '付款' : '收款', w: 100, hidden: !!price, value: (d) => PAY_LABEL[dealPay(d)], render: (d) => { const k = dealPay(d); return k === 'none' ? <span className="muted small">还没出库</span> : <Pill tone={k === 'paid' ? 'green' : k === 'partial' ? 'amber' : 'red'}>{PAY_LABEL[k]}</Pill>; } },
     ...(price ? [
       { key: 'amount', label: '金额', w: 110, render: (d) => money(d.amount, d.currency) },
-      { key: 'due', label: '未收', w: 110, render: (d) => (Number(d.due) > 0 ? <b style={{ color: 'var(--red)' }}>{money(d.due)}</b> : Number(d.shipped_amount) > 0 ? <Pill tone="green">已收清</Pill> : '') },
+      { key: 'due', label: '收款', w: 130, render: (d) => { const k = dealPay(d); return k === 'none' ? <span className="muted small">还没出库</span> : Number(d.due) > 0 ? <span className="cell2"><b style={{ color: 'var(--red)' }}>{money(d.due)}</b><span className="cell2-b">{k === 'partial' ? '付了一部分，还差' : '没付'}</span></span> : <Pill tone="green">已收清</Pill>; } },
     ] : []),
     // 328: 毛利只中方看 (已出库的才有; 成本出库时锁定, 事后变动已扣)
     ...(role === 'admin' ? [
@@ -186,7 +194,7 @@ export default function Orders() {
           <span className="small muted">{period === 'custom' && custom ? `${custom[0]} – ${custom[1]} · ` : ''}{rows.length} 张</span><span className="grow" />
           <button type="button" className="btn sm" onClick={() => { setFcust([]); setFmodel([]); setFcat(''); setFemp(''); setFtier([]); setFpay([]); setText(''); setLight(''); setStepF(''); setGrp(''); setFromAsk(false); }}>清除全部筛选</button></div>}
         {stepF && <div className="banner" style={{ marginBottom: 8 }}>只看现在卡在「{STEPS.find((x) => x.key === stepF)?.label}」这一步的单（{rows.length} 张） <button type="button" className="btn sm ghost" onClick={() => setStepF('')}>看全部 ×</button></div>}
-        {mode === 'orders' && <Grid id="orders" table="deals" mFirst={['customer_name', 'light', 'amount', 'due']} columns={light ? cols.filter((c) => c.key !== 'light') : cols} rows={rows} onShown={(rs, conds, qq) => { const ms = conds.filter((c) => c.key === 'models').flatMap((c) => (c.op === 'in' ? c.vals || [] : c.op === 'contains' ? [c.a] : [])).map((v) => String(v || '').toUpperCase()).filter(Boolean); setPeekHighlight([...ms, qq]); setGridShown({ rows: rs, models: (conds.find((c) => c.key === 'models' && c.op === 'in')?.vals || []).map((v) => String(v).toUpperCase()) }); }} onRowClick={(d) => go('deal/' + d.id)} empty={!data ? '加载中…' : light ? `${custom && period === 'custom' ? `${custom[0]} 至 ${custom[1]} ` : '这个时间段'}没有「${LIGHT_LABEL[light]}」的订单` : (data.length ? '没有符合条件的订单' : '这个时间段还没有订单')}
+        {mode === 'orders' && <Grid id="orders2" table="deals" mFirst={['customer_name', 'status', 'amount', 'due']} columns={light ? cols.filter((c) => c.key !== 'light') : cols} rows={rows} onShown={(rs, conds, qq) => { const ms = conds.filter((c) => c.key === 'models').flatMap((c) => (c.op === 'in' ? c.vals || [] : c.op === 'contains' ? [c.a] : [])).map((v) => String(v || '').toUpperCase()).filter(Boolean); setPeekHighlight([...ms, qq]); setGridShown({ rows: rs, models: (conds.find((c) => c.key === 'models' && c.op === 'in')?.vals || []).map((v) => String(v).toUpperCase()) }); }} onRowClick={(d) => go('deal/' + d.id)} empty={!data ? '加载中…' : light ? `${custom && period === 'custom' ? `${custom[0]} 至 ${custom[1]} ` : '这个时间段'}没有「${LIGHT_LABEL[light]}」的订单` : (data.length ? '没有符合条件的订单' : '这个时间段还没有订单')}
           foot={(rows) => ({ biz_no: `合计 ${rows.length} 单`, qty: `${qty(rows.reduce((a, d) => a + Number(['quoted', 'hotline_ok'].includes(d.status) ? d.qty_req : d.qty_supply), 0))} 件`,
             amount: price ? money(rows.reduce((a, d) => a + Number(d.amount), 0)) : '', due: price ? money(rows.reduce((a, d) => a + Math.max(0, Number(d.due)), 0)) : '' })} />}
       </div>}

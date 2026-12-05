@@ -1,5 +1,6 @@
 // 点名字就出档案 (Frank 11-09 192a): 型号 → 物料档案, 客户名 → 客户档案, 员工名 → 员工档案. 全站同一套, 由 App 里的宿主统一弹出.
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { q } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, TierPill, Pill } from './ui.jsx';
@@ -36,7 +37,7 @@ let PEEK_HL = [];
 export const setPeekHighlight = (words) => { PEEK_HL = (words || []).map((w) => String(w || '').trim().toUpperCase()).filter(Boolean); };
 // 同一时间只开一个预览 (Frank 11-13: 移开就关, 不许叠一堆)
 let PEEK_CLOSE = null;
-function DealPeek({ id }) {
+export function DealPeek({ id, label }) {
   const { role } = useApp();
   const [at, setAt] = useState(null); const [d, setD] = useState(null); const btn = useRef(); const timer = useRef(); const pinned = useRef(false);
   const shut = useRef(); shut.current = () => { clearTimeout(timer.current); pinned.current = false; setAt(null); };
@@ -66,7 +67,8 @@ function DealPeek({ id }) {
         onMouseEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(open, 120); }}
         onMouseLeave={() => { clearTimeout(timer.current); timer.current = setTimeout(() => shut.current(), 150); }}
         onClick={stop(() => { clearTimeout(timer.current); if (at) shut.current(); else open(); })}>☰</button>
-      {at && (
+      {label && <span className="peek-sum">{label}</span>}
+      {at && createPortal(
         <div className="peek" style={{ left: at.left, width: at.w, top: at.top, bottom: at.bottom, maxHeight: Math.max(180, at.maxH) }} onClick={(e) => e.stopPropagation()}
           onMouseEnter={() => clearTimeout(timer.current)} onMouseLeave={() => shut.current()}>
           {!d ? <div className="muted small" style={{ padding: 10 }}>加载中…</div> : (
@@ -86,7 +88,7 @@ function DealPeek({ id }) {
                   {price && <td />}{price && <td className="r"><b>{money(d.lines.reduce((a, l) => a + Number(early ? l.qty_req : l.qty_supply) * Number(l.unit_price), 0), d.currency)}</b></td>}</tr></tfoot>
               </table>
             </>)}
-        </div>)}
+        </div>, document.body)}
     </>
   );
 }
