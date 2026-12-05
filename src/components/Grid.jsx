@@ -9,6 +9,7 @@ import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react'
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { useOutside, DateCalendar, useApp, copyToClipboard, Info, Modal } from './ui.jsx';
+import { myUid } from '../db/client.js';
 import { loadTableOptions, loadRowAttrs, saveRowAttrs, customColumns } from '../lib/tableOptions.js';
 import TableOptionsModal from './TableOptions.jsx';
 import { gridAlign, colAlign, saveGridAlign, PAD_PX } from '../lib/gridPrefs.js';
@@ -223,11 +224,23 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const gid = 'g-' + id.replace(/[^a-z0-9]/gi, '');
 
   // ── sort + filter ──
-  const [sort, setSort] = useState(null); // {key, dir}
+  const [sort, setSort] = useState(() => { try { const u = myUid(app.role) || app.role || 'x'; return (id && JSON.parse(localStorage.getItem(`la9s.gv.${u}.${id}`) || 'null')?.sort) || null; } catch { return null; } }); // {key, dir}
   // 253 (Frank 11-12): 飞书式筛选 —— 条件数组 + 符合所有 / 任一 + 全表搜索; 只影响自己: 存在本机这个岗位下 (关掉标签页就清)
+  // 12-05 Frank：分组 / 筛选 / 排序每个人各存各的，退出再进来还在（以前只存在这个标签页里，关了就没了）。
+  // 存在这台设备上、按登录账号分开（la9s.gv.<账号>.<表>）；搜索框里打的字不长期存（只在这个标签页里记着）。没有 id 的表不存。
+  const gvUid = myUid(app.role) || app.role || 'x';
   const gfKey = `la9s.gf.${app.role || 'x'}.${id || 'grid'}`;
-  const [gf, setGf] = useState(() => { try { return JSON.parse(sessionStorage.getItem(gfKey) || 'null') || { conds: [], any: false, q: '' }; } catch { return { conds: [], any: false, q: '' }; } });
+  const gvKey = id ? `la9s.gv.${gvUid}.${id}` : null;
+  const [gf, setGf] = useState(() => {
+    let v = null; try { v = gvKey && JSON.parse(localStorage.getItem(gvKey) || 'null'); } catch { /* 存储被禁 */ }
+    let ses = null; try { ses = JSON.parse(sessionStorage.getItem(gfKey) || 'null'); } catch { /* */ }
+    if (v) return { conds: v.conds || [], any: !!v.any, groups: v.groups || [], q: ses?.q || '' };
+    return ses || { conds: [], any: false, q: '' };
+  });
   useEffect(() => { try { sessionStorage.setItem(gfKey, JSON.stringify(gf)); } catch { /* 无痕模式存不了就算了 */ } }, [gf, gfKey]);
+  useEffect(() => { if (!gvKey) return; try { const g = Array.isArray(gf.groups) && gf.groups.length ? gf.groups : (gf.group ? [{ key: gf.group, dir: 'asc' }] : []);
+    if (!(gf.conds || []).length && !g.length && !sort) localStorage.removeItem(gvKey); else localStorage.setItem(gvKey, JSON.stringify({ conds: gf.conds || [], any: !!gf.any, groups: g, sort })); } catch { /* 存不了就算了 */ } }, [gf, sort, gvKey]);
+
   const filters = gf.conds; const setFilters = (v) => setGf((g) => ({ ...g, conds: typeof v === 'function' ? v(g.conds) : Array.isArray(v) ? v : [] }));
   const liveConds = filters.filter((f) => condReady(f) && byKey[f.key]);
   const allShown = useMemo(() => {
@@ -273,8 +286,10 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
       if (depth >= groupDefs.length) { rs.forEach((r) => seq.push({ row: r })); return; }
       const c = byKey[groupDefs[depth].key]; const m = new Map();
       rs.forEach((r) => { const v = gvOf(c, r); if (!m.has(v)) m.set(v, []); m.get(v).push(r); });
-      const sgn = groupDefs[depth].dir === 'desc' ? -1 : 1;
-      const keys = [...m.keys()].sort((x, y) => (x === '' ? 1 : y === '' ? -1 : sgn * x.localeCompare(y, 'zh-CN', { numeric: true })));
+      const gd = groupDefs[depth]; const sgn = gd.dir === 'desc' ? -1 : 1;
+      const ord = gd.dir === 'custom' ? new Map((gd.order || []).map((v, i) => [v, i])) : null;   // 自己排：按拖好的顺序，没排过的新值跟在后面按字母排
+      const keys = [...m.keys()].sort((x, y) => { if (ord) { const a = ord.has(x) ? ord.get(x) : 1e6, b = ord.has(y) ? ord.get(y) : 1e6; if (a !== b) return a - b; }
+        return x === '' ? 1 : y === '' ? -1 : sgn * x.localeCompare(y, 'zh-CN', { numeric: true }); });
       keys.forEach((v) => { const id = `${prefix}\u0001${v}`; seq.push({ head: { id, v, depth, rows: m.get(v), col: c, first: seq.length === 0 } }); if (!folded.has(id)) walk(m.get(v), depth + 1, id); });
     };
     walk(allShown, 0, '');
@@ -966,7 +981,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     <div id={gid} className={`grid ${userPin ? 'has-upin' : ''}`} style={{ '--cell-px': `${PAD_PX[gridAlign().pad] ?? 10}px` }} onKeyDown={onKeyDown} onPaste={onPaste}>
       {selStats && createPortal(<div className="sel-stats" role="status">{selStats.nums > 0 && <><span>平均值 <b>{fmtStat(selStats.sum / selStats.nums)}</b></span><i /></>}<span>计数 <b>{selStats.count}</b></span>{selStats.nums > 0 && <><i /><span>求和 <b>{fmtStat(selStats.sum)}</b></span></>}</div>, document.body)}
       <style>{dragCss}{rowDragCss ? '\n' + rowDragCss : ''}</style>
-      {gpanel && <GroupPanel at={gpanel} cols={filterCols} groups={Array.isArray(gf.groups) && gf.groups.length ? gf.groups : groupDefs} setGroups={setGroups} onClose={() => setGpanel(null)} />}
+      {gpanel && <GroupPanel at={gpanel} cols={filterCols} valuesOf={(k) => { const c = byKey[k]; if (!c) return []; return [...new Set(rows.map((r) => gvOf(c, r)))].sort((x, y) => (x === '' ? 1 : y === '' ? -1 : x.localeCompare(y, 'zh-CN', { numeric: true }))); }} groups={Array.isArray(gf.groups) && gf.groups.length ? gf.groups : groupDefs} setGroups={setGroups} onClose={() => setGpanel(null)} />}
       {tip && createPortal(<div className="cell-tip" style={{ left: tip.left, top: tip.top }}>{tip.text}</div>, document.body)}
       {zoom && createPortal(<div className="cell-zoom" style={{ left: zoom.left, top: zoom.top, minWidth: zoom.minWidth, minHeight: zoom.minHeight }}>{zoom.text}</div>, document.body)}
       {dangerAsk && <Modal title={`${dangerAsk.a.label}？`} risk="yellow" onClose={() => { setDangerAsk(null); setDangerCode(''); }} footer={<><button type="button" className="btn" onClick={() => { setDangerAsk(null); setDangerCode(''); }}>不动</button><button type="button" className="btn danger" disabled={dangerAsk.rs.length >= 5 && dangerCode.trim() !== String(dangerAsk.rs.length)} onClick={async () => { const { a, rs } = dangerAsk; setDangerAsk(null); setDangerCode(''); for (const r of rs) await a.run(r); selectable?.onChange?.(new Set()); }}>{dangerAsk.a.label} {dangerAsk.rs.length} 条</button></>}>

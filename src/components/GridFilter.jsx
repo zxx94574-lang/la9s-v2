@@ -121,7 +121,7 @@ export function Schemes({ id, current, onApply, hideButton, openKey, anchor }) {
 
 // 362 (Frank 11-18): 分组面板 —— 和「设置筛选条件」同一种样子: ＋ 添加字段 → 选字段 → 一行一个字段 (多个 = 多级分组), 可删、可拖动调顺序、可选排序方向.
 export const GROUP_MAX = 3;
-export function GroupPanel({ at, cols, groups, setGroups, onClose, schemes }) {
+export function GroupPanel({ at, cols, groups, setGroups, onClose, schemes, valuesOf }) {
   const ref = usePop(true, onClose); usePopBus(true, onClose);
   const used = new Set(groups.map((g) => g.key));
   const upd = (i, patch) => setGroups(groups.map((g, j) => (j === i ? { ...g, ...patch } : g)));
@@ -134,9 +134,12 @@ export function GroupPanel({ at, cols, groups, setGroups, onClose, schemes }) {
         <div className="gf-row grp">
           <select className="in sm gf-col" value={g.key} onChange={(e) => upd(i, { key: e.target.value })}>
             <option value="">选字段…</option>{cols.filter((x) => x.key === g.key || !used.has(x.key)).map((x) => <option key={x.key} value={x.key}>{x.label}</option>)}</select>
-          <select className="in sm gf-op" value={g.dir || 'asc'} onChange={(e) => upd(i, { dir: e.target.value })}><option value="asc">从小到大 / A→Z</option><option value="desc">从大到小 / Z→A</option></select>
+          <select className="in sm gf-op" value={g.dir || 'asc'} onChange={(e) => upd(i, { dir: e.target.value, ...(e.target.value === 'custom' && !(g.order || []).length && valuesOf ? { order: valuesOf(g.key) } : {}) })}><option value="asc">从小到大 / A→Z</option><option value="desc">从大到小 / Z→A</option><option value="custom">自己排（拖动）</option></select>
           <span className="small muted">{i === 0 ? '第一级' : i === 1 ? '第二级' : '第三级'}</span>
           <button type="button" className="gf-x" title="去掉这一级分组" onClick={() => setGroups(groups.filter((_, j) => j !== i))}>✕</button>
+          {g.dir === 'custom' && g.key && valuesOf && (() => { const all = valuesOf(g.key); const cur = [...(g.order || []).filter((v) => all.includes(v)), ...all.filter((v) => !(g.order || []).includes(v))]; return (
+            <div className="gf-order" onPointerDown={(e) => e.stopPropagation()}><div className="small muted">拖动排组的先后，最上面的排第一个：</div>
+              <SortList items={cur.map((v) => ({ v }))} keyOf={(x) => 'v:' + x.v} onChange={(xs) => upd(i, { order: xs.map((x) => x.v) })} render={(x) => <div className="gf-ord-it">{x.v === '' ? '（空）' : x.v}</div>} /></div>); })()}
         </div>)} /> : <div className="hint">现在没有分组。点「＋ 添加字段」选一列，表格就按这一列分成一组一组，组头显示行数和小计。</div>}
       <div className="gf-foot"><button type="button" className="btn sm" disabled={groups.length >= GROUP_MAX || groups.some((g) => !g.key)} onClick={() => setGroups([...groups, { key: '', dir: 'asc' }])}>＋ 添加字段</button>
         {groups.length > 0 && <button type="button" className="btn sm ghost" onClick={() => setGroups([])}>不分组</button>}<span className="grow" />{schemes}</div>

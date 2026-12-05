@@ -2885,3 +2885,7 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 /* 合计行冻结在屏幕底边（Grid 里按滚动位置算 --fy） */
 .grid table.t tfoot td { transform: translateY(var(--fy, 0px)); position: relative; z-index: 6; }
 .grid table.t.foot-float tfoot td { box-shadow: 0 -1px 0 #d9dee8, 0 -4px 8px -4px #0f2a5230; }
+/* 分组「自己排」：一列可拖的组名 */
+.gf-row.grp { flex-wrap: wrap; }
+.gf-order { flex: 1 1 100%; margin-top: 6px; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 8px; max-height: 240px; overflow: auto; }
+.gf-ord-it { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 13px; margin: 3px 0; cursor: grab; }
