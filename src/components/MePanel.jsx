@@ -71,8 +71,10 @@ export function useSwitchAccount() {
   return useCallback((a) => {
     if (a.role === 'admin') { setViewAs(null); setCustomerSession(null); setRole('admin', true); toast('已切回你自己'); go('dashboard'); return; }
     if (a.kind === 'role') {   // 12-04 Frank：按岗位看 —— 不挑具体的人，看这个岗位的菜单和页面（数据是你自己能看的范围）
-      setViewAs({ kind: 'role', role: a.role, name: a.name, sub: '岗位预览', key: 'role:' + a.role, unlockUntil: 0 });
-      setCustomerSession(null); setRole(a.role, true); go(a.role === 'boss' ? 'p/shop' : a.role === 'clerk' ? 'p/pos' : 'todo'); toast(`正在按「${a.name}」岗位看 · 只看`); return;
+      // 12-05 Frank：点进销售员就只该看到销售员的那几单 —— 服务器上有这个岗位的岗位账号（…000c 这类）就真的以它的身份只读看，数据跟着收窄
+      const ruid = SERVER && !['boss', 'clerk'].includes(a.role) ? USERS[a.role] : '';
+      setViewAs({ kind: 'role', role: a.role, name: a.name, sub: ruid ? '岗位账号' : '岗位预览', key: 'role:' + a.role, unlockUntil: 0, ...(ruid ? { uid: ruid } : {}) });
+      setCustomerSession(null); setRole(a.role, true); go(a.role === 'boss' ? 'p/shop' : a.role === 'clerk' ? 'p/pos' : 'todo'); toast(ruid ? `正在以「${a.name}」岗位账号的身份看 · 只看它能看到的` : `正在按「${a.name}」岗位看 · 只看`); return;
     }
     if (SERVER && (a.kind === 'staff' || a.kind === 'cn')) {   // 12-04：服务器上 = 真的以他的身份看（服务器只读跑他的查询），要改回自己账号改
       setViewAs({ kind: 'staff', role: a.role, name: a.name, sub: a.sub, key: a.key, uid: a.key, unlockUntil: 0 });

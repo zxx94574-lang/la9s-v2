@@ -19,11 +19,11 @@ export function scopeOf(role, kind) {
 
 export default function ScopeChip({ kind = 'deal', style }) {
   const { org, role, tick } = useApp();
-  const va = getViewAs(); const preview = va?.kind === 'role';        // 「按岗位看」只换菜单和页面，数据还是自己账号的范围
+  const va = getViewAs(); const preview = va?.kind === 'role' && !va?.uid;        // 「按岗位看」只换菜单和页面，数据还是自己账号的范围
   const { data: name } = useData(() => q(`select e.short_name from app.employees e where e.id = app.current_employee($1)`, [org]).then((r) => r?.[0]?.short_name).catch(() => null), [org, role, tick, va?.key]);
   if (!ROLES[role]) return null;
   const [lvl, text] = scopeOf(role, kind);
-  const who = preview ? `${ROLES[role].label}（岗位预览）` : va?.name || name || ROLES[role].label;
+  const who = preview ? `${ROLES[role].label}（岗位预览）` : va?.uid && va?.kind === 'role' ? `${va.name}（岗位账号）` : va?.name || name || ROLES[role].label;
   return (
     <span className={`scope-chip ${lvl} ${preview ? 'pv' : ''}`} style={style}>
       <span className="sc-who">👤 {who}</span><span className="sc-what">{preview ? '数据还是你自己账号的范围' : text}</span>
