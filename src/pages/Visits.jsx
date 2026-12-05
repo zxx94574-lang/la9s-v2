@@ -1,4 +1,5 @@
 // 销售拜访 (Frank 2026-10-29): 照飞书 Fiche de visite 的字段. 新店现场建潜客 (临时编码), 门店照片必拍.
+import ScopeChip from '../components/ScopeChip.jsx';
 import { CustLink } from '../components/Archives.jsx';
 import { baseOf } from '../lib/optRegistry.js';
 import LocPick from '../components/LocPick.jsx';
@@ -47,7 +48,7 @@ export default function Visits() {
   ];
   return (
     <>
-      <div className="pagehead"><div><div className="eyebrow">Visites commerciales</div><h1>客户拜访</h1>
+      <div className="pagehead"><div><div className="eyebrow">Visites commerciales</div><h1>客户拜访 <ScopeChip kind="cust" /></h1>
         <div className="sub">每次上门填一张：门店照片必拍，客户要货就当场填型号数量，同时建询单。每个人只看到自己的拜访，主管看手下的。</div></div>
         <PeriodBar p={P}>{can(role, 'prospect') && <button type="button" className="btn primary" onClick={() => setForm(true)}>＋ 记一次拜访</button>}</PeriodBar>
       </div>

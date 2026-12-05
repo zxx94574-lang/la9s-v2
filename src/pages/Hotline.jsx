@@ -1,5 +1,6 @@
 // 热线回访 (Frank 2026-10-29): 热线每天打开就看到「今天要打谁」，打完点一下记结果，不用再录飞书.
 // 今天要打 = 约好今天或更早跟进的 + 正式客户 14 天没联系也没下单的 (沉睡). 备件、回收分开.
+import ScopeChip from '../components/ScopeChip.jsx';
 import { fmtPhone, telHref } from '../lib/phone.js';
 import React, { useEffect, useMemo, useState } from 'react';
 import { takeWorkCust } from '../lib/dirWork.js';
@@ -68,7 +69,7 @@ export default function Hotline() {
   const byResult = Object.fromEntries(CALL_RESULTS.map(([k]) => [k, todayCalls.filter((c) => c.result === k).length]));
   return (
     <>
-      <div className="pagehead"><div><div className="eyebrow">Suivi hotline</div><h1>热线回访</h1>
+      <div className="pagehead"><div><div className="eyebrow">Suivi hotline</div><h1>热线回访 <ScopeChip kind="cust" /></h1>
         <div className="sub">今天要打：约了今天（或更早）跟进的，加上 {SLEEP_DAYS} 天没联系也没下单的正式客户。打完点「记结果」，选一下结果就行。</div></div>
         <PeriodBar p={P}>{can(role, 'prospect') && <button type="button" className="btn" onClick={() => setNewP(true)}>＋ 新潜客</button>}</PeriodBar>
       </div>

@@ -1,3 +1,4 @@
+import ScopeChip from '../components/ScopeChip.jsx';
 import SumBar from '../components/SumBar.jsx';
 import { readIntent, useIntent } from '../components/MobileSheet.jsx';
 import { CatFilterByName } from '../components/CatFilter.jsx';
@@ -151,10 +152,10 @@ export default function Orders() {
           <span className="grow" />
           <div className="seg"><button type="button" className={mode === 'orders' ? 'on' : ''} onClick={() => setMode('orders')}>按订单看</button><button type="button" className={mode === 'models' ? 'on' : ''} onClick={() => setMode('models')}>按机型看</button></div>
         </div>
-        <div className="row light-bar">
+        <div className="light-wrap"><div className="row light-bar">
           {[['', '全部'], ['active', '进行中'], ['done', '已完成'], ['cancelled', '已取消']].map(([k, l]) => (
             <button type="button" key={k || 'all'} className={`chip ${light === k ? 'on' : ''}`} onClick={() => setLight(k)}>{k ? <Light v={k} /> : l} <b>{k ? counts[k] : (data || []).length}</b></button>))}
-        </div>
+        </div><ScopeChip kind="deal" /></div>
         {mode === 'models' ? (
           <>
             <div className="bigsum">

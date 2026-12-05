@@ -2858,3 +2858,20 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .kv-sure { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
 .kv-sure dt { color: var(--muted); } .kv-sure dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
 .lazy-thumb { min-height: 28px; height: 28px; padding: 0 6px; }
+/* 「当前账户人」小块：账号级别的范围 */
+.scope-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 4px 10px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--ink, #0b1220); vertical-align: middle; flex-wrap: wrap; }
+.scope-chip .sc-who { font-weight: 700; color: var(--brand); white-space: nowrap; }
+.scope-chip .sc-what { color: var(--muted); min-width: 0; }
+.scope-chip.me { border-color: var(--brand); background: var(--brand-soft); }
+.scope-chip.pv { border-color: #e7c66a; background: #fff8e6; }
+.pagehead h1 .scope-chip { margin-left: 8px; font-family: inherit; letter-spacing: 0; }
+.light-bar .scope-chip { margin-left: auto; }
+/* Frank 12-05：页头的主按钮（＋新订单 / ＋记一次拜访…）一律在日期条左边，全站一样；手机上在日期那一排的上面 */
+.row.period-bar > .btn.primary, .content .row.period-bar > .btn.primary { order: -5; }
+.pagehead .row > .btn.primary { order: -5; }
+.light-bar .scope-chip { box-sizing: border-box; max-width: 100%; }
+@media (max-width: 640px) { .light-bar .scope-chip { margin-left: 0; flex: 1 1 100%; } }
+.light-wrap { display: flex; align-items: center; gap: 10px; padding-right: 12px; }
+.light-wrap > .light-bar { flex: 1 1 auto; min-width: 0; }
+.light-wrap > .scope-chip { flex: 0 1 auto; margin-top: 10px; }
+@media (max-width: 760px) { .light-wrap { flex-direction: column; align-items: stretch; gap: 0; padding-right: 0; } .light-wrap > .scope-chip { order: -1; margin: 10px 12px 0; align-self: flex-start; } }
