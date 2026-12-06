@@ -55,8 +55,11 @@ export default function Staff() {
 
 // ───────── 表 1 员工档案 (Frank 11-07: 像飞书一样, 点一下选格子、再点进编辑, 改一格存一格; 也能点 ↗ 打开完整档案) ─────────
 const daysSince = (d) => (d ? Math.max(0, Math.floor((new Date(today()) - new Date(String(d).slice(0, 10))) / 864e5)) : null);
+const DEV_OPTS = [['0', '不限（不用批准）'], ['1', '1 台'], ['2', '2 台'], ['3', '3 台']];
+const devLabel = (v) => (Number(v) === 0 ? '不限' : `${v} 台`);
 function StaffTable({ staff, opts }) {
-  const { org, role, toast, refresh } = useApp();
+  const { org, role, toast, refresh, tick } = useApp();
+  const { data: devRows } = useData(() => (role === 'admin' ? call(role, `select * from app.staff_device_limits($1)`, [org]).catch(() => []) : Promise.resolve([])), [org, role, tick]);
   const [show, setShow] = useState('active');
   const [edit, setEdit] = useState(null);
   const R = usePwReveal(); const [viewers, setViewers] = useState(false); const [initPw, setInitPw] = useState(false);
@@ -95,6 +98,7 @@ function StaffTable({ staff, opts }) {
     return saveCell(e, 'position', v, m);
   };
   const txt = (k) => (e) => ({ type: 'text', value: cur(e, k), onChange: (v, m) => saveCell(e, k, v, m) });
+  const dev = useMemo(() => Object.fromEntries((devRows || []).map((r) => [r.employee_id, r])), [devRows]);
   const sel = (k, options) => (e) => ({ type: 'select', value: cur(e, k), onChange: (v, m) => saveCell(e, k, v, m), options: [['', '—'], ...options.map((o) => [o.v, o.l]), ...(cur(e, k) && !options.some((o) => o.v === cur(e, k)) ? [[cur(e, k), cur(e, k)]] : [])] });
   // 列照 Frank 11-07 定的顺序: 工号、全称、简称、部门、职位、入职日期、负责城市、电话、邮箱、住址、身份证照片. 拖表头可以调顺序, 定下来就不动.
   const cols = [
@@ -105,6 +109,12 @@ function StaffTable({ staff, opts }) {
         if (!v || v === R.pw[e.id].password) return;
         try { await call(role, `select app.set_staff_password($1,$2)`, [e.id, v]); toast(`${e.short_name || e.full_name} 的密码改好了，他下次登录要先改成自己的`); R.reload(); } catch (err) { toast(friendlyError(err), 'err'); }
       } } : undefined) }] : []),
+    // 12-06 Frank：每个账号能在几台设备上登录（不限 = 不用批准；默认 1 台，第一台自动过、再换要批准）
+    ...(role === 'admin' ? [{ key: 'device_limit', label: '可用设备', w: 100, value: (e) => (dev[e.id] ? devLabel(dev[e.id].device_limit) : ''),
+      render: (e) => (dev[e.id] ? (Number(dev[e.id].device_limit) === 0 ? <Pill tone="amber">不限</Pill> : <span>{dev[e.id].device_limit} 台<span className="muted small"> · 已用 {dev[e.id].n_ok}</span></span>) : <span className="muted small">没账号</span>),
+      edit: (e) => (dev[e.id] ? { type: 'select', value: String(dev[e.id].device_limit), options: DEV_OPTS, onChange: async (v) => {
+        try { await call(role, `select app.set_device_limit($1,'staff',$2,$3)`, [org, e.id, Number(v)]); toast(`${e.short_name || e.full_name}：可用设备 = ${devLabel(v)}`); refresh(); } catch (err) { toast(friendlyError(err), 'err'); }
+      } } : null) }] : []),
     { key: 'full_name', label: '全称', w: 230, value: (e) => cur(e, 'full_name'), edit: txt('full_name') },
     { key: 'short_name', label: '简称', w: 100, value: (e) => cur(e, 'short_name'), edit: txt('short_name') },
     { key: 'department', label: '部门', w: 120, value: (e) => optLabel(opts.departments, cur(e, 'department')), ...optTag(opts.departments, (e) => cur(e, 'department')), edit: sel('department', opts.departments) },

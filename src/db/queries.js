@@ -3,7 +3,7 @@
 
 export const customers = `
 select c.id, c.code, c.temp_code, c.name, c.city, c.tier, c.status, c.phone, c.supply, c.market, c.zone, c.kind, c.shop_type, c.contact_name, c.block_on_debt,
-       c.tier_confirmed_at, c.taker_employee_id, e.short_name as owner
+       c.tier_confirmed_at, c.taker_employee_id, c.device_limit, e.short_name as owner
 from app.customers c left join app.employees e on e.id = c.owner_employee_id
 where c.org_id = $1
 order by c.status, c.code nulls last, c.name`;
@@ -347,7 +347,7 @@ export const priceSettings = `select * from app.price_settings where org_id = $1
 // 客户档案总表: 档案 + 欠款 + 预警 + 最近联系 + 下次跟进
 export const customerProfiles = `
 select c.id, c.code, c.temp_code, c.name, c.city, c.tier, c.status, c.phone, c.contact_name, c.address, c.owner_employee_id, c.kind, c.market, c.zone, c.shop_type, c.supply, c.follow_status, c.attrs, c.monthly_qty,
-  c.recycle_type, c.interested, c.source, c.recycle_code, c.recycle_orders, c.recycle_qty, c.recycle_first, c.recycle_last, c.former_owner,
+  c.recycle_type, c.interested, c.source, c.recycle_code, c.recycle_orders, c.recycle_qty, c.recycle_first, c.recycle_last, c.former_owner, c.device_limit,
   exists (select 1 from app.deals d where d.customer_id = c.id and d.kind = 'normal' and d.status <> 'cancelled') as has_deal, c.credit_limit, c.credit_days, c.has_agreement, c.owner_employee_id, c.shop_photo, c.note, c.block_on_debt, c.portal_opts,
   e.short_name as owner, cr.balance, cr.oldest_days, cr.over_limit, cr.over_days,
   greatest((select max(at) from app.hotline_calls h where h.customer_id = c.id), (select max(at) from app.visits v where v.customer_id = c.id)) as last_contact,

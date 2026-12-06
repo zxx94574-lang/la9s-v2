@@ -109,6 +109,11 @@ export default function Customers() {
       edit: (c) => (canEdit ? { type: 'select', value: c.owner_employee_id || '', options: [['', '（无归属）'], ...data.emps.map((e) => [e.id, e.short_name])], onChange: (v, m) => saveCell(c, 'owner_employee_id', v, m) } : null) },
     ...(role === 'admin' ? [{ key: 'acc', label: '下单账号', w: 150, value: (c) => (c.acc ? `${ACC[c.acc.status][0]} ${c.acc.login}` : '没开账号'),
       render: (c) => (c.acc ? <span className="row" style={{ gap: 4 }}><Pill tone={ACC[c.acc.status][1]}>{ACC[c.acc.status][0]}</Pill><span className="mono small">{c.acc.login}</span>{Number(c.acc.unacked) > 0 && <Pill tone="amber">改了密码</Pill>}</span> : <span className="muted small">没开</span>) }] : []),
+    // 12-06 Frank：客户账号能在几台设备上登录（默认 1 台：第一台自动过，再换设备要中方批准）
+    ...(role === 'admin' ? [{ key: 'device_limit', label: '可用设备', w: 100, value: (c) => (Number(c.device_limit) === 0 && c.device_limit != null ? '不限' : `${c.device_limit ?? 1} 台`),
+      edit: (c) => ({ type: 'select', value: String(c.device_limit ?? 1), options: [['1', '1 台'], ['2', '2 台'], ['3', '3 台'], ['0', '不限（不用批准）']], onChange: async (v) => {
+        try { await call(role, `select app.set_device_limit($1,'customer',$2,$3)`, [org, c.id, Number(v)]); toast(`${c.name}：可用设备 = ${Number(v) === 0 ? '不限' : v + ' 台'}`); refresh(); } catch (err) { toast(friendlyError(err), 'err'); }
+      } }) }] : []),
     ...(price ? [{ key: 'share_amt', label: `订单占比（${SHARE_RANGES.find((x) => x[0] === shareK)[1]}）`, w: 130, type: 'number', value: (c) => (share[c.id] ? Number(share[c.id].amt_share) * 100 : null), render: (c) => (share[c.id] ? <b>{(Number(share[c.id].amt_share) * 100).toFixed(1)}%</b> : '') },
       { key: 'share_qty', label: '片数占比', w: 90, type: 'number', value: (c) => (share[c.id] ? Number(share[c.id].qty_share) * 100 : null), render: (c) => (share[c.id] ? `${(Number(share[c.id].qty_share) * 100).toFixed(1)}%` : '') }] : []),
     ...(price ? [{ key: 'balance', label: '欠款 XOF', w: 110, value: (c) => Number(c.balance || 0), render: (c) => (Number(c.balance) ? money(c.balance) : '—') },

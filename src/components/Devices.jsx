@@ -1,4 +1,4 @@
-// 0126（Frank 12-04）设备登录管控：批准过的设备才能用；中方 3 台、主管级 2 台、普通员工 1 台。
+// 0126 / 0135（Frank 12-06）设备登录管控：设备数按账号定（员工档案 / 客户档案「可用设备」一列）：不限的人（Frank、汪波）哪台都直接进；其他人第一台自动过，再换设备要不限的中方批准。
 // 打开网页 / 每 90 秒报一次「我是哪台设备」；没批准 → 整页挡住；中方顶上一条「N 台新设备等你批准」。
 import React, { useCallback, useEffect, useState } from 'react';
 import { q, call, SERVER } from '../db/client.js';
@@ -13,7 +13,7 @@ export async function checkDevice() {
 }
 
 export function DeviceLock({ st, onRetry, onLogout }) {
-  const msg = st.status === 'pending' ? ['这台设备还没批准', '已经报给中方了。中方批准以后，点下面「再试一次」就能用。']
+  const msg = st.status === 'pending' ? ['这台设备还没批准', '这个账号已经在另一台设备上用过。已经报给中方，批准以后点下面「再试一次」就能用。']
     : st.status === 'revoked' ? ['这个账号已经换到别的设备上了', '这台设备被停用。要在这台上用，请找中方重新批准。']
     : ['这台设备不让登录', '请找中方。'];
   return (
@@ -36,29 +36,31 @@ export function DevicesPanel({ onClose }) {
   const [stop, setStop] = useState([]);
   const { data } = useData(() => call(role, `select * from app.device_list($1)`, [org]), [org, role]);
   const rows = data || [];
+  const { data: canRow } = useData(() => call(role, `select app.dev_boss($1) as can`, [org]).catch(() => [{ can: false }]), [org, role]);
+  const can = !!canRow?.[0]?.can;   // 只有设备数「不限」的中方能批准
   const act = async (d, a, stopIds = []) => {
     try { await call(role, `select app.device_decide($1,$2,$3::uuid[],$4)`, [d.id, a, `{${stopIds.join(',')}}`, devKey()]); toast(a === 'approve' ? `已批准：${d.name} 的 ${d.label}` : a === 'reject' ? '已拒绝' : '已停用'); setStopFor(null); setStop([]); refresh(); }
     catch (e) { toast(friendlyError(e), 'err'); }
   };
-  const approve = (d) => { if (Number(d.n_ok) >= Number(d.lim)) { setStopFor(d); setStop([]); } else act(d, 'approve'); };
+  const approve = (d) => { if (Number(d.lim) !== 0 && Number(d.n_ok) >= Number(d.lim)) { setStopFor(d); setStop([]); } else act(d, 'approve'); };
   const others = stopFor ? rows.filter((x) => x.user_id === stopFor.user_id && x.status === 'approved') : [];
   const byUser = {}; rows.forEach((d) => { (byUser[d.user_id] ||= []).push(d); });
   return (
-    <Modal wide title="设备登录管控" onClose={onClose} footer={<><span className="small muted">中方最多 3 台 · 主管级最多 2 台 · 普通员工 1 台。每个账号第一台设备自动通过。</span><span className="grow" /><button type="button" className="btn" onClick={onClose}>关闭</button></>}>
+    <Modal wide title="设备登录管控" onClose={onClose} footer={<><span className="small muted">每个账号第一台设备自动通过，再换设备要批准。每人能用几台，在员工档案 / 客户档案的「可用设备」一列改。</span><span className="grow" /><button type="button" className="btn" onClick={onClose}>关闭</button></>}>
       {!data ? <div className="empty">加载中…</div> : !rows.length ? <div className="empty">还没有设备记录。员工第一次登录后会出现在这里。</div> : (
         <div className="stack">
           {Object.values(byUser).map((ds) => (
             <div key={ds[0].user_id} className="dev-user">
-              <div className="dev-user-h"><b>{ds[0].name}</b><span className="muted small">{ds[0].emp_no} · 已批准 {ds[0].n_ok} / 最多 {ds[0].lim} 台</span></div>
+              <div className="dev-user-h"><b>{ds[0].name}</b><span className="muted small">{ds[0].emp_no} · 已批准 {ds[0].n_ok} / {Number(ds[0].lim) === 0 ? '不限' : `最多 ${ds[0].lim} 台`}</span></div>
               {ds.map((d) => (
                 <div key={d.id} className={`dev-row ${d.status}`}>
                   <span className="dev-k">{d.kind === 'phone' ? '📱' : '💻'}</span>
                   <span className="grow"><b>{d.label || '未知设备'}</b><br />
                     <span className="small muted">第一次 {dt(d.first_seen)} · 最近 {dt(d.last_seen)}{d.auto ? ' · 第一台自动通过' : ''}</span></span>
                   <span className={`pill ${STATUS[d.status][1]}`}>{STATUS[d.status][0]}</span>
-                  {role === 'admin' && d.status !== 'approved' && <button type="button" className="btn sm primary" onClick={() => approve(d)}>批准</button>}
-                  {role === 'admin' && d.status === 'pending' && <button type="button" className="btn sm" onClick={() => act(d, 'reject')}>拒绝</button>}
-                  {role === 'admin' && d.status === 'approved' && <button type="button" className="btn sm ghost" onClick={() => act(d, 'revoke')}>停用</button>}
+                  {can && d.status !== 'approved' && <button type="button" className="btn sm primary" onClick={() => approve(d)}>批准</button>}
+                  {can && d.status === 'pending' && <button type="button" className="btn sm" onClick={() => act(d, 'reject')}>拒绝</button>}
+                  {can && d.status === 'approved' && <button type="button" className="btn sm ghost" onClick={() => act(d, 'revoke')}>停用</button>}
                 </div>))}
             </div>))}
         </div>)}
@@ -76,7 +78,7 @@ export function PendingDevices() {
   const [n, setN] = useState(0); const [open, setOpen] = useState(false);
   const load = useCallback(async () => {
     if (!SERVER || role !== 'admin') return;
-    try { const rs = await call(role, `select count(*)::int as n from app.device_list($1) d where d.status = 'pending'`, [org]); setN(rs[0]?.n || 0); } catch { /* 不挡页面 */ }
+    try { const rs = await call(role, `select count(*)::int as n from app.device_list($1) d where d.status = 'pending' and app.dev_boss($1)`, [org]); setN(rs[0]?.n || 0); } catch { /* 不挡页面 */ }
   }, [org, role]);
   useEffect(() => { load(); }, [load, tick]);
   if (!n && !open) return null;
