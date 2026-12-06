@@ -12,7 +12,7 @@ const MGR = ['manager', 'sales_manager', 'recycle_manager'];
 export function scopeOf(role, kind) {
   const rs = roleSet(role); const top = rs.some((r) => !EXEC.includes(r) && !MGR.includes(r));       // 中方、国家经理、财务、国内岗位…
   const mgr = rs.some((r) => MGR.includes(r));
-  if (kind === 'deal') return top ? ['all', '看所有人的单'] : mgr ? ['team', '看所有人的单（本月的 + 没做完的）'] : ['me', role === 'picker' ? '只看我找货 / 经手的单' : '只看我经手的单'];
+  if (kind === 'deal') return top ? ['all', '看所有人的单'] : mgr ? ['team', '看所有人的单'] : ['me', role === 'picker' ? '只看我找货 / 经手的单' : '只看我经手的单'];
   if (kind === 'cust') return ['sales', 'recycler'].includes(role) ? ['me', '只看我的客户'] : ['sales_manager', 'recycle_manager'].includes(role) ? ['team', '看我的、手下的和没归属的客户'] : ['all', '看所有客户'];
   return top || mgr ? ['all', '看所有人的'] : ['me', '只看我自己的'];
 }

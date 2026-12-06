@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { setup, U } from './harness.mjs';
 
-test('执行层只看自己的；主管只看当月 + 没完结；SOP 按岗位', async () => {
+test('执行层只看自己的；主管看全部时间的单（0136）；SOP 按岗位', async () => {
   const t = await setup(); const org = t.ids.org;
   const line = [{ product_id: t.ids.bg6mCover, qty_req: 2 }];
   // 一张中方建的报价（热线能看到：待确认）；一张推到找货（库管员能看到）；一张去年的已完结单
@@ -16,7 +16,7 @@ test('执行层只看自己的；主管只看当月 + 没完结；SOP 按岗位'
   const a = await seen(U.admin); assert.ok([q1, q2, q3].every((x) => a.includes(x)));
   const h = await seen(U.hotline); assert.ok(h.includes(q1)); assert.ok(!h.includes(q3));
   const p = await seen(U.picker); assert.ok(p.includes(q2)); assert.ok(!p.includes(q1)); assert.ok(!p.includes(q3));
-  const m = await seen(U.manager); assert.ok(m.includes(q1) && m.includes(q2)); assert.ok(!m.includes(q3));
+  const m = await seen(U.manager); assert.ok(m.includes(q1) && m.includes(q2)); assert.ok(m.includes(q3), '0136：主管看全部时间的单');
   const f = await seen(U.finance); assert.ok(f.includes(q3));
   // 明细跟着单走
   assert.equal((await t.asRole(U.picker, `select count(*)::int n from app.deal_lines where deal_id = $1`, [q1]))[0].n, 0);
