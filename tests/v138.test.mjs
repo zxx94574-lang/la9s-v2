@@ -49,3 +49,18 @@ test('休假中：今天在批准的假期里就是；类型只有中方看得�
   const a = await t.as(U.admin, `select * from app.on_leave($1)`, [org]); assert.equal(a.length, 1); assert.equal(a[0].kind, '产假'); assert.equal(a[0].employee_id, t.ids.sales);
   const h = await t.as(U.hotline, `select * from app.on_leave($1)`, [org]); assert.equal(h.length, 1); assert.equal(h[0].kind, null);
 });
+
+test('长假通知：中方看到等批的；本人看到结果，点「知道了」才消', async () => {
+  const t = await setup(); const org = t.ids.org;
+  await t.db.query(`update app.members set employee_id = $1 where user_id = $2 and org_id = $3`, [t.ids.picker, U.picker, org]);
+  const notes = (who) => t.as(who, `select * from app.long_leave_notes($1)`, [org]);
+  const id = await t.val(U.picker, `select app.long_leave_request($1,$2)`, [org, JSON.stringify({ kind: '年假', from: '2027-02-01', to: '2027-02-06' })]);
+  assert.deepEqual((await notes(U.admin)).map((r) => r.what), ['approve']);
+  assert.equal((await notes(U.picker)).length, 0); assert.equal((await notes(U.hotline)).length, 0);
+  await t.as(U.admin, `select app.long_leave_decide($1,true,false,null)`, [id]);
+  assert.equal((await notes(U.admin)).length, 0);
+  const mine = await notes(U.picker); assert.equal(mine.length, 1); assert.equal(mine[0].what, 'result'); assert.equal(mine[0].paid, false);
+  await assert.rejects(t.as(U.hotline, `select app.long_leave_seen($1)`, [id]), /PERMISSION/);
+  await t.as(U.picker, `select app.long_leave_seen($1)`, [id]);
+  assert.equal((await notes(U.picker)).length, 0);
+});

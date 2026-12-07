@@ -75,8 +75,10 @@ export function LongLeavePanel({ mine }) {
   const admin = role === 'admin';
   const { data } = useData(() => call(role, `select * from app.long_leave_list($1)`, [org]).catch(() => []), [org, role]);
   const [add, setAdd] = useState(false); const [end, setEnd] = useState(null); const [all, setAll] = useState(false);
+  const { data: notes } = useData(() => call(role, `select id from app.long_leave_notes($1) where what = 'result'`, [org]).catch(() => []), [org, role]);
+  const fresh = new Set((notes || []).map((n) => n.id));
   const rows = data || []; const t = today();
-  const live = rows.filter((r) => r.status === 'pending' || (r.status === 'approved' && dDate(r.to_day) >= t));
+  const live = rows.filter((r) => r.status === 'pending' || fresh.has(r.id) || (r.status === 'approved' && dDate(r.to_day) >= t));
   const list = all ? rows : live;
   const act = async (sql, args, msg) => { try { await call(role, sql, args); toast(msg); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
@@ -98,6 +100,7 @@ export function LongLeavePanel({ mine }) {
               <span className="muted small">{r.work_days} 个工作日{r.reason ? ` · ${r.reason}` : ''}{r.decide_note ? ` · ${r.decide_note}` : ''}</span>
               <LazyThumb has={r.has_proof} label="证明" load={async () => (await call(role, `select proof from app.long_leaves where id = $1`, [r.id]))[0]?.proof} />
               <span className="grow" />
+              {fresh.has(r.id) && <button type="button" className="btn sm primary" onClick={() => act(`select app.long_leave_seen($1)`, [r.id], '好')}>知道了</button>}
               {admin && r.status === 'pending' && <>
                 <ConfirmBtn className="btn sm primary" title={`批准 ${r.short_name} 的${r.kind} · 带薪？`} body={`${dDate(r.from_day)} → ${dDate(r.to_day)}，${r.work_days} 个工作日都算出勤，底薪照发。批准后到日子自动显示「休假中」。`} okText="批准 · 带薪" onOk={() => act(`select app.long_leave_decide($1,true,true,null)`, [r.id], '已批准 · 带薪')}>批 · 带薪</ConfirmBtn>
                 <ConfirmBtn className="btn sm" title={`批准 ${r.short_name} 的${r.kind} · 不带薪？`} body={`${dDate(r.from_day)} → ${dDate(r.to_day)}，${r.work_days} 个工作日不算出勤、不发底薪，也不算打卡异常。`} okText="批准 · 不带薪" onOk={() => act(`select app.long_leave_decide($1,true,false,null)`, [r.id], '已批准 · 不带薪')}>批 · 不带薪</ConfirmBtn>
@@ -108,4 +111,22 @@ export function LongLeavePanel({ mine }) {
       {add && <LongLeaveModal onClose={() => setAdd(false)} />}
       {end && <EndModal r={end} onClose={() => setEnd(null)} />}
     </div>);
+}
+
+// 待办里的长假行（0140）：中方 = 谁的申请等批（点了去打卡页批）；本人 = 批了 / 没批（点「知道了」才消）
+export function LongLeaveTodo({ go }) {
+  const { org, role, toast, refresh } = useApp();
+  const { data } = useData(() => call(role, `select * from app.long_leave_notes($1)`, [org]).catch(() => []), [org, role]);
+  if (!data?.length) return null;
+  const seen = async (e, r) => { e.stopPropagation(); try { await call(role, `select app.long_leave_seen($1)`, [r.id]); toast('好'); refresh(); } catch (er) { toast(friendlyError(er), 'err'); } };
+  return data.map((r) => (r.what === 'approve' ? (
+    <div key={r.id} className="row between todo-row" onClick={() => go('attendance')}>
+      <div><span className="pill red">休假申请</span> <b style={{ fontSize: 15 }}>{r.short_name}</b> <span>{r.kind} · {dDate(r.from_day)} → {dDate(r.to_day)}</span> <span className="small muted">等你批，带薪还是不带薪你定</span></div>
+      <button type="button" className="btn sm primary" onClick={(e) => { e.stopPropagation(); go('attendance'); }}>去批</button>
+    </div>) : (
+    <div key={r.id} className="row between todo-row" onClick={() => go('attendance')}>
+      <div><span className={`pill ${r.status === 'approved' ? 'green' : 'red'}`}>{r.status === 'approved' ? '休假批了' : '休假没批'}</span> <b style={{ fontSize: 15 }}>{r.kind}</b> <span>{dDate(r.from_day)} → {dDate(r.to_day)}</span>
+        {r.status === 'approved' && <span className="small muted"> · {r.paid ? '带薪：这些天照发' : '不带薪：这些天不发'}</span>}</div>
+      <button type="button" className="btn sm" onClick={(e) => seen(e, r)}>知道了</button>
+    </div>)));
 }

@@ -1,4 +1,5 @@
 import { PurchaseTodo } from './Po.jsx';
+import { LongLeaveTodo } from '../components/LongLeave.jsx';
 import { useOpen, OPEN_KIND } from './Ar.jsx';
 import ApprovalInbox, { ReceiptDigest } from '../components/ApprovalInbox.jsx';
 import { DealLink, CustLink, EmpLink } from '../components/Archives.jsx';
@@ -180,6 +181,7 @@ export default function Todo() {
       !admin && slot('directives', <DirectiveBoard />, true),
       slot('returns', <OpenReturns />, true),
       admin && <ResetReqLines key="pw_reset" />,
+      <LongLeaveTodo key="long_leave" go={go} />,
       mine('open_items') && <OpenItemsLine key="open_items" go={go} />,
       slot('money', <><DirectHeld /><PlanTodo /><PublicHeld urgentOnly /><RemitTodo /><MoneyUrgent /></>),
       slot('issues', <IssueList />),

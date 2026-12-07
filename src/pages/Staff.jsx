@@ -397,15 +397,23 @@ function Payroll({ staff, opts }) {
   const dev = (v, auto) => { if (auto == null) return null; const a = N(auto), x = N(v); if (a === 0 ? x === 0 : Math.abs(x - a) / a <= 0.1) return null; return a; };
   const withDev = (k, autoK, fmt) => (l) => { const a = dev(l[k], l[autoK]); return <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>{fmt(l[k])}{a != null && <Pill tone="red" title={`自动算出来是 ${fmt(a)}，手改偏差超过 10%`}>自动 {fmt(a)}</Pill>}</span>; };
   const emp = (l) => byEmp[l.employee_id] || {};
+  const verdict = (l) => {
+    const x = data.ll?.[l.employee_id];
+    if (x && x.paid_days > 0) return ['amber', `${x.kinds || '休假'} · 带薪 ${x.paid_days} 天`, `这个月在批准的长假里：带薪 ${x.paid_days} 个工作日已经算进「到岗」，底薪照发${x.unpaid_days ? `；另有不带薪 ${x.unpaid_days} 个工作日不算出勤` : ''}`];
+    if (x && x.unpaid_days > 0) return ['amber', `${x.kinds || '休假'} · 不带薪 ${x.unpaid_days} 天`, `这个月在批准的长假里：${x.unpaid_days} 个工作日不算出勤、不发底薪，也不算打卡异常`];
+    if (!emp(l).emp_no) return ['red', '没工号 · 打不了卡', '没有工号就没有登录账号，打不了卡，到岗天数算不出来；在员工档案里给他编工号'];
+    if (l.days_auto != null && N(l.days_auto) === 0) return ['red', '到岗 0 天', '这个月到今天一次有效打卡都没有，也没有批准的长假'];
+    return ['green', '正常', '有打卡，没有长假'];
+  };
   const cols = [
     { key: 'emp_no', label: '工号', w: 70, value: (l) => emp(l).emp_no || '', render: (l) => <span className="mono">{emp(l).emp_no || ''}</span> },
     { key: 'snap_name', label: '全称', w: 230, value: (l) => l.snap_name, render: (l) => <button type="button" className="linkbtn" style={{ fontWeight: 700 }} title="打开完整档案" onClick={(e) => { e.stopPropagation(); if (emp(l).id) setProfile(emp(l)); }}>{l.snap_name}</button> },
+    // 判定（Frank 12-07）：一眼看出谁不是「正常上班」—— 红 = 有问题，黄 = 休假，绿 = 正常
+    { key: 'verdict', label: '判定', w: 170, value: (l) => verdict(l)[1], render: (l) => { const [tone, text, tip] = verdict(l); return <Pill tone={tone} title={tip}>{text}</Pill>; } },
     { key: 'short_name', label: '简称', w: 100, value: (l) => l.short_name || '' },
     { key: 'snap_dept', label: '部门', w: 110, value: (l) => optLabel(opts.departments, l.snap_dept), ...optTag(opts.departments, (l) => l.snap_dept) },
     { key: 'snap_position', label: '职位', w: 120, value: (l) => optLabel(opts.positions, l.snap_position), ...optTag(opts.positions, (l) => l.snap_position) },
     { key: 'att', label: '打卡情况', w: 120, value: (l) => N(l.days_auto), render: (l) => <button type="button" className="linkbtn" title="看他这个月每天的打卡时间、地点、迟到、申诉" onClick={(e) => { e.stopPropagation(); setAttOf(l); }}>{l.days_auto == null ? '查看' : `到岗 ${N(l.days_auto)} 天 ›`}</button> },
-    { key: 'll', label: '长假', w: 150, value: (l) => { const x = data.ll?.[l.employee_id]; return x ? `${x.kinds || '休假'} 带薪 ${x.paid_days} 不带薪 ${x.unpaid_days}` : ''; },
-      render: (l) => { const x = data.ll?.[l.employee_id]; return x ? <Pill tone="amber" title={`这个月在批准的长假里：带薪 ${x.paid_days} 个工作日（已算进「到岗」，底薪照发），不带薪 ${x.unpaid_days} 个工作日（不算出勤）`}>{x.kinds || '休假'} · {x.paid_days ? `带薪 ${x.paid_days} 天` : `不带薪 ${x.unpaid_days} 天`}</Pill> : null; } },
     { key: 'days_worked', label: '实到工作日', w: 110, type: 'number', value: (l) => N(l.days_worked), edit: editNum('days_worked'), render: withDev('days_worked', 'days_auto', (v) => String(N(v))) },
     { key: 'contract_salary', label: '合同底薪', w: 110, type: 'money', value: (l) => N(l.contract_salary), edit: editNum('contract_salary'), render: (l) => money(l.contract_salary) },
     { key: 'base', label: '预计基本工资', w: 120, type: 'money', value: fixe, render: (l) => money(fixe(l)) },
