@@ -1,6 +1,7 @@
 // FOB 项目 (Frank: 独立项目，一客一单). 申请 → 采购 → 在途 → 到货 → 放货 → 出库 → 结清.
 // 科特迪瓦 = 仓库控货 (到货进 FOB 仓, 我们出库); 多哥等 = 物流控货 (货在物流手上, 放货 = 通知物流放).
 // 常规 30% 订金 70% 尾款; 放货由中方人工决定, 没收齐也能放, 但要写原因.
+import { FobPortSteps } from '../components/FobPort.jsx';
 import { useDirectForm, DirectFields, rememberDirect, FobDirectCard } from '../components/FobDirect.jsx';
 import React, { useState } from 'react';
 import FreeItem from '../components/FreeItem.jsx';
@@ -190,9 +191,8 @@ function FobDetail({ id }) {
           {f.status === 'applied' && can(role, 'fob_advance') && <button type="button" className="btn primary" disabled={N(f.unpriced) > 0} onClick={() => setM('purchase')}>下采购 →</button>}
           {f.status === 'applied' && N(f.unpriced) > 0 && <span className="small muted">{f.unpriced} 行等中方定价（点单价格子直接填，回车就存），定完才能下采购</span>}
           {f.status === 'purchasing' && can(role, 'fob_advance') && <button type="button" className="btn primary" onClick={() => setM('transit')}>已发货（在途）→</button>}
-          {f.status === 'in_transit' && can(role, 'fob_advance') && (f.control === 'warehouse'
-            ? <button type="button" className="btn primary" onClick={() => setM('receive')}>到货入 FOB 仓 →</button>
-            : <button type="button" className="btn primary" onClick={() => act('已到货', `select app.fob_advance($1,'arrived','{}')`, [f.id])}>货到目的国 →</button>)}
+          {f.status === 'in_transit' && can(role, 'fob_advance') && f.control !== 'warehouse' && <button type="button" className="btn primary" onClick={() => act('已到货', `select app.fob_advance($1,'arrived','{}')`, [f.id])}>货到目的国 →</button>}
+          <FobPortSteps f={f} canAct={can(role, 'fob_advance')} onReceive={() => setM('receive')} />
           {f.status === 'arrived' && admin && <button type="button" className="btn primary" onClick={() => setM('release')}>放货 →</button>}
           {f.status === 'arrived' && !admin && <span className="small muted">已到货，等中方决定放货</span>}
           {f.status === 'released' && can(role, 'fob_advance') && <button type="button" className="btn primary" onClick={() => setM('ship')}>{f.control === 'warehouse' ? '出库 →' : '已通知物流放货 →'}</button>}
@@ -218,7 +218,7 @@ function FobDetail({ id }) {
           ]} />}
         </div>
         <div className="card card-b"><h3 style={{ marginTop: 0 }}>操作记录</h3>
-          <ul className="timeline">{events.map((e) => <li key={e.id}><b>{({ created: '申请', price: '定价', code: '挂编码', purchasing: '下采购', in_transit: '发货在途', arrived: '到货', received: '入 FOB 仓', payment: '收款', released: '放货', shipped: '出库', cancelled: '取消', to_local: '客户不要了 → 转本地' })[e.action] || e.action}{e.action === 'shipped' && e.detail?.partial ? '（分批）' : ''}</b>
+          <ul className="timeline">{events.map((e) => <li key={e.id}><b>{({ created: '申请', price: '定价', code: '挂编码', purchasing: '下采购', in_transit: '发货在途', arrived: '到货', received: '入 FOB 仓', eta: '改预计到货日期', port: '到港', pickup: '提货', kd_in: '金蝶入库', kd_check: '互检', payment: '收款', released: '放货', shipped: '出库', cancelled: '取消', to_local: '客户不要了 → 转本地' })[e.action] || e.action}{e.action === 'shipped' && e.detail?.partial ? '（分批）' : ''}</b>
             <span className="muted small"> {dt(e.at)}</span>{e.action === 'released' && e.detail?.note && <div className="small">原因：{e.detail.note}</div>}{e.action === 'to_local' && <div className="small">进 {e.detail?.warehouse} 仓 · {e.detail?.reason}</div>}{e.action === 'code' && <div className="small">{e.detail?.was} → {e.detail?.model}</div>}{e.action === 'payment' && price && <div className="small">{({ deposit: '订金', balance: '尾款', other: '其他' })[e.detail?.kind] || ''} {money(e.detail?.amount, f.currency)}{e.detail?.account ? ` · ${e.detail.account}` : ''}</div>}</li>)}</ul>
         </div>
       </div>

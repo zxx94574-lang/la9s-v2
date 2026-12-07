@@ -109,6 +109,7 @@ export default function App() {
   const [msheet, setMsheet] = useState(null);   // 11-26 手机底栏：new 新建 / view 看单 / more 全部功能
   const [sideW, setSideW] = useState(() => store.get('la9s.sidew', 236));
   const [todoCount, setTodoCount] = useState(0);
+  const [fobN, setFobN] = useState(0);   // 0142：FOB 卡在 到了吗 / 去提货 / 入库 / 金蝶入库 / 互检 的单数
   const [leaveN, setLeaveN] = useState(0);   // 0140：长假 —— 中方 = 等批的申请数，本人 = 还没点「知道了」的结果数
   const [overdueN, setOverdueN] = useState(0);
   const [lang, setLangState] = useState(getLang);
@@ -187,6 +188,7 @@ export default function App() {
       setTodoCount(rows.filter((d) => todoFor(role, d)).length);
       setOverdueN(hasAny(role, ['admin', 'manager', 'hotline', 'sales_manager']) ? overdueList(rows).length : 0);
     });
+    call(role, `select count(*)::int as n from app.fob_todo($1)`, [org]).then((r) => setFobN(r[0]?.n || 0)).catch(() => setFobN(0));
     call(role, `select count(*)::int as n from app.long_leave_notes($1)`, [org]).then((r) => setLeaveN(r[0]?.n || 0)).catch(() => setLeaveN(0));
   }, [org, role, tick]);
 
@@ -372,6 +374,7 @@ export default function App() {
                 {isOpen && g.items.map((it) => (
                   <button type="button" key={it.route} className={`nav-item ${active(it.route) ? 'active' : ''}`} onClick={() => { resetPeriods(); go(it.route); }}>
                     <span className="ico"><RouteIcon route={it.route} /></span><span>{t(it.label)}</span>
+                    {it.route === 'fob' && fobN > 0 && <span className="pill red" style={{ marginLeft: 'auto' }} title={`${fobN} 个 FOB 项目等处理：到了吗 / 去提货 / 入库 / 金蝶入库 / 互检`}>{fobN}</span>}
                     {it.route === 'attendance' && leaveN > 0 && <span className="pill red" style={{ marginLeft: 'auto' }} title={role === 'admin' ? `${leaveN} 条休假申请等你批` : '你的休假申请有结果了'}>{role === 'admin' ? `休假 ${leaveN}` : '休假 · 有结果'}</span>}
                     {it.route === 'todo' && (overdueN > 0 || todoCount > 0) && <span className={`pill red ${overdueN ? 'hotpill' : ''}`} style={{ marginLeft: 'auto' }} title={overdueN ? `${overdueN} 张超过 24 小时没发货` : ''}>{overdueN ? `⏰${overdueN} · ` : ''}{todoCount}</span>}
                   </button>
@@ -399,7 +402,7 @@ export default function App() {
               {cust && <button type="button" className="btn sm" onClick={() => { setCustomerSession(null); go('login'); setTick((x) => x + 1); }} title={cust.login}>退出登录</button>}
               {!portal && <NewMenu />}
               {!portal && <button type="button" className="btn icon-btn hide-m" onClick={() => go('todo')} aria-label="待办" title="我的待办">
-                🔔{(overdueN > 0 || todoCount > 0 || leaveN > 0) && <span className={`badge ${overdueN ? 'hot' : ''}`} title={overdueN ? `${overdueN} 张超过 24 小时没发货` : leaveN ? `其中 ${leaveN} 条是休假` : ''}>{overdueN || todoCount + leaveN}</span>}
+                🔔{(overdueN > 0 || todoCount > 0 || leaveN > 0 || fobN > 0) && <span className={`badge ${overdueN ? 'hot' : ''}`} title={overdueN ? `${overdueN} 张超过 24 小时没发货` : leaveN ? `其中 ${leaveN} 条是休假` : ''}>{overdueN || todoCount + leaveN + fobN}</span>}
               </button>}
               <MeButton role={role} onClick={() => setMePanel(true)} />
             </div>
