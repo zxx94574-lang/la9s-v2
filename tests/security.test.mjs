@@ -110,6 +110,10 @@ test('体检：新加的表 / 视图 / 函数没守好就红', async () => {
     and has_function_privilege('authenticated', p.oid, 'execute') and p.prorettype <> 'trigger'::regtype`);
   const weak = [...new Set(fns.filter((f) => !/require_role|has_role|perm_ok|is_member|_shop_check|portal_me\(|PERMISSION_DENIED/.test(f.src)).map((f) => f.proname))].filter((n) => !REVIEWED.has(n)).sort();
   assert.deepEqual(weak, [], '这些函数能改数据、员工能调、里面却没有权限检查：加检查，或 revoke execute，或逐个看过后加进 REVIEWED');
+  // 0149（571）：app 里的函数不能留着 PUBLIC 的执行权（新函数默认带，写完要 revoke … from public）
+  const pub = (await q(`select p.oid::regprocedure::text as sig from pg_proc p join pg_namespace n on n.oid = p.pronamespace where n.nspname = 'app' and p.prokind in ('f','p')
+    and (p.proacl is null or exists (select 1 from aclexplode(p.proacl) a where a.grantee = 0 and a.privilege_type = 'EXECUTE'))`)).map((x) => x.sig).sort();
+  assert.deepEqual(pub, [], '这些函数还开着 PUBLIC 执行权：加 revoke execute on function … from public（该给员工用的再 grant … to authenticated）');
 });
 
 test('服务器的数据通道 exec_sql：不能在查询里把自己改成别人', async () => {
