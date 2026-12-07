@@ -9,7 +9,7 @@ import { OptChoice } from '../components/Opts.jsx';
 import { sumMargin, MarginPill, MarginKpis, useMarginRules } from '../components/Margin.jsx';
 import { normPhone, fmtPhone } from '../lib/phone.js';
 import { ConfirmEdit, HistoryBlock } from '../components/ProductDrawer.jsx';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { ordersJump } from '../lib/dirWork.js';
 import { useShare, SHARE_RANGES, shareRange, ShareNote } from '../components/SalesStats.jsx';
 import { q, call } from '../db/client.js';
@@ -46,6 +46,8 @@ export default function Customers() {
   const { org, role, toast, refresh } = useApp();
   const tabs = useTabOrder('customers', TABS);
   const [tabSel, setTab] = useState(null);
+  // 「选项设置」的入口在最上面那排（HubTabs），这里听它切过来 / 切回去
+  useEffect(() => { const f = (e) => { if (e.detail?.page !== 'customers') return; setTab((t) => (e.detail.on ? 'opts' : t === 'opts' ? null : t)); }; window.addEventListener('la9s:hubopt', f); return () => window.removeEventListener('la9s:hubopt', f); }, []);
   const tab = tabSel || tabs[0][0];   // 没点过 = 排第一的页签
   const [open, setOpen] = useState(null);
   const [newP, setNewP] = useState(false);
@@ -135,7 +137,7 @@ export default function Customers() {
         {can(role, 'prospect') && <button type="button" className="btn primary" onClick={() => setNewP(true)}>＋ 新潜客</button>}
       </div>
       <div className="card">
-        <div className="tabs">{tabs.filter(([k]) => (price || !['warn', 'byowner'].includes(k)) && (k !== 'opts' || role === 'admin')).map(([k, l]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l} {!['byowner', 'opts'].includes(k) && <span className="muted small">{n(k)}</span>}</button>)}<TabOrderGear k="customers" items={tabs} title="调客户档案的页签顺序" /></div>
+        <div className="tabs">{tabs.filter(([k]) => (price || !['warn', 'byowner'].includes(k)) && k !== 'opts').map(([k, l]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => { if (tab === 'opts') window.dispatchEvent(new CustomEvent('la9s:hubopt', { detail: { page: 'customers', on: false } })); setTab(k); }}>{l} {!['byowner', 'opts'].includes(k) && <span className="muted small">{n(k)}</span>}</button>)}<TabOrderGear k="customers" items={tabs} title="调客户档案的页签顺序" /></div>
         {tab === 'byowner' ? <ByOwner /> : tab === 'opts' ? <div className="card-b"><OptionBoard home="customers" /><div className="small muted" style={{ marginTop: 8 }}>城市、联系人身份几块都用，放在「选项设置 → 通用」。</div></div> : <Grid id="customers2" table="customers" pin="name" columns={cols} rows={rows} onRowClick={(c) => setOpen(c.id)} empty="这一类没有客户" tools={seesPrice(role) ? <><span className="small muted">订单占比看</span><Choice size="sm" flat={false} width={120} value={shareK} onChange={setShareK} options={SHARE_RANGES} /><ShareNote /></> : null}
           tools={canEdit ? <Info>点一下选格子，再点一下改，改完自动保存；行号旁 ↗ 打开客户抽屉。城市 / 店铺类型 / 跟进状态等选项在「选项设置」里加，表头漏斗按它筛。</Info> : null} />}
       </div>

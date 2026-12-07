@@ -1,7 +1,7 @@
 // 左侧任务栏 (Frank 2026-10-29「要可调整，我要结合实际情况调」):
 // 中方点「调整侧栏」→ 改分组名、分组顺序、每一项的名字 / 顺序 / 放在哪个分组 / 给哪些岗位看 / 隐藏; 存在数据库, 全员生效.
 // 侧栏宽度每个人自己拖 (存本浏览器). 新功能上线时, 配置里没有的项自动出现在它默认的分组里, 不会丢.
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { call } from '../db/client.js';
 import { resetPeriods, useApp, Modal, SortList } from './ui.jsx';
 import { ROLES, hasAny, can } from '../lib/domain.js';
@@ -186,10 +186,17 @@ function buildNavAll(cfg) {
 export const navLabel = (s) => t(s);
 
 // 合并入口的页签 (放在页面最上面)
+export const HUB_OPT_PAGES = ['customers'];
 export function HubTabs({ page, role, cfg, go }) {
+  const [optOn, setOptOn] = useState(false);
+  useEffect(() => { setOptOn(false); }, [page]);
+  useEffect(() => { const f = (e) => setOptOn(!!e.detail?.on); window.addEventListener('la9s:hubopt', f); return () => window.removeEventListener('la9s:hubopt', f); }, []);
   const h = hubOf(page); if (!h) return null;
   const tabs = hubTabsOf(h, cfg).filter(([r]) => ITEMS[r] && visibleTo(r, role, cfg));
   if (tabs.length < 2) return null;
   const cur = page === 'count' ? 'bins' : page;
-  return <div className="hub-tabs">{tabs.map(([r, l]) => <button type="button" key={r} className={cur === r ? 'on' : ''} onClick={() => { resetPeriods(); go(r); }}>{l}</button>)}<TabOrderGear k={'hub:' + h} items={hubTabsOf(h, cfg)} title={`调「${HUB_LABEL[h] || h}」里几页的顺序`} /></div>;
+  // 12-07 Frank：「选项设置」统一放在最上面这一排（照员工与工资），不放在页面里下面那排页签。页面自己听 la9s:hubopt 切过去
+  const hasOpt = HUB_OPT_PAGES.includes(page) && role === 'admin';
+  const setOpt = (on) => window.dispatchEvent(new CustomEvent('la9s:hubopt', { detail: { page, on } }));
+  return <div className="hub-tabs">{tabs.map(([r, l]) => <button type="button" key={r} className={cur === r && !(hasOpt && optOn) ? 'on' : ''} onClick={() => { resetPeriods(); if (hasOpt) setOpt(false); go(r); }}>{l}</button>)}{hasOpt && <button type="button" className={optOn ? 'on' : ''} onClick={() => setOpt(true)}>选项设置</button>}<TabOrderGear k={'hub:' + h} items={hubTabsOf(h, cfg)} title={`调「${HUB_LABEL[h] || h}」里几页的顺序`} /></div>;
 }

@@ -1153,7 +1153,9 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
                       }
                     } else if (ed && !ed.disabled) {
                       const shownV = ed.type === 'select' ? ((ed.options || []).find(([v]) => v === ed.value)?.[1] ?? ed.value ?? '') : ed.display ?? (ed.type === 'number' && ed.value !== '' && ed.value != null && kindOf(c) === 'money' ? Number(ed.value).toLocaleString('en-US') : ed.type === 'number' && ed.value !== '' && ed.value != null && isFinite(Number(ed.value)) ? Number(ed.value).toLocaleString('en-US', { maximumFractionDigits: 6 }) : ed.value ?? '');   // 11-27: 数字格不再显示库里的尾零 (22.2600 → 22.26、100.00 → 100), 千分位
-                      inner = <span className={`cell-txt ${ed.invalid ? 'err' : ''}`} title={ed.title}>{shownV === '' || shownV == null ? <span className="cell-ph">{ed.placeholder || ''}</span> : (ed.type === 'date' ? dateChip(String(shownV)) : shownV)}</span>;
+                      // 12-07 Frank：选项设置里调的颜色要落到表里 —— 能改的单选格子以前只显示纯文字，把列自己的色块（render）丢了
+                      const tagged = (ed.type === 'select' || ed.type === 'text' || !ed.type) && ed.display == null && c.render && shownV !== '' && shownV != null ? c.render(row, r) : null;   // 文本格子同理：电话统一显示成 +225 07 09 64 10 77
+                      inner = <span className={`cell-txt ${ed.invalid ? 'err' : ''}`} title={ed.title}>{shownV === '' || shownV == null ? <span className="cell-ph">{ed.placeholder || ''}</span> : tagged != null && tagged !== '' ? tagged : (ed.type === 'date' ? dateChip(String(shownV)) : shownV)}</span>;
                       if (ed.hint) inner = <>{inner}<div className="cell-hint">{ed.hint}</div></>;
                     } else {
                       inner = c.render ? c.render(row, r) : c.value ? c.value(row) : row[c.key];

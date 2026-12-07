@@ -365,14 +365,15 @@ function Payroll({ staff, opts }) {
   const [attOf, setAttOf] = useState(null);         // 点打卡情况 → 该员工本月打卡明细
   const [ack, setAck] = useState(false);
   const { data } = useData(async () => {
-    const [months, head, lines, comm, rate, srate, llm] = await Promise.all([q(Q.payrollMonths, [org]), q(Q.payrollHeader, [org, month + '-01']), q(Q.payroll, [org, month + '-01']),
+    const [months, head, lines, comm, rate, srate, llm, ano] = await Promise.all([q(Q.payrollMonths, [org]), q(Q.payrollHeader, [org, month + '-01']), q(Q.payroll, [org, month + '-01']),
       q(`select employee_id, count(*) filter (where not voided)::int as ok_n, coalesce(sum(pieces) filter (where not voided), 0)::int as ok_pcs, count(*) filter (where voided)::int as void_n, coalesce(sum(pieces) filter (where voided), 0)::int as void_pcs
          from app.v_wh_commission where org_id = $1 and month = $2 group by employee_id`, [org, month]).catch(() => []),
       q(`select value from app.org_settings where org_id = $1 and key = 'wh_commission'`, [org]).catch(() => []),
       q(`select value from app.org_settings where org_id = $1 and key = 'sales_comm'`, [org]).catch(() => []),
-      call(role, `select * from app.long_leave_month($1,$2)`, [org, month + '-01']).catch(() => [])]);
+      call(role, `select * from app.long_leave_month($1,$2)`, [org, month + '-01']).catch(() => []),
+      call(role, `select employee_id, late, missing from app.attendance_anomalies($1,$2,($2::date + interval '1 month - 1 day')::date)`, [org, month + '-01']).catch(() => [])]);
     // 仓库提成 (Frank 11-12): 正确出货每片 N XOF (设置里可调, 默认 5); 出错被记责任的那张单整单提成取消
-    return { months, head: head[0] || null, lines, ll: Object.fromEntries((llm || []).map((x) => [x.employee_id, x])), comm: Object.fromEntries(comm.map((c) => [c.employee_id, c])), rate: Number(rate[0]?.value?.per_piece ?? 5), srate: Number(srate[0]?.value?.per_piece ?? 17) };
+    return { months, head: head[0] || null, lines, ll: Object.fromEntries((llm || []).map((x) => [x.employee_id, x])), ano: Object.fromEntries((ano || []).map((x) => [x.employee_id, x])), comm: Object.fromEntries(comm.map((c) => [c.employee_id, c])), rate: Number(rate[0]?.value?.per_piece ?? 5), srate: Number(srate[0]?.value?.per_piece ?? 17) };
   }, [org, month]);
   const byEmp = useMemo(() => Object.fromEntries(staff.map((e) => [e.id, e])), [staff]);
   // 11-27 自查: 本月草稿的「实到工作日」是建单那天的默认值 (满勤 25), 不点「按打卡重算」就一直是错的, 和灰字说的「按打卡自动算」对不上.
@@ -403,7 +404,10 @@ function Payroll({ staff, opts }) {
     if (x && x.unpaid_days > 0) return ['amber', `${x.kinds || '休假'} · 不带薪 ${x.unpaid_days} 天`, `这个月在批准的长假里：${x.unpaid_days} 个工作日不算出勤、不发底薪，也不算打卡异常`];
     if (!emp(l).emp_no) return ['red', '没工号 · 打不了卡', '没有工号就没有登录账号，打不了卡，到岗天数算不出来；在员工档案里给他编工号'];
     if (l.days_auto != null && N(l.days_auto) === 0) return ['red', '到岗 0 天', '这个月到今天一次有效打卡都没有，也没有批准的长假'];
-    return ['green', '正常', '有打卡，没有长假'];
+    const an = data.ano?.[l.employee_id];
+    if (an && N(an.missing) >= 3) return ['red', `没打卡 ${an.missing} 天`, '这个月到今天，该上班的日子里有 3 天以上没打卡（请假、长假、申诉通过的不算）'];
+    if (an && N(an.late) >= 3) return ['amber', `迟到 ${an.late} 次`, '这个月迟到 3 次以上（报备过的不算）'];
+    return ['green', '正常', '有打卡，没打卡不到 3 天、迟到不到 3 次，没有长假'];
   };
   const cols = [
     { key: 'emp_no', label: '工号', w: 70, value: (l) => emp(l).emp_no || '', render: (l) => <span className="mono">{emp(l).emp_no || ''}</span> },
