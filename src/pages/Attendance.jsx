@@ -18,6 +18,7 @@ import Grid from '../components/Grid.jsx';
 import { todoFor, todoLevel } from './Todo.jsx';
 import { dt, today, friendlyError } from '../lib/format.js';
 import { MetricStrip } from '../components/Metric.jsx';
+import { LongLeavePanel } from '../components/LongLeave.jsx';
 import { periodRange } from '../lib/format.js';
 
 const mapUrl = (lat, lng) => `https://www.google.com/maps?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
@@ -155,6 +156,7 @@ export default function Attendance() {
           {data.myLv.length > 0 && <div className="card card-b" style={{ marginTop: 12 }}><div className="pd-h">我这个月的请假</div>
             <div className="stack" style={{ gap: 6 }}>{data.myLv.map((l) => <div key={l.id} className="row" style={{ gap: 8, flexWrap: 'wrap' }}><b>{String(l.day).slice(0, 10)}</b><Pill tone="gray">{LV_KIND(l)}</Pill><span className="muted small">{l.reason || ''}</span><span className="grow" />
               {String(l.day).slice(0, 10) >= today() && <ConfirmBtn className="btn sm ghost" title="撤掉这天的请假？" body="撤掉以后这天照常要打卡。" okText="确认撤掉" onOk={async () => { try { await call(role, `select app.cancel_leave($1)`, [l.id]); toast('已撤掉'); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } }}>撤掉</ConfirmBtn>}</div>)}</div></div>}
+          <LongLeavePanel mine={!admin} />
           {/* 226: 我这个月的打卡日历, 点某一天看明细 / 申诉 */}
           <div className="card card-b" style={{ marginTop: 12 }}><div className="pd-h">我这个月的打卡</div><AttCalendar compact /></div>
         </div>)}

@@ -12,6 +12,7 @@ import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, Pill, Modal, Drawer, DatePicker, MonthPicker, Thumb, FileDrop , PhoneInput, phoneValid, Choice, Info, Assumed, FRow, ConfirmBtn } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
+import { useOnLeave, OnLeavePill, LongLeaveModal } from '../components/LongLeave.jsx';
 import OptionBoard from '../components/OptionBoard.jsx';
 import { OptNote } from '../components/Opts.jsx';
 import { customerOptions } from '../lib/customerOptions.js';
@@ -61,6 +62,7 @@ function StaffTable({ staff, opts }) {
   const { org, role, toast, refresh, tick } = useApp();
   const { data: devRows } = useData(() => (role === 'admin' ? call(role, `select * from app.staff_device_limits($1)`, [org]).catch(() => []) : Promise.resolve([])), [org, role, tick]);
   const [show, setShow] = useState('active');
+  const onLeave = useOnLeave();   // 581：今天在批准的长假里 = 休假中
   const [edit, setEdit] = useState(null);
   const R = usePwReveal(); const [viewers, setViewers] = useState(false); const [initPw, setInitPw] = useState(false);
   // 12-04 Frank：员工档案能删行（上系统前离职的不追究）。删 = 收起来：老单据里名字照样显示，名下客户进待认领，账号锁住；删错了点「撤销」
@@ -127,7 +129,7 @@ function StaffTable({ staff, opts }) {
     { key: 'email', label: '邮箱', w: 190, value: (e) => cur(e, 'email'), edit: txt('email') },
     { key: 'address', label: '住址', w: 200, value: (e) => cur(e, 'address'), edit: txt('address') },
     { key: 'files', label: '身份证照片', w: 90, value: (e) => N(e.files), render: (e) => (N(e.files) ? <Pill tone="blue">{N(e.files)} 张</Pill> : <span className="muted small">没有</span>) },
-    { key: 'active', label: '状态', w: 80, value: (e) => (e.active ? '在职' : '离职'), render: (e) => (e.active ? <Pill tone="green">在职</Pill> : <Pill>离职{e.resigned ? ` ${e.resigned.slice(5)}` : ''}</Pill>) },
+    { key: 'active', label: '状态', w: 120, value: (e) => (!e.active ? '离职' : onLeave[e.id] ? '休假中' : '在职'), render: (e) => (e.active ? (onLeave[e.id] ? <OnLeavePill lv={onLeave[e.id]} /> : <Pill tone="green">在职</Pill>) : <Pill>离职{e.resigned ? ` ${e.resigned.slice(5)}` : ''}</Pill>) },
     { key: 'base_salary', label: '底薪', w: 110, hidden: true, type: 'money', value: (e) => N(cur(e, 'base_salary')), edit: (e) => ({ type: 'number', value: cur(e, 'base_salary'), onChange: (v, m) => saveCell(e, 'base_salary', v.replace(/[^\d.]/g, ''), m) }) },
     { key: 'sales_channel', label: '销售渠道', w: 100, hidden: true, value: (e) => optLabel(opts.sales_channels, e.sales_channel), ...optTag(opts.sales_channels, (e) => e.sales_channel) },
     { key: 'sys_role', label: '系统岗位', w: 100, hidden: true, value: (e) => ROLE_LABELS[e.sys_role] || '' },
@@ -192,6 +194,7 @@ export function EmpModal({ e, opts, onClose }) {
   });
   const [kind, setKind] = useState('id_front');
   const [queued, setQueued] = useState([]);
+  const onLeave = useOnLeave(); const [lv, setLv] = useState(false);   // 581：休假中 + 登记休假
   // 206: 已有员工的档案先锁着, 点「✎ 修改」解锁; 保存前列出改前 → 改后 + 自检, 确认后存并留记录
   const [f0] = useState(() => f);
   const [locked, setLocked] = useState(!!e.id);
@@ -236,6 +239,11 @@ export function EmpModal({ e, opts, onClose }) {
       footer={locked ? <><button type="button" className="btn" onClick={onClose}>关闭</button>{hasAny(role, ['admin', 'sales_manager']) && <button type="button" className="btn primary" onClick={() => setLocked(false)}>✎ 修改</button>}</>
         : <><button type="button" className="btn" onClick={() => (e.id ? (setF(f0), setQueued([]), setLocked(true)) : onClose())}>{e.id ? '取消修改' : '取消'}</button><button type="button" className="btn primary" disabled={!f.short_name.trim() || emailBad} onClick={review}>{e.id ? '保存修改…' : '保存'}</button></>}>
       {locked && <div className="banner info" style={{ marginBottom: 10 }}>档案已锁住，点右下角「✎ 修改」解锁；保存前会列出改了什么并自检，存完自动锁回。</div>}
+      {e.id && e.active !== false && (onLeave[e.id] || role === 'admin') && <div className="row" style={{ gap: 8, marginBottom: 10, flexWrap: 'wrap' }}>
+        {onLeave[e.id] ? <OnLeavePill lv={onLeave[e.id]} /> : <span className="muted small">产假、年假这种一段日子的假：</span>}
+        {role === 'admin' && <button type="button" className="btn sm" title="填起止日期，到了日子自动显示「休假中」，到期自动变回在职；带薪的照发底薪" onClick={() => setLv(true)}>{onLeave[e.id] ? '再登记一段' : '登记休假'}</button>}
+        {onLeave[e.id] && role === 'admin' && <span className="muted small">改结束日期 / 撤销在「打卡 → 我打卡」页下面的「长假 / 产假」里</span>}</div>}
+      {lv && <LongLeaveModal emp={{ id: e.id, name: e.short_name || e.full_name }} onClose={() => setLv(false)} />}
       <fieldset className="lockset" disabled={locked}>
       <div className="grid2">
         {inp('emp_no', '工号（S + 三位数字，比如 S001；你自己编，离职不回收）', { ph: 'S001' })}{inp('full_name', '全称（大写，和证件一致）')}{inp('short_name', '简称 *（比如 Grace）')}
@@ -250,7 +258,8 @@ export function EmpModal({ e, opts, onClose }) {
         <div className="field"><label>入职日期</label><DatePicker value={f.joined_on || null} onChange={set('joined_on')} label={f.joined_on ? '' : '选日期'} /></div>
         <div className="field"><label>状态</label><div className="row" style={{ gap: 8 }}>
           <div className="chips">{[[true, '在职'], [false, '离职']].map(([v, l]) => <button type="button" key={l} className={`chip ${f.active === v ? 'on' : ''}`} onClick={() => set('active')(v)}>{l}</button>)}</div>
-          {!f.active && <DatePicker value={f.resigned_on || null} onChange={set('resigned_on')} label="离职日期" />}</div></div>
+          {!f.active && <DatePicker value={f.resigned_on || null} onChange={set('resigned_on')} label="离职日期" />}
+          {e.id && f.active && <OnLeavePill lv={onLeave[e.id]} />}</div></div>
         {inp('feishu_name', '飞书账号（显示名）')}
         {inp('base_salary', '合同底薪 XOF（满勤）', { num: true })}{inp('allowance', '每月补贴 XOF', { num: true })}
         {inp('incentive_rate', '个人奖金：归属客户出库金额 %（待对规则）', { num: true })}{inp('incentive_per_piece', '个人奖金：每件 XOF（待对规则）', { num: true })}
@@ -356,13 +365,14 @@ function Payroll({ staff, opts }) {
   const [attOf, setAttOf] = useState(null);         // 点打卡情况 → 该员工本月打卡明细
   const [ack, setAck] = useState(false);
   const { data } = useData(async () => {
-    const [months, head, lines, comm, rate, srate] = await Promise.all([q(Q.payrollMonths, [org]), q(Q.payrollHeader, [org, month + '-01']), q(Q.payroll, [org, month + '-01']),
+    const [months, head, lines, comm, rate, srate, llm] = await Promise.all([q(Q.payrollMonths, [org]), q(Q.payrollHeader, [org, month + '-01']), q(Q.payroll, [org, month + '-01']),
       q(`select employee_id, count(*) filter (where not voided)::int as ok_n, coalesce(sum(pieces) filter (where not voided), 0)::int as ok_pcs, count(*) filter (where voided)::int as void_n, coalesce(sum(pieces) filter (where voided), 0)::int as void_pcs
          from app.v_wh_commission where org_id = $1 and month = $2 group by employee_id`, [org, month]).catch(() => []),
       q(`select value from app.org_settings where org_id = $1 and key = 'wh_commission'`, [org]).catch(() => []),
-      q(`select value from app.org_settings where org_id = $1 and key = 'sales_comm'`, [org]).catch(() => [])]);
+      q(`select value from app.org_settings where org_id = $1 and key = 'sales_comm'`, [org]).catch(() => []),
+      call(role, `select * from app.long_leave_month($1,$2)`, [org, month + '-01']).catch(() => [])]);
     // 仓库提成 (Frank 11-12): 正确出货每片 N XOF (设置里可调, 默认 5); 出错被记责任的那张单整单提成取消
-    return { months, head: head[0] || null, lines, comm: Object.fromEntries(comm.map((c) => [c.employee_id, c])), rate: Number(rate[0]?.value?.per_piece ?? 5), srate: Number(srate[0]?.value?.per_piece ?? 17) };
+    return { months, head: head[0] || null, lines, ll: Object.fromEntries((llm || []).map((x) => [x.employee_id, x])), comm: Object.fromEntries(comm.map((c) => [c.employee_id, c])), rate: Number(rate[0]?.value?.per_piece ?? 5), srate: Number(srate[0]?.value?.per_piece ?? 17) };
   }, [org, month]);
   const byEmp = useMemo(() => Object.fromEntries(staff.map((e) => [e.id, e])), [staff]);
   // 11-27 自查: 本月草稿的「实到工作日」是建单那天的默认值 (满勤 25), 不点「按打卡重算」就一直是错的, 和灰字说的「按打卡自动算」对不上.
@@ -394,6 +404,8 @@ function Payroll({ staff, opts }) {
     { key: 'snap_dept', label: '部门', w: 110, value: (l) => optLabel(opts.departments, l.snap_dept), ...optTag(opts.departments, (l) => l.snap_dept) },
     { key: 'snap_position', label: '职位', w: 120, value: (l) => optLabel(opts.positions, l.snap_position), ...optTag(opts.positions, (l) => l.snap_position) },
     { key: 'att', label: '打卡情况', w: 120, value: (l) => N(l.days_auto), render: (l) => <button type="button" className="linkbtn" title="看他这个月每天的打卡时间、地点、迟到、申诉" onClick={(e) => { e.stopPropagation(); setAttOf(l); }}>{l.days_auto == null ? '查看' : `到岗 ${N(l.days_auto)} 天 ›`}</button> },
+    { key: 'll', label: '长假', w: 150, value: (l) => { const x = data.ll?.[l.employee_id]; return x ? `${x.kinds || '休假'} 带薪 ${x.paid_days} 不带薪 ${x.unpaid_days}` : ''; },
+      render: (l) => { const x = data.ll?.[l.employee_id]; return x ? <Pill tone="amber" title={`这个月在批准的长假里：带薪 ${x.paid_days} 个工作日（已算进「到岗」，底薪照发），不带薪 ${x.unpaid_days} 个工作日（不算出勤）`}>{x.kinds || '休假'} · {x.paid_days ? `带薪 ${x.paid_days} 天` : `不带薪 ${x.unpaid_days} 天`}</Pill> : null; } },
     { key: 'days_worked', label: '实到工作日', w: 110, type: 'number', value: (l) => N(l.days_worked), edit: editNum('days_worked'), render: withDev('days_worked', 'days_auto', (v) => String(N(v))) },
     { key: 'contract_salary', label: '合同底薪', w: 110, type: 'money', value: (l) => N(l.contract_salary), edit: editNum('contract_salary'), render: (l) => money(l.contract_salary) },
     { key: 'base', label: '预计基本工资', w: 120, type: 'money', value: fixe, render: (l) => money(fixe(l)) },

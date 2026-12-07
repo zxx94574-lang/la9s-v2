@@ -1713,7 +1713,7 @@ tr.row-void td { color: #9aa3b2; text-decoration: line-through; }
 .rp-btn b { font-weight: 600; } .rp-ico { color: var(--muted); font-size: 12px; }
 .rp-btn:hover, .rp-btn.open { border-color: var(--brand); }
 .rp-btn.on { background: var(--brand); border-color: var(--brand); color: #fff; } .rp-btn.on .rp-ico { color: #fff; }
-.rp-pop { animation: menuIn .16s var(--spring); z-index: 80; }
+.rp-pop { animation: menuIn .16s var(--spring); z-index: 140; }
 .rp-pop .dp-head { display: flex; gap: 6px; align-items: center; } .rp-pop .dp-head select { flex: 1; min-width: 0; }
 .rp-arr { border: 1px solid var(--line); background: #fff; border-radius: 8px; width: 30px; height: 32px; cursor: pointer; font-size: 16px; flex: none; }
 .rp-pop .dp-now { margin: 8px 0 6px; }
