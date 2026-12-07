@@ -2,6 +2,7 @@ import { PurchaseTodo } from './Po.jsx';
 import { FobTodo } from '../components/FobPort.jsx';
 import { CreditTodo } from '../components/CreditReview.jsx';
 import { CountTodo } from './Count.jsx';
+import { useModTodo, ModLine, OpenReturns } from '../components/ModTodo.jsx';
 import { LongLeaveTodo } from '../components/LongLeave.jsx';
 import { useOpen, OPEN_KIND } from './Ar.jsx';
 import ApprovalInbox, { ReceiptDigest } from '../components/ApprovalInbox.jsx';
@@ -39,7 +40,6 @@ import { WantsTodo } from '../components/Wants.jsx';
 import { InquiryTodo } from './Inquiry.jsx';
 import { AddonTodo } from '../components/Addons.jsx';
 import { AnomalyHub } from '../components/Anomalies.jsx';
-import { useKdTodoCount } from '../components/KdRecon.jsx';
 import PublicHeld from '../components/PublicHeld.jsx';
 import { RemitTodo } from '../components/Remit.jsx';
 import { PlanTodo, TaskBoard } from '../components/Tasks.jsx';
@@ -130,33 +130,8 @@ export default function Todo() {
   const { org, role, go, toast, refresh, tick } = useApp();
   const { data } = useData(() => q(Q.orders, [org, '2000-01-01', '2999-12-31']), [org, tick]);
   // 非订单的待办: 今天要回访的客户 (热线 / 销售), 待认领到账 + 待批交款支出 (中方)
-  const { data: extra } = useData(async () => {
-    const [[f]] = await Promise.all([q(`select
-      (select count(*) from app.customers c where c.org_id = $1 and exists (select 1 from app.hotline_calls h where h.customer_id = c.id and h.next_follow_on <= current_date
-         and h.at = (select max(at) from app.hotline_calls where customer_id = c.id and line = h.line))) as follow,
-      (select count(*) from app.cash_moves m where m.org_id = $1 and m.status in ('unclaimed','pending','unexplained')) as cash,
-      (select count(*) from app.payment_notices n where n.org_id = $1 and n.status = 'open') as notices,
-      (select count(*) from app.v_fob f where f.org_id = $1 and f.status = 'applied' and f.unpriced > 0) as fob_price,
-      (select count(*) from app.v_fob f where f.org_id = $1 and f.status = 'arrived') as fob_release,
-      (select count(*) from app.kingdee_outbox k where k.org_id = $1 and k.status = 'ready') as kd_ready,
-      (select count(*) from app.kingdee_outbox k where k.org_id = $1 and k.status = 'submitted') as kd_audit,
-      (select count(*) from app.deals d where d.org_id = $1 and d.approval = 'pending' and d.status = 'quoted') as approvals,
-      (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status in ('ordered','shipped') and r.eta is not null and r.eta <= current_date + 5) as pr_eta,
-      (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status = 'submitted') as pr_new,
-      (select count(*) from app.purchase_orders po where po.org_id = $1 and po.status = 'open' and po.eta is not null
-         and po.eta <= current_date + coalesce((select nullif(value->>'remind_days', '')::int from app.org_settings where org_id = $1 and key = 'po_rules'), 7)
-         and exists (select 1 from app.po_lines l where l.po_id = po.id and l.qty_received + l.closed_qty < l.qty)) as po_eta,
-      (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status in ('submitted','draft') and r.offered_at is null and r.kind <> 'supplies') as cn_offer,
-      (select count(*) from app.v_po_ledger g where g.org_id = $1 and g.goods_cny > g.paid_cny + 0.5) as cn_unpaid,
-      (select count(*) from app.po_receipts g where g.org_id = $1 and g.kd_status = 'ready') as grn_ready,
-      (select count(*) from app.account_events e join app.customer_accounts a on a.id = e.account_id where a.org_id = $1 and e.kind = 'pw_changed' and e.acked_at is null) as pw_changed,
-      (select count(*) from app.deals d where d.org_id = $1 and d.source = 'guest' and d.status = 'quoted') as guest_new,
-      (select count(*) from app.decisions x where x.org_id = $1 and x.status = 'pending' and x.mode = 'approve' and app.decision_can_decide(x)) as decide_n`, [org])]);
-    return f;
-  }, [org]);
-  const kdTodo = useKdTodoCount();
-  // 11-26 飞书 / 金蝶对账里结论选了「金蝶要改」的 → 进录金蝶的人的待办，改完把结论换成「已调平」
-  const reconKd = useData(() => q(`select count(*)::int n from app.recon_marks where org_id = $1 and verdict like '金蝶要改%'`, [org]).catch(() => [{ n: 0 }]), [org]).data?.[0]?.n || 0;
+  // 592：数得出来的待办（资金 / 审批 / 采购 / 金蝶…）统一从 ModTodo 取 —— 和页面顶上、侧栏红块是同一个来源
+  const mod = useModTodo();
   // 客户要货日期到了 (今天或已过) 的排最前 (Frank 11-07: 明天要的到明天自动前移)
   const td = today();
   const wantDue = (d) => d.want_on && dDate(d.want_on) <= td && !['shipped', 'cancelled'].includes(d.status);
@@ -175,8 +150,7 @@ export default function Todo() {
   const { data: routeSet } = useData(async () => (await q(`select value from app.org_settings where org_id = $1 and key = 'todo_route'`, [org]))[0]?.value || {}, [org, tick]);
   const [routeOpen, setRouteOpen] = useState(false);
   const mine = (id) => (routeSet?.[id] || SLOTS[id].roles).some((r) => roleSet(role).includes(r));   // 国家经理 / 销售主管按 roleSet 继承
-  const ex = (k) => Number(extra?.[k] || 0);
-  const line = (id, to, text, k = id) => mine(id) && <div key={k} className="row between todo-row" onClick={() => go(to)}><b>{text}</b><span className="muted">›</span></div>;
+  const ml = (sec) => mod.list.filter((l) => l.sec === sec && !l.own && l.k !== 'returns' && l.k !== 'approvals').map((l) => <ModLine key={l.k} l={l} go={go} />);
   const slot = (id, node, open0) => mine(id) && <Slot key={id} title={SLOTS[id].label} open0={open0}>{node}</Slot>;
   const items = {
     red: [
@@ -192,10 +166,7 @@ export default function Todo() {
       slot('money', <><DirectHeld /><PlanTodo /><PublicHeld urgentOnly /><RemitTodo /><MoneyUrgent /></>),
       slot('issues', <IssueList />),
       slot('approvals', <ApprovalInbox />, true),
-      ex('cash') > 0 && line('cash', 'cash', `资金账户 ${ex('cash')} 笔要处理（认领到账 / 确认交款 / 批支出）`),
-      ex('guest_new') > 0 && line('guest', 'orders', `${ex('guest_new')} 张游客询价还没跟进`),
-      ex('pw_changed') > 0 && line('pw', 'customers', `${ex('pw_changed')} 个客户改了下单密码，确认是不是本人`),
-      ex('fob_release') > 0 && line('fob_release', 'fob', `${ex('fob_release')} 个 FOB 已到货，等决定放货`),
+      ...ml('red'),
     ],
     amber: [
       slot('inquiry', <InquiryTodo />),
@@ -203,24 +174,13 @@ export default function Todo() {
       slot('tasks', <TaskBoard />),
       slot('purchase', <PurchaseTodo />),
       slot('holds', <HoldsCard compact />),
-      ex('follow') > 0 && line('follow', 'hotline', `今天要回访 ${ex('follow')} 位客户`),
       mine('wants') && <WantsTodo key="wants" />,
-      ex('notices') > 0 && line('paynotice', 'cash', `${ex('notices')} 笔「客户说付了」还没对上到账`),
-      ex('pr_new') > 0 && line('pr', 'purchase', `${ex('pr_new')} 张采购 / 物资申请还没下单`),
-      ex('pr_eta') > 0 && line('pr', 'purchase', `${ex('pr_eta')} 张采购 / 物资申请 5 天内到或已过期`, 'pr_eta'),
-      ex('decide_n') > 0 && line('decide', 'decisions', `${ex('decide_n')} 件事等你批（审批）`),
-      ex('po_eta') > 0 && line('po_eta', 'po', `${ex('po_eta')} 张采购单快到港 / 已过预计到港，还没收完`),
-      ex('cn_offer') > 0 && line('cn_offer', 'purchase', `${ex('cn_offer')} 张备货申请等你回复（能给多少 / 单价 / 哪天发）`),
-      ex('cn_unpaid') > 0 && line('cn_pay', 'cnfin', `${ex('cn_unpaid')} 张采购单货款还没付清`),
-      ex('fob_price') > 0 && line('fob_price', 'fob', `${ex('fob_price')} 个 FOB 申请等定价`),
-      kdTodo > 0 && line('kd', 'kingdee', `还没录金蝶 ${kdTodo} 张`),
-      reconKd > 0 && line('kd_recon', 'kingdee', `对账查出金蝶要改 ${reconKd} 条（金蝶同步 → 飞书 / 金蝶对账；改完把结论换成「已调平」）`),
-      ex('grn_ready') > 0 && line('kd', 'kingdee', `${ex('grn_ready')} 张收货单要录金蝶采购入库`),
+      ...ml('amber'),
     ],
     green: [
       slot('tier', <TierCheck rows={tierRows} />),
       slot('volume', <VolumeShift />),
-      ex('kd_audit') > 0 && line('kd_audit', 'kingdee', `${ex('kd_audit')} 张金蝶单已提交，等审核`),
+      ...ml('green'),
     ],
   };
   return (
@@ -340,26 +300,6 @@ function OpenItemsLine({ go }) {
       </div>
       <span className="muted">›</span>
     </div>);
-}
-
-// 11-09 Frank 第 21 条: 退货没走完 (没批 / 没检验 / 没对账) 一直挂待办
-function OpenReturns() {
-  const { org, role } = useApp();
-  const { data } = useData(() => q(Q.openReturns, [org]), [org]);
-  if (!data?.length || !hasAny(role, ['admin', 'manager', 'sales_manager', 'hotline', 'finance'])) return null;
-  const P = { decide: ['退货等中方确认', 'amber'], inspect: ['退货待检验（好货 / 坏货）', 'amber'], reconcile: ['退货待和客户对账', 'blue'] };
-  // 0113: 当天 = 收到退货那天 (原则上不认的 = 中方认的那天); 中方确认拖过一天也红
-  const base = (r) => (r.exc ? r.decided_at : r.requested_at);
-  return data.map((r) => (
-    <div key={r.id} className="row between todo-row" style={{ cursor: 'default' }}>
-      <div className="stack" style={{ gap: 3, minWidth: 0 }}>
-        <div><span className="pill red">↩ 退货没走完</span> <b style={{ fontSize: 15 }}>{r.customer_name}</b></div>
-        <div className="small muted"><DealLink id={r.deal_id} no={r.rt_no} /> · 原单 {r.biz_no} · 收货 {r.received_at ? dt(r.received_at) : dt(r.requested_at)}</div>
-      </div>
-      {r.pending === 'reconcile' && base(r) ? (dDate(base(r)) < today() ? <Pill tone="red">超过当天没对账 · 这位客户出不了货</Pill> : <Pill tone="amber">今天要跟客户对清（要凭证）</Pill>)
-        : r.pending === 'decide' ? (dDate(r.reconciled_at || r.requested_at) < today() ? <Pill tone="red">{r.exc && !r.reconciled_at ? '原则上不认 · 等中方定，已过一天' : '客户已认 · 等中方确认，已过一天'}</Pill> : <Pill tone="amber">{r.exc && !r.reconciled_at ? '原则上不认 · 等中方定' : '客户已认 · 等中方确认'}</Pill>)
-        : <Pill tone={P[r.pending]?.[1] || 'gray'}>{P[r.pending]?.[0] || r.pending}</Pill>}
-    </div>));
 }
 
 // 0118 (12-01)：员工在登录页点了「忘记密码」→ 中方这里出现，点名字去档案重设；他自己想起来了就点「不用了」

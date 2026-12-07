@@ -1,5 +1,6 @@
 import { AskButton, NewMenu } from './components/AskBox.jsx';
 import { CreditCount } from './components/CreditReview.jsx';
+import { ModCount, ModTodo } from './components/ModTodo.jsx';
 import { ActionSheet, MoreSheet } from './components/MobileSheet.jsx';
 import { installScrollLayers } from './lib/scrollLayers.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -113,6 +114,7 @@ export default function App() {
   const [fobN, setFobN] = useState(0);   // 0142：FOB 卡在 到了吗 / 去提货 / 入库 / 金蝶入库 / 互检 的单数
   const [countN, setCountN] = useState(0);   // 0148：盘点卡在 我的货架 / 还没派 / 进行中 / 等确认 / 金蝶没录
   const [creditN, setCreditN] = useState(0);   // 0147：账期评估到点了 / 有账期的客户连着超期
+  const [modN, setModN] = useState({ byHub: {}, total: 0 });   // 592：老功能（退货 / 审批 / 资金 / 采购 / 金蝶…）每个侧栏入口下面有几条事，和待办、页面顶上同一个来源
   const [leaveN, setLeaveN] = useState(0);   // 0140：长假 —— 中方 = 等批的申请数，本人 = 还没点「知道了」的结果数
   const [overdueN, setOverdueN] = useState(0);
   const [lang, setLangState] = useState(getLang);
@@ -364,6 +366,7 @@ export default function App() {
   return (
     <Ctx.Provider value={ctx}>
       {role === 'admin' && <CreditCount onN={setCreditN} />}
+      {org && !['boss', 'clerk'].includes(role) && <ModCount onN={setModN} />}
       <div className="app" style={{ gridTemplateColumns: `${sideW}px minmax(0, 1fr)` }}>
         {drawer && <div className="scrim" onClick={() => setDrawer(false)} />}
         <aside className={`side ${drawer ? 'open' : ''}`}>
@@ -379,9 +382,14 @@ export default function App() {
                 {isOpen && g.items.map((it) => (
                   <button type="button" key={it.route} className={`nav-item ${active(it.route) ? 'active' : ''}`} onClick={() => { resetPeriods(); go(it.route); }}>
                     <span className="ico"><RouteIcon route={it.route} /></span><span>{t(it.label)}</span>
-                    {it.route === 'fob' && fobN > 0 && <span className="pill red" style={{ marginLeft: 'auto' }} title={`${fobN} 个 FOB 项目等处理：到了吗 / 去提货 / 入库 / 金蝶入库 / 互检`}>{fobN}</span>}
-                    {it.route === 'stock' && countN > 0 && <span className="pill red" style={{ marginLeft: 'auto' }} title="盘点有事等处理：你的货架 / 还没派任务 / 进行中 / 等确认 / 金蝶还没录">盘点 {countN}</span>}
-                    {it.route === 'receipts' && creditN > 0 && <span className="pill red" style={{ marginLeft: 'auto' }} title={`${creditN} 条账期评估提醒：观察期到点了 / 有账期的客户连着超期`}>账期 {creditN}</span>}
+                    {(() => {   // 591 / 592：侧栏红块 = 这个入口下面等处理的事，一个数；鼠标移上去看是哪几件
+                      const k = it.hub || it.route; const m = modN.byHub[k];
+                      const own = k === 'fob' ? [fobN, `${fobN} 个 FOB 项目等处理：到了吗 / 去提货 / 入库 / 金蝶入库 / 互检`] : k === 'stock' ? [countN, `盘点 ${countN} 件：你的货架 / 还没派任务 / 进行中 / 等确认 / 金蝶还没录`] : k === 'receipts' ? [creditN, `${creditN} 条账期评估提醒：观察期到点了 / 有账期的客户连着超期`] : [0, ''];
+                      const n = own[0] + (m?.n || 0); if (!n || k === 'todo' || k === 'attendance') return null;
+                      const tip = [own[0] ? own[1] : null, ...(m?.tip || [])].filter(Boolean).join('\n');
+                      const lab = !m?.n && k === 'stock' ? `盘点 ${n}` : !m?.n && k === 'receipts' ? `账期 ${n}` : n;
+                      return <span className="pill red" style={{ marginLeft: 'auto' }} title={tip}>{lab}</span>;
+                    })()}
                     {it.route === 'attendance' && leaveN > 0 && <span className="pill red" style={{ marginLeft: 'auto' }} title={role === 'admin' ? `${leaveN} 条休假申请等你批` : '你的休假申请有结果了'}>{role === 'admin' ? `休假 ${leaveN}` : '休假 · 有结果'}</span>}
                     {it.route === 'todo' && (overdueN > 0 || todoCount > 0) && <span className={`pill red ${overdueN ? 'hotpill' : ''}`} style={{ marginLeft: 'auto' }} title={overdueN ? `${overdueN} 张超过 24 小时没发货` : ''}>{overdueN ? `⏰${overdueN} · ` : ''}{todoCount}</span>}
                   </button>
@@ -409,7 +417,7 @@ export default function App() {
               {cust && <button type="button" className="btn sm" onClick={() => { setCustomerSession(null); go('login'); setTick((x) => x + 1); }} title={cust.login}>退出登录</button>}
               {!portal && <NewMenu />}
               {!portal && <button type="button" className="btn icon-btn hide-m" onClick={() => go('todo')} aria-label="待办" title="我的待办">
-                🔔{(overdueN > 0 || todoCount > 0 || leaveN > 0 || fobN > 0 || countN > 0 || creditN > 0) && <span className={`badge ${overdueN ? 'hot' : ''}`} title={overdueN ? `${overdueN} 张超过 24 小时没发货` : leaveN ? `其中 ${leaveN} 条是休假` : ''}>{overdueN || todoCount + leaveN + fobN + countN + creditN}</span>}
+                🔔{(overdueN > 0 || todoCount > 0 || leaveN > 0 || fobN > 0 || countN > 0 || creditN > 0 || modN.total > 0) && <span className={`badge ${overdueN ? 'hot' : ''}`} title={overdueN ? `${overdueN} 张超过 24 小时没发货` : leaveN ? `其中 ${leaveN} 条是休假` : ''}>{overdueN || todoCount + leaveN + fobN + countN + creditN + modN.total}</span>}
               </button>}
               <MeButton role={role} onClick={() => setMePanel(true)} />
             </div>
@@ -424,6 +432,7 @@ export default function App() {
             {!isPersistent() && <div className="demo-banner"><span className="dot warn" /><span>浏览器禁止存储，关闭页面后数据会重置</span></div>}
             {org && !portal && <HubTabs page={page} role={role} cfg={navCfg} go={go} />}
             {org && !portal && page !== 'todo' && <DirBar />}
+            {org && !portal && !pv && page !== 'todo' && !['boss', 'clerk'].includes(role) && <ModTodo hub={hubOf(page) || page} page={page} go={go} />}
             {pv ? <Ctx.Provider value={{ ...ctx, role: role === 'admin' ? 'boss' : role, preview: true }}><PortalPreviewBar />{view}</Ctx.Provider> : view}
             {org && !['boss', 'clerk'].includes(role) && <DirectiveGate />}
             <FlowPrompt role={role} />

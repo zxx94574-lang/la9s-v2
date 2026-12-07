@@ -60,7 +60,8 @@ function OfferModal({ r, onClose }) {
 export default function Purchase() {
   const { org, role, toast, refresh } = useApp();
   const [f, setF] = useState('open');
-  const [edit, setEdit] = useState(null);
+  // 584：从「未满足需求」带过来的型号 → 直接打开一张填好的新申请（只用一次）
+  const [edit, setEdit] = useState(() => { try { const x = sessionStorage.getItem('la9s.pr.seed'); if (x) { sessionStorage.removeItem('la9s.pr.seed'); return JSON.parse(x); } } catch { /* 读不了就算了 */ } return null; });
   const [adv, setAdv] = useState(null);
   const [po, setPo] = useState(null);
   const [offer, setOffer] = useState(null);

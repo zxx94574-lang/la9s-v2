@@ -213,7 +213,8 @@ function VoidedList({ rows }) {
       <Grid id="orders-void" table="deals" rows={rows} onRowClick={(d) => go('deal/' + d.id)} empty="没有作废的订单"
         rowActions={can(role, 'restore') ? [{ label: '↺ 恢复这张单', tone: '', run: async (d) => { try { await call(role, `select app.restore_deal($1)`, [d.id]); toast(`${d.biz_no} 已恢复为报价`); refresh(); } catch (er) { toast(friendlyError(er), 'err'); } } }] : undefined} columns={[
         { key: 'biz_no', label: '订单号', w: 150, render: (d) => <b><DealLink id={d.id} no={d.biz_no} /></b> },
-        { key: 'customer_name', label: '客户', w: 160 },
+        { key: 'customer_name', label: '客户', w: 230, value: (d) => [d.customer_name, d.customer_code, d.city, TIERS[d.tier]].filter(Boolean).join(' '),
+          render: (d) => <span className="cell2"><span className="cell2-a one"><CustLink id={d.customer_id} name={d.customer_name} /> {d.tier && <TierPill tier={d.tier} />}</span><span className="cell2-b">{[d.customer_code, d.city].filter(Boolean).join(' · ')}</span></span> },
         { key: 'updated_at', label: '作废时间', w: 130, render: (d) => dt(d.updated_at) },
         { key: 'reason', label: '原因', w: 160 },
       ]} />
@@ -232,21 +233,28 @@ function ShipmentsList({ from, to }) {
     { key: 'out_no', label: '出库单号', w: 150, render: (s) => <b className={s.voided_at ? 'strike' : ''}><span className="deal-link"><DocPeek kind="shipment" id={s.id} /><DealLink id={s.deal_id} no={s.out_no} peek={false} /></span></b> },
     { key: 'bl_no', label: 'BL 号', w: 190, render: (s) => (s.bl_no ? <DealLink id={s.deal_id} no={s.bl_no} /> : <span className="muted small">没生成</span>) },
     { key: 'shipped_at', label: '发货时间', w: 130, render: (s) => dt(s.shipped_at) },
-    { key: 'customer_name', label: '客户', w: 170, render: (s) => <><CustLink id={s.customer_id} name={s.customer_name} /> <span className="muted small">{s.city}</span></> },
-    { key: 'customer_code', label: '客户编码', w: 80 },
-    { key: 'models', label: '机型', w: 240, render: (s) => <span className="small" title={s.models || ''}>{s.models || ''}</span> },
-    { key: 'qty', label: '件数', w: 70, value: (s) => Number(s.qty), render: (s) => qty(s.qty) },
+    // 584 (575 的做法搬到这三个页签)：客户一格（名字 + 档位，下面编码 · 城市）、明细一格（N 型号 · N 件，下面机型）、状态一格（签收 + 发货文件）；并掉的列收在「已隐藏的列」
+    { key: 'customer_name', label: '客户', w: 230, value: (s) => [s.customer_name, s.customer_code, s.city, TIERS[s.tier]].filter(Boolean).join(' '),
+      render: (s) => <span className="cell2"><span className="cell2-a one"><CustLink id={s.customer_id} name={s.customer_name} /> <TierPill tier={s.tier} /></span><span className="cell2-b">{[s.customer_code, s.city].filter(Boolean).join(' · ')}</span></span> },
+    { key: 'customer_code', label: '客户编码', w: 80, hidden: true },
+    { key: 'city', label: '城市', w: 100, hidden: true },
+    { key: 'detail', label: '出库明细', w: 240, value: (s) => `${Number(s.model_n)} 型号 ${Number(s.qty)} 件 ${s.models || ''}`,
+      render: (s) => <span className="cell2" title={s.models || ''}><span className="cell2-a">{Number(s.model_n)} 型号 · <b>{qty(s.qty)}</b> 件</span><span className="cell2-b one">{s.models || ''}</span></span> },
+    { key: 'models', label: '机型', w: 240, hidden: true, render: (s) => <span className="small" title={s.models || ''}>{s.models || ''}</span> },
+    { key: 'qty', label: '件数', w: 70, hidden: true, value: (s) => Number(s.qty), render: (s) => qty(s.qty) },
     ...(price ? [{ key: 'amount', label: '金额', w: 110, value: (s) => Number(s.amount), render: (s) => money(s.amount, s.currency) }] : []),
-    { key: 'status', label: '状态', w: 100, value: st, render: (s) => <Pill tone={s.voided_at ? 'gray' : s.customer_received_at ? 'green' : 'amber'}>{st(s)}</Pill> },
-    { key: 'docs', label: '发货文件', w: 150, value: (s) => [s.bl_printed_at && 'BL 已打', s.signed_at && '已签字回传'].filter(Boolean).join(' · '),
+    { key: 'status', label: '状态', w: 150, value: (s) => [st(s), s.bl_printed_at && 'BL 已打', s.signed_at && '已签字回传'].filter(Boolean).join(' · '),
+      render: (s) => <span className="cell2"><span className="cell2-a"><Pill tone={s.voided_at ? 'gray' : s.customer_received_at ? 'green' : 'amber'}>{st(s)}</Pill></span>
+        {(s.bl_printed_at || s.signed_at) && <span className="cell2-b">{[s.bl_printed_at && 'BL 已打', s.signed_at && '签字已回传'].filter(Boolean).join(' · ')}</span>}</span> },
+    { key: 'docs', label: '发货文件', w: 150, hidden: true, value: (s) => [s.bl_printed_at && 'BL 已打', s.signed_at && '已签字回传'].filter(Boolean).join(' · '),
       render: (s) => <span className="row" style={{ gap: 4 }}>{s.bl_printed_at && <Pill tone="blue">BL 已打</Pill>}{s.signed_at && <Pill tone="green">签字回传</Pill>}</span> },
     { key: 'kingdee_status', label: '金蝶', w: 90, value: (s) => s.kingdee_status || '' },
     { key: 'biz_no', label: '订单号', w: 150, render: (s) => <DealLink id={s.deal_id} no={s.biz_no} /> },
   ];
   return (
     <div className="card">
-      <Grid id="shipments-all" table="shipments" mFirst={['customer_name', 'status', 'qty']} columns={cols} rows={data || []} onRowClick={(s) => go('deal/' + s.deal_id)} empty={data ? '这段时间没有出库' : '加载中…'}
-        foot={(rs) => ({ out_no: `合计 ${rs.length} 张`, qty: `${qty(rs.reduce((a, s) => a + Number(s.qty), 0))} 件`, amount: price ? money(rs.filter((s) => !s.voided_at).reduce((a, s) => a + Number(s.amount), 0)) : '' })} />
+      <Grid id="shipments-all2" table="shipments" mFirst={['customer_name', 'status', 'detail']} columns={cols} rows={data || []} onRowClick={(s) => go('deal/' + s.deal_id)} empty={data ? '这段时间没有出库' : '加载中…'}
+        foot={(rs) => ({ out_no: `合计 ${rs.length} 张`, detail: `${qty(rs.reduce((a, s) => a + Number(s.qty), 0))} 件`, qty: `${qty(rs.reduce((a, s) => a + Number(s.qty), 0))} 件`, amount: price ? money(rs.filter((s) => !s.voided_at).reduce((a, s) => a + Number(s.amount), 0)) : '' })} />
       <div className="card-b hint">像飞书表格一样：点表头的漏斗按客户、单号、BL 号、机型、状态筛；点一行进订单，BL 打印和签收照片在订单的「出库记录」里。</div>
     </div>
   );

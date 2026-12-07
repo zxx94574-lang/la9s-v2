@@ -91,8 +91,12 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
     { key: 'iq_no', label: '询单号', w: 130, mono: true },
     { key: 'status', label: '状态', w: 100, value: (i) => INQ_STATUS[i.status][0], render: (i) => <Pill tone={INQ_STATUS[i.status][1]}>{INQ_STATUS[i.status][0]}</Pill> },
     { key: 'source', label: '谁建的', w: 110, value: (i) => (i.visit_id ? '拜访' : i.hotline_call_id ? '回访' : INQ_SOURCE[i.source][0]), render: (i) => <><Pill tone={INQ_SOURCE[i.source][1]}>{INQ_SOURCE[i.source][0]}</Pill>{i.visit_id ? <span className="small muted"> · 拜访</span> : i.hotline_call_id ? <span className="small muted"> · 回访</span> : null}</> },
-    { key: 'who', label: '客户', w: 200, value: whoOf, render: (i) => (i.customer_id ? <><CustLink id={i.customer_id} name={i.customer_name} /> <span className="small muted">{i.code || i.temp_code}</span></> : <span>{whoOf(i)} <span className="small muted">{i.guest_info?.phone ? fmtPhone(i.guest_info.phone) : ''}</span></span>) },
-    { key: 'lines', label: '要什么', w: 130, value: (i) => (i.lines || []).length, render: (i) => `${(i.lines || []).length} 个型号 · ${qty((i.lines || []).reduce((a, l) => a + N(l.qty), 0))} 片` },
+    { key: 'who', label: '客户', w: 220, value: whoOf, render: (i) => (i.customer_id
+      ? <span className="cell2"><span className="cell2-a one"><CustLink id={i.customer_id} name={i.customer_name} /> {i.tier && <TierPill tier={i.tier} />}</span><span className="cell2-b">{[i.code || i.temp_code, i.cust_status === 'prospect' ? '潜客' : null].filter(Boolean).join(' · ')}</span></span>
+      : <span className="cell2"><span className="cell2-a one">{whoOf(i)}</span><span className="cell2-b">{i.guest_info?.phone ? fmtPhone(i.guest_info.phone) : '游客'}</span></span>) },
+    { key: 'lines', label: '要什么', w: 200, value: (i) => (i.lines || []).map((l) => l.model || l.req_model || '').join(' '),
+      render: (i) => { const ms = (i.lines || []).map((l) => l.model || l.req_model).filter(Boolean).join(' / ');
+        return <span className="cell2" title={ms}><span className="cell2-a">{(i.lines || []).length} 型号 · <b>{qty((i.lines || []).reduce((a, l) => a + N(l.qty), 0))}</b> 片</span>{ms && <span className="cell2-b one">{ms}</span>}</span>; } },
     { key: 'owner_name', label: '跟单销售', w: 100, render: (i) => (i.owner_employee_id ? <EmpLink id={i.owner_employee_id} name={i.owner_name} /> : <span className="muted">—</span>) },
     { key: 'created_at', label: '什么时候', w: 130, render: (i) => dt(i.created_at) },
     { key: 'biz_no', label: '订单', w: 140, render: (i) => (i.deal_id ? <DealLink id={i.deal_id} no={i.biz_no} /> : '') },

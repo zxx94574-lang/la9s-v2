@@ -1,0 +1,137 @@
+// 592 (12-07 Frank，照 591 的规矩把老功能补齐)：跨岗位 / 跨板块的事，「我的待办」、对应页面顶上、侧栏红块 / 🔔 三处用同一个来源，做完三处一起消。
+// 这里是那个来源：一句查询数出每件事有几条（原来只在待办页里查），LINES 写明每件事归哪个侧栏入口、点了去哪一页、哪些岗位看得到。
+// 新加一种「数得出来的待办」：查询里加一个数 → LINES 加一行，三处自动都有。
+import React, { useEffect } from 'react';
+import { q, call } from '../db/client.js';
+import * as Q from '../db/queries.js';
+import { useApp, useData, Pill } from './ui.jsx';
+import { DealLink } from './Archives.jsx';
+import { hasAny, roleSet } from '../lib/domain.js';
+import { dt, dDate, today } from '../lib/format.js';
+
+const L3 = ['admin', 'manager', 'sales_manager'];
+// k = 查询里的名字；slot = 「⚙ 归谁」里的名字（中方改了归谁，这里跟着变）；hub = 侧栏哪个入口；to = 点了去哪页；sec = 待办里放哪一段
+export const LINES = [
+  { k: 'returns', slot: 'returns', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'finance'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张退货没走完（等对清 / 等中方确认 / 等检验）` },
+  { k: 'approvals', slot: 'approvals', roles: ['admin'], hub: 'orders', to: 'todo', sec: 'red', text: (n) => `${n} 张订单等中方批` },
+  { k: 'guest_new', slot: 'guest', roles: ['hotline', 'manager', 'admin', 'sales_manager'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张游客询价还没跟进` },
+  { k: 'cash', slot: 'cash', roles: ['admin'], hub: 'receipts', to: 'cash', sec: 'red', text: (n) => `资金账户 ${n} 笔要处理（认领到账 / 确认交款 / 批支出）` },
+  { k: 'notices', slot: 'paynotice', roles: ['hotline', 'finance'], hub: 'receipts', to: 'cash', sec: 'amber', text: (n) => `${n} 笔「客户说付了」还没对上到账` },
+  { k: 'open_items', slot: 'open_items', roles: ['admin', 'finance'], hub: 'receipts', to: 'ar', sec: 'red', own: true, text: (n) => `${n} 件事没了结（签收 / 差异 / 收款 / 多付）· 在「应收与催账 → 没了结的事」` },
+  { k: 'pw_changed', slot: 'pw', roles: ['admin'], hub: 'customers', to: 'customers', sec: 'red', text: (n) => `${n} 个客户改了下单密码，确认是不是本人` },
+  { k: 'follow', slot: 'follow', roles: ['hotline', 'sales', 'manager'], hub: 'hotline', to: 'hotline', sec: 'amber', text: (n) => `今天要回访 ${n} 位客户` },
+  { k: 'fob_release', slot: 'fob_release', roles: ['admin'], hub: 'fob', to: 'fob', sec: 'red', text: (n) => `${n} 个 FOB 已到货，等决定放货` },
+  { k: 'fob_price', slot: 'fob_price', roles: ['admin'], hub: 'fob', to: 'fob', sec: 'amber', text: (n) => `${n} 个 FOB 申请等定价` },
+  { k: 'pr_new', slot: 'pr', roles: ['manager', 'finance'], hub: 'replenish', to: 'purchase', sec: 'amber', text: (n) => `${n} 张采购 / 物资申请还没下单` },
+  { k: 'pr_eta', slot: 'pr', roles: ['manager', 'finance'], hub: 'replenish', to: 'purchase', sec: 'amber', text: (n) => `${n} 张采购 / 物资申请 5 天内到或已过期` },
+  { k: 'cn_offer', slot: 'cn_offer', roles: ['cn_business'], hub: 'replenish', to: 'purchase', sec: 'amber', text: (n) => `${n} 张备货申请等你回复（能给多少 / 单价 / 哪天发）` },
+  { k: 'po_eta', slot: 'po_eta', roles: ['manager', 'cn_support'], hub: 'replenish', to: 'po', sec: 'amber', text: (n) => `${n} 张采购单快到港 / 已过预计到港，还没收完` },
+  { k: 'cn_unpaid', slot: 'cn_pay', roles: ['cn_finance'], hub: 'cnfin', to: 'cnfin', sec: 'amber', text: (n) => `${n} 张采购单货款还没付清` },
+  { k: 'decide_n', slot: 'decide', roles: ['admin'], hub: 'rules', to: 'decisions', sec: 'amber', text: (n) => `${n} 件事等你批（审批）` },
+  { k: 'kd', slot: 'kd', roles: ['finance'], hub: 'kingdee', to: 'kingdee', sec: 'amber', text: (n) => `还没录金蝶 ${n} 张` },
+  { k: 'kd_recon', slot: 'kd_recon', roles: ['finance'], hub: 'kingdee', to: 'kingdee', sec: 'amber', text: (n) => `对账查出金蝶要改 ${n} 条（金蝶同步 → 飞书 / 金蝶对账；改完把结论换成「已调平」）` },
+  { k: 'grn_ready', slot: 'kd', roles: ['finance'], hub: 'kingdee', to: 'kingdee', sec: 'amber', text: (n) => `${n} 张收货单要录金蝶采购入库` },
+  { k: 'kd_audit', slot: 'kd_audit', roles: ['manager', 'finance'], hub: 'kingdee', to: 'kingdee', sec: 'green', text: (n) => `${n} 张金蝶单已提交，等审核` },
+];
+
+const COUNTS = `select
+  (select count(*) from app.customers c where c.org_id = $1 and exists (select 1 from app.hotline_calls h where h.customer_id = c.id and h.next_follow_on <= current_date
+     and h.at = (select max(at) from app.hotline_calls where customer_id = c.id and line = h.line))) as follow,
+  (select count(*) from app.cash_moves m where m.org_id = $1 and m.status in ('unclaimed','pending','unexplained')) as cash,
+  (select count(*) from app.payment_notices n where n.org_id = $1 and n.status = 'open') as notices,
+  (select count(*) from app.v_fob f where f.org_id = $1 and f.status = 'applied' and f.unpriced > 0) as fob_price,
+  (select count(*) from app.v_fob f where f.org_id = $1 and f.status = 'arrived') as fob_release,
+  (select count(*) from app.kingdee_outbox k where k.org_id = $1 and k.status = 'ready') as kd_ready,
+  (select count(*) from app.kingdee_outbox k where k.org_id = $1 and k.status = 'submitted') as kd_audit,
+  (select count(*) from app.deals d where d.org_id = $1 and d.approval = 'pending' and d.status = 'quoted') as approvals,
+  (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status in ('ordered','shipped') and r.eta is not null and r.eta <= current_date + 5) as pr_eta,
+  (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status = 'submitted') as pr_new,
+  (select count(*) from app.purchase_orders po where po.org_id = $1 and po.status = 'open' and po.eta is not null
+     and po.eta <= current_date + coalesce((select nullif(value->>'remind_days', '')::int from app.org_settings where org_id = $1 and key = 'po_rules'), 7)
+     and exists (select 1 from app.po_lines l where l.po_id = po.id and l.qty_received + l.closed_qty < l.qty)) as po_eta,
+  (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status in ('submitted','draft') and r.offered_at is null and r.kind <> 'supplies') as cn_offer,
+  (select count(*) from app.v_po_ledger g where g.org_id = $1 and g.goods_cny > g.paid_cny + 0.5) as cn_unpaid,
+  (select count(*) from app.po_receipts g where g.org_id = $1 and g.kd_status = 'ready') as grn_ready,
+  (select count(*) from app.account_events e join app.customer_accounts a on a.id = e.account_id where a.org_id = $1 and e.kind = 'pw_changed' and e.acked_at is null) as pw_changed,
+  (select count(*) from app.deals d where d.org_id = $1 and d.source = 'guest' and d.status = 'quoted') as guest_new,
+  (select count(*) from app.decisions x where x.org_id = $1 and x.status = 'pending' and x.mode = 'approve' and app.decision_can_decide(x)) as decide_n`;
+
+// 同一刻（同一个 tick）不管几处在用，只查一遍
+let memo = { key: '', p: null };
+const one = (sql, org) => q(sql, [org]).then((r) => r[0] || {}).catch(() => ({}));
+function load(org, role, tick) {
+  const key = org + '|' + role + '|' + tick;
+  if (memo.key !== key) {
+    memo = { key, p: Promise.all([
+      one(COUNTS, org),
+      one(`select count(*)::int as kd from app.v_kingdee_all where org_id = $1 and state = 'todo'`, org),
+      one(`select count(*)::int as kd_recon from app.recon_marks where org_id = $1 and verdict like '金蝶要改%'`, org),
+      one(`select count(*)::int as returns from app.v_open_returns where org_id = $1`, org),
+      // 没了结的事只有中方 / 财务 / 销售这几类岗位查得到；别的岗位不发这句（服务器会拒）
+      !hasAny(role, ['admin', 'finance']) ? Promise.resolve({}) : call(role, `select count(*)::int as open_items from app.ar_open_items($1) x where x.kind not like 'return%' and x.kind <> 'no_statement'`, [org]).then((r) => r[0] || {}).catch(() => ({})),
+      one(`select value from app.org_settings where org_id = $1 and key = 'todo_route'`, org),
+    ]).then(([a, b, c, d, e, r]) => ({ n: { ...a, ...b, ...c, ...d, ...e }, route: r.value || {} })) };
+  }
+  return memo.p;
+}
+
+// → { raw: 每件事几条, list: 这个岗位看得到、且有事的行, byHub: 侧栏入口 → { n, tip }, total }
+export function useModTodo() {
+  const { org, role, tick } = useApp();
+  const { data } = useData(() => (org ? load(org, role, tick) : Promise.resolve(null)), [org, role, tick]);
+  const raw = data?.n || {}; const route = data?.route || {};
+  const mine = (l) => (route[l.slot] || l.roles).some((r) => roleSet(role).includes(r));
+  const list = LINES.map((l) => ({ ...l, n: Number(raw[l.k] || 0) })).filter((l) => l.n > 0 && mine(l)).map((l) => ({ ...l, label: l.text(l.n) }));
+  const byHub = {};
+  for (const l of list) { const h = byHub[l.hub] || (byHub[l.hub] = { n: 0, tip: [] }); h.n += l.n; h.tip.push(l.label); }
+  return { raw, list, byHub, total: list.reduce((a, l) => a + l.n, 0), ready: !!data };
+}
+
+// 退货没走完：一张一行（待办和订单总览顶上用的是这同一份）
+export function OpenReturns() {
+  const { org, role, tick } = useApp();
+  const { data } = useData(() => q(Q.openReturns, [org]), [org, tick]);
+  if (!data?.length || !hasAny(role, ['admin', 'manager', 'sales_manager', 'hotline', 'finance'])) return null;
+  const P = { decide: ['退货等中方确认', 'amber'], inspect: ['退货待检验（好货 / 坏货）', 'amber'], reconcile: ['退货待和客户对账', 'blue'] };
+  // 0113: 当天 = 收到退货那天 (原则上不认的 = 中方认的那天); 中方确认拖过一天也红
+  const base = (r) => (r.exc ? r.decided_at : r.requested_at);
+  return data.map((r) => (
+    <div key={r.id} className="row between todo-row" style={{ cursor: 'default' }}>
+      <div className="stack" style={{ gap: 3, minWidth: 0 }}>
+        <div><span className="pill red">↩ 退货没走完</span> <b style={{ fontSize: 15 }}>{r.customer_name}</b></div>
+        <div className="small muted"><DealLink id={r.deal_id} no={r.rt_no} /> · 原单 {r.biz_no} · 收货 {r.received_at ? dt(r.received_at) : dt(r.requested_at)}</div>
+      </div>
+      {r.pending === 'reconcile' && base(r) ? (dDate(base(r)) < today() ? <Pill tone="red">超过当天没对账 · 这位客户出不了货</Pill> : <Pill tone="amber">今天要跟客户对清（要凭证）</Pill>)
+        : r.pending === 'decide' ? (dDate(r.reconciled_at || r.requested_at) < today() ? <Pill tone="red">{r.exc && !r.reconciled_at ? '原则上不认 · 等中方定，已过一天' : '客户已认 · 等中方确认，已过一天'}</Pill> : <Pill tone="amber">{r.exc && !r.reconciled_at ? '原则上不认 · 等中方定' : '客户已认 · 等中方确认'}</Pill>)
+        : <Pill tone={P[r.pending]?.[1] || 'gray'}>{P[r.pending]?.[0] || r.pending}</Pill>}
+    </div>));
+}
+
+const TONE = { red: 'red', amber: 'amber', green: 'green' };
+// 待办里的一行 / 页面顶上的一行：同一个样子
+export function ModLine({ l, go, here, tag }) {
+  return (
+    <div className="row between todo-row" onClick={here ? undefined : () => { if (l.k === 'open_items') { try { sessionStorage.setItem('la9s.ar.tab', 'open'); } catch { /* 存不了就算了 */ } } go(l.to); }} style={here ? { cursor: 'default' } : undefined}>
+      <div>{tag && <><span className={`pill ${TONE[l.sec]}`}>{l.sec === 'red' ? '要处理' : l.sec === 'amber' ? '进行中' : '留意'}</span> </>}<b>{l.label}</b></div>
+      {!here && <span className="muted">›</span>}
+    </div>);
+}
+
+// 页面顶上那一块：这个侧栏入口下面有事才出现（没事 .xmod:empty 自动不占地方）
+export function ModTodo({ hub, page, go }) {
+  const { list } = useModTodo();
+  const rows = list.filter((l) => l.hub === hub && !(page === 'decisions' && l.k === 'decide_n'));   // 审批页自己就是那张清单，不重复
+  if (!rows.length) return null;
+  return (
+    <div className="xmod">
+      {rows.map((l) => (l.k === 'returns' ? <OpenReturns key={l.k} /> : <ModLine key={l.k} l={l} go={go} here={l.to === page && l.k !== 'open_items'} tag />))}
+    </div>);
+}
+
+// App 里数侧栏红块 / 🔔 用（App 自己在 Provider 外面，用不了 useApp）
+export function ModCount({ onN }) {
+  const { byHub, total } = useModTodo();
+  const sig = JSON.stringify(byHub) + total;
+  useEffect(() => { onN({ byHub, total }); }, [sig]);   // eslint-disable-line react-hooks/exhaustive-deps
+  return null;
+}

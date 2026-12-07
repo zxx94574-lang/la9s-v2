@@ -296,7 +296,7 @@ from app.deal_lines l join app.deals d on d.id = l.deal_id
 left join app.products p on p.id = l.product_id left join app.categories cat on cat.id = coalesce(p.category_id, l.req_category_id)
 where d.org_id = $1 and d.kind = 'normal' and d.created_at >= $2::date and d.created_at < ($3::date + 1)`;
 export const voidedDeals = `
-select d.id, d.biz_no, d.updated_at, c.name as customer_name, c.code as customer_code,
+select d.id, d.biz_no, d.updated_at, c.id as customer_id, c.tier, c.city, c.name as customer_name, coalesce(c.code, c.temp_code) as customer_code,
   (select e.detail->>'reason' from app.deal_events e where e.deal_id = d.id and e.action = 'cancelled' order by e.at desc limit 1) as reason
 from app.deals d join app.customers c on c.id = d.customer_id where d.org_id = $1 and d.status = 'cancelled' order by d.updated_at desc`;
 
@@ -685,8 +685,9 @@ export const orgFileData = `select data, mime, name from app.org_files where org
 // 出库单总表 (Frank 11-07: 任何列都能筛 —— 客户 / 单号 / BL 号 / 机型 / 状态)
 export const shipmentsAll = `
 select s.id, s.out_no, s.bl_no, s.shipped_at, s.method, s.contact_phone, s.address, s.amount, s.voided_at, s.customer_received_at, s.signed_at, s.bl_printed_at,
-  d.id as deal_id, d.biz_no, d.currency, c.name as customer_name, coalesce(c.code, c.temp_code) as customer_code, c.city,
+  d.id as deal_id, d.biz_no, d.currency, c.id as customer_id, c.tier, c.name as customer_name, coalesce(c.code, c.temp_code) as customer_code, c.city,
   (select coalesce(sum(qty),0) from app.shipment_lines sl where sl.shipment_id = s.id) as qty,
+  (select count(distinct sl.deal_line_id) from app.shipment_lines sl where sl.shipment_id = s.id) as model_n,
   (select string_agg(distinct coalesce(p.model, l.req_model), ' / ') from app.shipment_lines sl join app.deal_lines l on l.id = sl.deal_line_id left join app.products p on p.id = l.product_id where sl.shipment_id = s.id) as models,
   k.status as kingdee_status
 from app.shipments s join app.deals d on d.id = s.deal_id join app.customers c on c.id = d.customer_id left join app.kingdee_outbox k on k.shipment_id = s.id

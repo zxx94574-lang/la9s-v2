@@ -364,16 +364,21 @@ function Payroll({ staff, opts }) {
   const [profile, setProfile] = useState(null);     // 点名字 → 完整档案
   const [attOf, setAttOf] = useState(null);         // 点打卡情况 → 该员工本月打卡明细
   const [ack, setAck] = useState(false);
+  const [loanAsk, setLoanAsk] = useState(null);     // 584：点「扣借款」那一格 → 填这个月从工资里扣多少
   const { data } = useData(async () => {
-    const [months, head, lines, comm, rate, srate, llm, ano] = await Promise.all([q(Q.payrollMonths, [org]), q(Q.payrollHeader, [org, month + '-01']), q(Q.payroll, [org, month + '-01']),
+    const [months, head, lines, comm, rate, srate, llm, ano, loans] = await Promise.all([q(Q.payrollMonths, [org]), q(Q.payrollHeader, [org, month + '-01']), q(Q.payroll, [org, month + '-01']),
       q(`select employee_id, count(*) filter (where not voided)::int as ok_n, coalesce(sum(pieces) filter (where not voided), 0)::int as ok_pcs, count(*) filter (where voided)::int as void_n, coalesce(sum(pieces) filter (where voided), 0)::int as void_pcs
          from app.v_wh_commission where org_id = $1 and month = $2 group by employee_id`, [org, month]).catch(() => []),
       q(`select value from app.org_settings where org_id = $1 and key = 'wh_commission'`, [org]).catch(() => []),
       q(`select value from app.org_settings where org_id = $1 and key = 'sales_comm'`, [org]).catch(() => []),
       call(role, `select * from app.long_leave_month($1,$2)`, [org, month + '-01']).catch(() => []),
-      call(role, `select employee_id, late, missing from app.attendance_anomalies($1,$2,($2::date + interval '1 month - 1 day')::date)`, [org, month + '-01']).catch(() => [])]);
+      call(role, `select employee_id, late, missing from app.attendance_anomalies($1,$2,($2::date + interval '1 month - 1 day')::date)`, [org, month + '-01']).catch(() => []),
+      // 584：扣借款 —— 每人还欠多少借款、这个月工资里已经扣了多少（只有中方 / 财务读得到；别人这一列是空的）
+      call(role, `select l.employee_id, sum(case when l.kind = 'lend' then l.amount else -l.amount end) as bal,
+          coalesce(sum(l.amount) filter (where l.kind = 'repay_payroll' and l.payroll_month = date_trunc('month', $2::date)::date), 0) as ded
+        from app.staff_loans l where l.org_id = $1 group by l.employee_id`, [org, month + '-01']).catch(() => [])]);
     // 仓库提成 (Frank 11-12): 正确出货每片 N XOF (设置里可调, 默认 5); 出错被记责任的那张单整单提成取消
-    return { months, head: head[0] || null, lines, ll: Object.fromEntries((llm || []).map((x) => [x.employee_id, x])), ano: Object.fromEntries((ano || []).map((x) => [x.employee_id, x])), comm: Object.fromEntries(comm.map((c) => [c.employee_id, c])), rate: Number(rate[0]?.value?.per_piece ?? 5), srate: Number(srate[0]?.value?.per_piece ?? 17) };
+    return { months, head: head[0] || null, lines, loans: Object.fromEntries((loans || []).map((x) => [x.employee_id, { bal: Number(x.bal || 0), ded: Number(x.ded || 0) }])), ll: Object.fromEntries((llm || []).map((x) => [x.employee_id, x])), ano: Object.fromEntries((ano || []).map((x) => [x.employee_id, x])), comm: Object.fromEntries(comm.map((c) => [c.employee_id, c])), rate: Number(rate[0]?.value?.per_piece ?? 5), srate: Number(srate[0]?.value?.per_piece ?? 17) };
   }, [org, month]);
   const byEmp = useMemo(() => Object.fromEntries(staff.map((e) => [e.id, e])), [staff]);
   // 11-27 自查: 本月草稿的「实到工作日」是建单那天的默认值 (满勤 25), 不点「按打卡重算」就一直是错的, 和灰字说的「按打卡自动算」对不上.
@@ -398,6 +403,7 @@ function Payroll({ staff, opts }) {
   const dev = (v, auto) => { if (auto == null) return null; const a = N(auto), x = N(v); if (a === 0 ? x === 0 : Math.abs(x - a) / a <= 0.1) return null; return a; };
   const withDev = (k, autoK, fmt) => (l) => { const a = dev(l[k], l[autoK]); return <span className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>{fmt(l[k])}{a != null && <Pill tone="red" title={`自动算出来是 ${fmt(a)}，手改偏差超过 10%`}>自动 {fmt(a)}</Pill>}</span>; };
   const emp = (l) => byEmp[l.employee_id] || {};
+  const loanOf = (l) => data.loans?.[l.employee_id] || { bal: 0, ded: 0 };
   const verdict = (l) => {
     const x = data.ll?.[l.employee_id];
     if (x && x.paid_days > 0) return ['amber', `${x.kinds || '休假'} · 带薪 ${x.paid_days} 天`, `这个月在批准的长假里：带薪 ${x.paid_days} 个工作日已经算进「到岗」，底薪照发${x.unpaid_days ? `；另有不带薪 ${x.unpaid_days} 个工作日不算出勤` : ''}`];
@@ -443,7 +449,15 @@ function Payroll({ staff, opts }) {
           {v || l.kpi_pay_auto != null ? <b className={v < 0 ? 'red-t' : ''}>{v > 0 ? '+' : ''}{money(v)}</b> : ''}{a != null && <Pill tone="amber">自动 {money(a)}</Pill>}</span>; } },
     { key: 'prime_team', label: '团队奖金', w: 90, type: 'money', value: (l) => N(l.prime_team), edit: editNum('prime_team'), render: (l) => money(l.prime_team) },
     { key: 'cnps', label: '社保（公司交）', w: 110, type: 'money', value: (l) => N(l.cnps), edit: editNum('cnps'), render: (l) => money(l.cnps) },
-    { key: 'deduction', label: '扣款', w: 90, type: 'money', value: (l) => N(l.deduction), edit: editNum('deduction'), render: (l) => money(l.deduction) },
+    // 584（564 五补）：扣借款单独一列。扣的钱已经算在「扣款」里（实发少这么多），这一列只说明扣款里有多少是还借款；扣款不能改得比它小
+    { key: 'loan_ded', label: '扣借款', w: 130, type: 'money', value: (l) => loanOf(l).ded,
+      render: (l) => { const x = loanOf(l); if (!x.bal && !x.ded) return '';
+        return <span className="row" style={{ gap: 6, justifyContent: 'flex-end', flexWrap: 'nowrap' }}>{x.ded > 0 && <b>{money(x.ded)}</b>}
+          {x.bal > 0 ? (admin && draft ? <button type="button" className="linkbtn small" title={`他还欠借款 ${money(x.bal)}，点这里从这个月工资里扣`} onClick={(e) => { e.stopPropagation(); setLoanAsk({ l, amount: '' }); }}>还欠 {money(x.bal)} · 扣</button> : <span className="muted small">还欠 {money(x.bal)}</span>) : <Pill tone="green">还清</Pill>}</span>; } },
+    { key: 'deduction', label: '扣款', w: 90, type: 'money', value: (l) => N(l.deduction),
+      edit: (l) => (draft ? { type: 'number', value: String(N(l.deduction)), onChange: (v, m) => { const n = v.replace(/[^\d.]/g, '') || '0'; const d = loanOf(l).ded;
+        if (N(n) < d) { toast(`扣款里有 ${money(d)} 是这个月扣的借款，不能改得比它小`, 'err'); refresh(); return; } saveLine(l.employee_id, { deduction: n }, m); } } : null),
+      render: (l) => { const d = loanOf(l).ded; return <span title={d > 0 ? `其中 ${money(d)} 是扣借款` : undefined}>{money(l.deduction)}{d > 0 && <span className="muted small"> 含借款</span>}</span>; } },
     { key: 'net', label: '实发工资', w: 120, type: 'money', value: net, render: (l) => <b>{money(net(l))}</b> },
     { key: 'cost', label: '公司成本', w: 110, type: 'money', value: cost, render: (l) => money(cost(l)) },
     { key: 'note', label: '备注', w: 160, value: (l) => l.note || '', edit: (l) => (draft ? { type: 'text', value: l.note || '', onChange: (v, m) => saveLine(l.employee_id, { note: v }, m) } : null) },
@@ -503,7 +517,7 @@ function Payroll({ staff, opts }) {
             <div className="small muted" style={{ maxWidth: 420 }}>基本工资 = 月薪 ÷ {h.days_base} × 实到工作日；实到工作日按打卡自动算{isCur ? '（本月还没结束，是到今天为止的）' : ''}，可手改，偏差超 10% 标红。社保公司承担，不进实发。</div>
           </div>
           <Grid id="payroll3" table="payroll" columns={cols} rows={lines} rowKey={(l) => l.employee_id} empty="这个月没有人" onSelChange={(rs) => setSelRows(rs)}
-            foot={(rs) => ({ snap_name: `${rs.length} 人`, base: money(tot(fixe)), net: money(tot(net)), cnps: money(tot((l) => N(l.cnps))), cost: money(tot(cost)) })}
+            foot={(rs) => ({ snap_name: `${rs.length} 人`, base: money(tot(fixe)), net: money(tot(net)), cnps: money(tot((l) => N(l.cnps))), cost: money(tot(cost)), loan_ded: tot((l) => loanOf(l).ded) ? money(tot((l) => loanOf(l).ded)) : '' })}
             tools={<>
               <select className="in" style={{ maxWidth: 160 }} value={dept} onChange={(e) => setDept(e.target.value)}><option value="">全部部门</option>{opts.departments.map((d) => <option key={d.v} value={d.v}>{d.l}</option>)}</select>
               {draft && selRows.length > 0 && <button type="button" className="btn sm" onClick={dropSel}>从本月去掉 {new Set(selRows.map((l) => l.employee_id)).size} 人</button>}
@@ -534,6 +548,18 @@ function Payroll({ staff, opts }) {
           </div>
         </Modal>)}
       {profile && <EmpModal e={profile} opts={opts} onClose={() => setProfile(null)} />}
+      {loanAsk && (() => { const x = loanOf(loanAsk.l); const amt = N(loanAsk.amount); const name = loanAsk.l.short_name || loanAsk.l.snap_name; const bad = !(amt > 0) ? '填金额' : amt > x.bal ? `他只欠 ${money(x.bal)}` : amt > net(loanAsk.l) ? `比他这个月实发（${money(net(loanAsk.l))}）还多` : '';
+        return (
+          <Modal title={`${month} 工资里扣 ${name} 的借款`} risk="yellow" onClose={() => setLoanAsk(null)}
+            footer={<><span className="grow" /><button type="button" className="btn" onClick={() => setLoanAsk(null)}>不扣</button>
+              <button type="button" className="btn primary" disabled={!!bad} title={bad} onClick={async () => { if (await run(`已从 ${name} 的工资里扣 ${money(amt)}`, `select app.repay_staff_payroll($1,$2,$3,$4,$5)`, [org, month + '-01', loanAsk.l.employee_id, amt, null])) setLoanAsk(null); }}>确认扣 {amt > 0 ? money(amt) : ''}</button></>}>
+            <div className="stack">
+              <div className="small">他现在欠公司借款 <b>{money(x.bal)}</b>{x.ded > 0 && <>，这个月已经扣过 <b>{money(x.ded)}</b></>}。这个月实发 <b>{money(net(loanAsk.l))}</b>。</div>
+              <FRow label="这次扣多少" req><input className="in" inputMode="numeric" autoFocus value={loanAsk.amount} placeholder={`最多 ${money(Math.min(x.bal, Math.max(0, net(loanAsk.l))))}`} onChange={(e) => setLoanAsk({ ...loanAsk, amount: e.target.value.replace(/[^\d]/g, '') })} /></FRow>
+              {amt > 0 && !bad && <div className="small" style={{ background: '#fffaf0', border: '1px solid #f0d9a8', borderRadius: 8, padding: '8px 10px' }}>确认后：实发 {money(net(loanAsk.l))} → <b>{money(net(loanAsk.l) - amt)}</b>；他欠的借款 {money(x.bal)} → <b>{money(x.bal - amt)}</b>；公司账户不另记流水（少发的工资就是还的钱）。<b>撤不回</b>，扣错了只能在「资金账户 → 往来」再借给他一笔冲掉。</div>}
+              {bad && amt > 0 && <div className="small red-t">{bad}</div>}
+            </div>
+          </Modal>); })()}
       {attOf && <AttendanceDrawer line={attOf} month={month} draft={draft} onClose={() => setAttOf(null)} onApply={async () => { if (await run(`已按打卡更新 ${attOf.short_name || attOf.snap_name} 的实到工作日`, `select app.payroll_refresh_auto($1,$2,$3)`, [org, month + '-01', [attOf.employee_id]])) setAttOf(null); }} />}
       {unconfirm && h && <UnconfirmModal label={label} onClose={() => setUnconfirm(false)} onGo={(reason) => run(`${label}已撤回确认，可以再改；记录里留了原因`, `select app.payroll_unconfirm($1,$2,$3)`, [org, month + '-01', reason]).then((ok) => ok && setUnconfirm(false))} />}
     </div>

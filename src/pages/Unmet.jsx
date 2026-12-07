@@ -1,14 +1,15 @@
 import React, { useMemo, useState } from 'react';
 import { q } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData } from '../components/ui.jsx';
+import { useApp, useData, Info } from '../components/ui.jsx';
+import { can } from '../lib/domain.js';
 import Grid from '../components/Grid.jsx';
 import { qty, dDate } from '../lib/format.js';
 import { ModelLink, CustLink, EmpLink, DealLink } from '../components/Archives.jsx';
 import { WantsBoard } from '../components/Wants.jsx';
 
 export default function Unmet() {
-  const { org, go } = useApp();
+  const { org, go, role } = useApp();
   const { data } = useData(() => q(Q.unmet, [org]), [org]);
   const [kind, setKind] = useState('wants');
   const rows = (data || []).filter((r) => r.kind === kind);
@@ -18,10 +19,19 @@ export default function Unmet() {
     for (const r of rows) {
       const k = `${r.category}|${r.model}`;
       const x = m.get(k) || { key: k, category: r.category, model: r.model, qty: 0, customers: new Set(), times: 0 };
-      x.qty += Number(r.qty_unmet); x.customers.add(r.customer_name); x.times++; m.set(k, x);
+      x.qty += Number(r.qty_unmet); if (r.product_id) x.product_id = r.product_id; x.customers.add(r.customer_name); x.times++; m.set(k, x);
     }
     return [...m.values()].sort((a, b) => b.qty - a.qty);
   }, [rows]);
+  // 584：缺口 → 备货申请。不新做一套：把选的型号带进「新采购 / 物资申请」那张表，数量先填缺口数，人核对（改数量 / 删行）后再提交
+  const canPr = can(role, 'purchase_request');
+  const toPr = (list) => {
+    const d = new Date(); const md = `${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    const seed = { title: `${kind === 'no_code' ? '客户要的新型号' : '缺口补货'} ${md}`, kind: 'stock',
+      lines: list.map((x) => ({ ...(x.product_id ? { product_id: x.product_id } : {}), item: x.model, spec: [x.category, kind === 'no_code' ? '没建档' : null, `${x.customers.size} 位客户问过 ${x.times} 次`].filter(Boolean).join(' · '), qty: String(x.qty) })) };
+    try { sessionStorage.setItem('la9s.pr.seed', JSON.stringify(seed)); } catch { /* 存不了就算了 */ }
+    go('purchase');
+  };
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Demande non satisfaite</div><h1>未满足需求</h1>
@@ -34,8 +44,9 @@ export default function Unmet() {
       </div>
       {kind === 'wants' ? <WantsBoard /> : <>
       <div className="card">
-        <div className="card-h"><h2>按型号汇总</h2></div>
-        <Grid id={'unmet-sum-' + kind} rowKey={(r) => r.key} rows={summary} columns={[
+        <div className="card-h"><h2>按型号汇总 {canPr && <Info>要补货：点右边「全部带进备货申请」，或在某一行上点「带进备货申请」。会打开一张新的备货申请，数量先填缺口数，你核对、改数量、删掉不要的，再提交。提交前什么都不会发生。</Info>}</h2>
+          {canPr && summary.length > 0 && <button type="button" className="btn sm primary" onClick={() => toPr(summary)}>全部带进备货申请（{summary.length} 个型号）</button>}</div>
+        <Grid id={'unmet-sum-' + kind} rowKey={(r) => r.key} rows={summary} rowActions={canPr ? [{ label: '带进备货申请', run: (r) => toPr([r]) }] : undefined} columns={[
           { key: 'category', label: '种类', w: 100 }, { key: 'model', label: '型号', w: 120, render: (r) => <b>{r.model}</b> },
           { key: 'qty', label: '缺口数量', w: 90, render: (r) => <b>{qty(r.qty)}</b> }, { key: 'times', label: '被问次数', w: 80 },
           { key: 'customers', label: '哪些客户要', w: 260, render: (r) => [...r.customers].join('、') },
