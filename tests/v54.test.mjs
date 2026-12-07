@@ -110,3 +110,13 @@ test('盘点加 / 减（0145）：备注必填、不能减到负数、别人录�
   const l = await t.one(`select qty, note from app.count_lines where id = $1`, [line]);
   assert.equal(l.qty, 115); assert.match(l.note, /\+20 在别处找到同型号，拿过来了；-5 数错了/);
 });
+
+test('物料档案改编码 / 金蝶名称（0146）：只中方；编码不能重、不能空', async () => {
+  const t = await setup();
+  await t.as(U.admin, `select app.edit_product_info($1,$2)`, [t.ids.bg6mScreen, JSON.stringify({ code: ' x9 001 ', kingdee_name: 'LCD BG6M', model: 'bg6m' })]);
+  const p = await t.one(`select code, kingdee_name, model from app.products where id = $1`, [t.ids.bg6mScreen]);
+  assert.equal(p.code, 'X9001'); assert.equal(p.kingdee_name, 'LCD BG6M'); assert.equal(p.model, 'BG6M');
+  await assert.rejects(t.as(U.admin, `select app.edit_product_info($1,$2)`, [t.ids.bg6mCover, JSON.stringify({ code: 'x9001' })]), /已经有别的物料在用/);
+  await assert.rejects(t.as(U.admin, `select app.edit_product_info($1,$2)`, [t.ids.bg6mCover, JSON.stringify({ code: '  ' })]), /编码不能空/);
+  await assert.rejects(t.as(U.manager, `select app.edit_product_info($1,$2)`, [t.ids.bg6mCover, JSON.stringify({ code: 'Z1' })]), /PERMISSION|FORBIDDEN|权限|只有/);
+});

@@ -64,22 +64,24 @@ export default function ProductDrawer({ product, tier, onClose }) {
   const seeAll = can(role, 'see_cost');
   const seeTier = can(role, 'see_tier_price');
   const [tick, setTick] = useState(0);
-  const { data } = useData(async () => {
+  const { data, error: loadErr } = useData(async () => {
     if (!product?.id) return null;
     const [[p], recent, batches, [ps], cats, hist, transit] = await Promise.all([
-      q(`select p.*, c.name as category,
+      // 589 (12-07)：不能写 p.*——服务器上成本列收回了（0115），整句会被数据库拒，档案就是空的。成本走 v_cost_products（能看成本的人才取）
+      q(`select p.id, p.org_id, p.code, p.kingdee_code, p.category_id, p.model, p.shared_models, p.photo_path, p.active, p.created_at, p.brand, p.brand_group, p.bin_default, p.freight_xof, p.fee_s, p.fee_a, p.fee_b, p.fee_c,
+           p.repair_bulk_discount, p.variant, p.kingdee_name, p.unify_code, p.unify_status, p.unify_note, ${seeAll ? 'vc.rmb_cost, vc.cost_owner, vc.cost_updated_at, vc.fob_rmb' : 'null::numeric as rmb_cost'}, c.name as category,
            coalesce((select jsonb_object_agg(pp.tier, jsonb_build_object('price', pp.price, 'locked', pp.locked)) from app.product_prices pp where pp.product_id = p.id and pp.currency = 'XOF'), '{}') as prices,
            (select string_agg(b.code || ' ' || i.qty, ' · ' order by i.qty desc) from app.bin_items i join app.bins b on b.id = i.bin_id where b.org_id = p.org_id and i.product_id = p.id and i.qty > 0) as bins_at,
            (select jsonb_build_object('no', c2.no, 'at', c2.closed_at, 'diff', d.diff) from app.count_diffs d join app.counts c2 on c2.id = d.count_id where d.product_id = p.id and c2.status = 'closed' order by c2.closed_at desc limit 1) as last_count,
            coalesce((select jsonb_agg(jsonb_build_object('warehouse', w.code, 'bin', s.bin, 'on_hand', s.qty_on_hand, 'reserved', s.qty_reserved) order by w.code)
              from app.stock_items s join app.warehouses w on w.id = s.warehouse_id where s.product_id = p.id), '[]') as stock
-         from app.products p join app.categories c on c.id = p.category_id where p.id = $1`, [product.id]),
+         from app.products p join app.categories c on c.id = p.category_id ${seeAll ? 'left join app.v_cost_products vc on vc.product_id = p.id' : ''} where p.id = $1`, [product.id]),
       seeAll ? q(`select d.biz_no, d.id as deal_id, cu.name as customer, cu.tier, dl.unit_price, dl.qty_supply, d.created_at
                   from app.deal_lines dl join app.deals d on d.id = dl.deal_id join app.customers cu on cu.id = d.customer_id
                   where dl.product_id = $1 and d.status in ('shipped','partial') order by d.created_at desc limit 8`, [product.id]) : [],
       seeAll ? q(`select * from app.product_batches where product_id = $1 order by ordered_on desc nulls last, created_at desc`, [product.id]) : [],
       seeAll ? q(`select * from app.price_settings where org_id = $1`, [org]) : [null],
-      role === 'admin' ? q(`select id, name from app.categories where org_id = $1 order by sort_order nulls last, name`, [org]).catch(() => q(`select id, name from app.categories where org_id = $1 order by name`, [org])) : [],
+      role === 'admin' ? q(`select id, name from app.categories where org_id = $1 order by sort, name`, [org]) : [],
       seeAll ? call(role, `select * from app.archive_history($1,'product',$2)`, [org, product.id]).catch(() => []) : [],
       ['admin', 'cn_support'].includes(role) ? q(`select * from app.v_in_transit where product_id = $1 and remaining > 0 order by eta nulls last`, [product.id]).catch(() => []) : [],   // 467: 在途数量只中方 + 国内采购看
     ]);
@@ -97,7 +99,7 @@ export default function ProductDrawer({ product, tier, onClose }) {
   const changed = () => { setTick((x) => x + 1); refresh(); };
 
   const unlock = () => setEd({
-    category_id: p.category_id, brand: p.brand || '', variant: p.variant || '', shared: (p.shared_models || []).join(' / '),
+    code: p.code || '', model: p.model || '', kingdee_name: p.kingdee_name || '', category_id: p.category_id, brand: p.brand || '', variant: p.variant || '', shared: (p.shared_models || []).join(' / '),
     rmb_cost: p.rmb_cost ?? '', freight_xof: p.freight_xof ?? '', fee_s: p.fee_s ?? '', fee_a: p.fee_a ?? '', fee_b: p.fee_b ?? '', fee_c: p.fee_c ?? '',
     prices: Object.fromEntries(TIER_ORDER.map((t) => [t, priceOf(t) ?? ''])),
   });
@@ -106,6 +108,7 @@ export default function ProductDrawer({ product, tier, onClose }) {
     const rows = [];
     const cat = (id) => data.cats.find((c) => c.id === id)?.name || p.category;
     const cmp = (label, a, b, fmt = (x) => (x === '' || x == null ? '—' : String(x))) => { if (String(a ?? '') !== String(b ?? '')) rows.push([label, fmt(a), fmt(b)]); };
+    cmp('编码', p.code || '', ed.code.trim()); cmp('型号', p.model || '', ed.model.trim()); cmp('金蝶名称', p.kingdee_name || '', ed.kingdee_name.trim());
     cmp('种类', p.category, cat(ed.category_id));
     cmp('品牌', p.brand || '', ed.brand); cmp('区分', p.variant || '', ed.variant); cmp('通用性', (p.shared_models || []).join(' / '), ed.shared);
     cmp('人民币成本', p.rmb_cost ?? '', ed.rmb_cost); cmp('每片运费', p.freight_xof ?? '', ed.freight_xof);
@@ -119,12 +122,17 @@ export default function ProductDrawer({ product, tier, onClose }) {
       const formula = cm.landed != null && ed[FEE[t]] !== '' ? cm.landed + N(ed[FEE[t]]) : priceOf(t);
       return [t, manual ? ed.prices[t] : lockedOf(t) ? priceOf(t) : formula];
     }));
-    setConfirm({ rows, checks: priceChecks(next, cm, Object.fromEntries(TIER_ORDER.map((t) => [t, priceOf(t)]))), next });
+    const checks = priceChecks(next, cm, Object.fromEntries(TIER_ORDER.map((t) => [t, priceOf(t)])));
+    if ((p.code || '') !== ed.code.trim()) checks.unshift({ tone: 'amber', msg: `编码从 ${p.code} 改成 ${ed.code.trim()}：金蝶里这个物料也要改成同一个编码，不然导入 / 对账对不上` });
+    setConfirm({ rows, checks, next });
   };
   const save = async (reason) => {
     const { rows, checks } = confirm;
     try {
       const info = {};
+      if ((p.code || '') !== ed.code.trim()) info.code = ed.code.trim();
+      if ((p.model || '') !== ed.model.trim()) info.model = ed.model.trim();
+      if ((p.kingdee_name || '') !== ed.kingdee_name.trim()) info.kingdee_name = ed.kingdee_name.trim();
       if (ed.category_id !== p.category_id) info.category_id = ed.category_id;
       if ((p.brand || '') !== ed.brand) info.brand = ed.brand;
       if ((p.variant || '') !== ed.variant) info.variant = ed.variant;
@@ -148,15 +156,19 @@ export default function ProductDrawer({ product, tier, onClose }) {
       actions={canEdit && seeAll ? (ed ? <><button type="button" className="btn sm" onClick={() => setEd(null)}>取消修改</button><button type="button" className="btn sm primary" onClick={review}>保存修改…</button></>
         : <button type="button" className="btn sm" onClick={unlock} title="解锁后可以在档案里直接改；保存前会列出改了什么并自检">✎ 修改</button>) : null}>
       <div className="stack" style={{ gap: 12 }}>
+        {loadErr && <div className="banner">档案没取到：{friendlyError(loadErr)}。刷新再试；还不行把这句话发给 Claude。</div>}
         {ed && <div className="banner info">已解锁：改完点右上角「保存修改…」，会先列出改了什么、做自检，确认后才存；存完自动锁回。</div>}
         {/* ① 基本信息 */}
         <section className="pd-sec">
           <div className="pd-h">① 基本信息</div>
           {ed ? (
             <div className="pd-form">
+              <label>编码<input className="in mono" value={ed.code} onChange={(e) => setEd({ ...ed, code: e.target.value.toUpperCase().replace(/\s/g, '') })} /></label>
+              <label>型号<input className="in" value={ed.model} onChange={(e) => setEd({ ...ed, model: e.target.value.toUpperCase() })} /></label>
               <label>种类<select className="in" value={ed.category_id} onChange={(e) => setEd({ ...ed, category_id: e.target.value })}>{data.cats.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}</select></label>
               <label>品牌<input className="in" value={ed.brand} onChange={(e) => setEd({ ...ed, brand: e.target.value.toUpperCase() })} placeholder="TECNO / ITEL / SS…" /></label>
               <label>区分<input className="in" value={ed.variant} onChange={(e) => setEd({ ...ed, variant: e.target.value })} /></label>
+              <label className="wide">金蝶名称<input className="in" value={ed.kingdee_name} onChange={(e) => setEd({ ...ed, kingdee_name: e.target.value })} /></label>
               <label className="wide">通用性（用 / 隔开）<input className="in" value={ed.shared} onChange={(e) => setEd({ ...ed, shared: e.target.value.toUpperCase() })} /></label>
             </div>
           ) : (
