@@ -2945,3 +2945,10 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .xmod { margin-bottom: 12px; border: 1px solid #f0d9a8; background: #fffaf0; border-radius: 12px; padding: 4px 12px; }
 .xmod:empty { display: none; }
 .xmod .todo-row { padding: 8px 0; }
+
+/* 12-07 Frank：「当前账户人」小块永远横着排（头像 + 名字 + 岗位 + ⓘ 一行），不许被旁边的东西挤成竖的；占横向不占纵向 */
+.scope-chip, .light-wrap > .scope-chip, .light-bar .scope-chip { flex: 0 0 auto; flex-wrap: nowrap; white-space: nowrap; width: auto; max-width: none; }
+.scope-chip > * { flex: 0 0 auto; }
+.light-wrap > .scope-chip { align-self: center; margin-top: 0; }
+@media (max-width: 760px) { .light-wrap > .scope-chip { align-self: flex-start; margin: 10px 12px 0; } }
+@media (max-width: 640px) { .light-bar .scope-chip { flex: 0 0 auto; } }
