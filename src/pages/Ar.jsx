@@ -7,6 +7,8 @@ import * as Q from '../db/queries.js';
 import { useApp, useData, Modal, Pill, TierPill, Info, Assumed, FRow, Choice, PhotoInput, CopyButton, ConfirmBtn, MoneyIn, DatePicker, MonthPicker, Thumb } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import SumBar from '../components/SumBar.jsx';
+import { CreditCard, CreditPill, useCreditAll } from '../components/CreditReview.jsx';
+import { VERDICT } from '../lib/creditReview.js';
 import { CustLink, EmpLink, DealLink } from '../components/Archives.jsx';
 import { TIERS, hasAny } from '../lib/domain.js';
 import { money, qty, today, dDate, dt, friendlyError } from '../lib/format.js';
@@ -91,9 +93,10 @@ export default function Ar() {
 // ───────── 应收看板 ─────────
 function Board({ A }) {
   const { go } = useApp();
+  const CR = useCreditAll(A.list);
   const [sf, setSf] = useState('');
   const owe = A.list.filter((c) => c.due > 0);
-  const F = { cash: (c) => c.ar.cashOver > 0, owe: (c) => c.due > 0, overdue: (c) => c.ar.overdueAmt > 0, limit: (c) => c.ar.overLimit > 0, alarm: (c) => c.ar.alarm, pre: (c) => c.due < 0 };
+  const F = { cash: (c) => c.ar.cashOver > 0, owe: (c) => c.due > 0, overdue: (c) => c.ar.overdueAmt > 0, limit: (c) => c.ar.overLimit > 0, alarm: (c) => c.ar.alarm, pre: (c) => c.due < 0, cr: (c) => !!CR?.by[c.id] };
   const rows = (sf ? A.list.filter(F[sf]) : A.list.filter((c) => c.due !== 0)).sort((x, y) => y.due - x.due);
   const tg = (k) => () => setSf(sf === k ? '' : k);
   const sum = (f) => A.list.reduce((t, c) => t + f(c), 0);
@@ -108,6 +111,7 @@ function Board({ A }) {
     { key: 'oldest', label: '最老', w: 92, type: 'number', value: (c) => c.oldest ?? '', render: (c) => (c.oldest == null ? '' : c.ar.near3m ? <Pill tone="red">{c.oldest} 天 · 快 3 个月</Pill> : `${c.oldest} 天`) },
     ...BUCKETS.map((b, i) => ({ key: `m${i}`, label: b[2], w: 96, type: 'money', value: (c) => c.ar.buckets[i] || '', render: (c) => (c.ar.buckets[i] ? <span className={BT[i] ? `${BT[i]}-t2` : ''}>{money(c.ar.buckets[i])}</span> : '') })),
     { key: 'filing', label: 'HQ 备案', w: 112, value: (c) => (c.ar.alarm ? '未备案有欠款' : FILING[c.hq_filing]), render: (c) => <FilingPill c={c} /> },
+    { key: 'cr', label: '账期评估', w: 130, value: (c) => (CR?.by[c.id] ? VERDICT[CR.by[c.id].verdict][1] : ''), render: (c) => <CreditPill r={CR?.by[c.id]} /> },
     { key: 'type', label: '信用', w: 170, value: (c) => (c.ar.cashOver > 0 ? '现结 · 过夜没结清' : CREDIT_TYPE[c.ar.type]), render: (c) => <>{c.ar.cashOver > 0 ? <Pill tone="red">现结 · 过夜没结清 · 停发货</Pill> : CREDIT_TYPE[c.ar.type]}{c.ar.filed && <span className="muted small"> {c.credit_limit != null ? `额度 ${money(c.credit_limit)}` : ''}{c.credit_days != null ? ` ${c.credit_days} 天` : ''}</span>}{c.has_agreement && <Pill tone="blue">协议 · 只提醒</Pill>}</> },
     { key: 'out', label: '超范围', w: 110, type: 'money', value: (c) => c.ar.outAmt || '', render: (c) => (c.ar.outAmt ? <span className="red-t2">{money(c.ar.outAmt)}</span> : '') },
     { key: 'last_statement', label: '最近对账', w: 130, value: (c) => c.last_statement || '', render: (c) => (c.last_statement ? <>{dDate(c.last_statement)} <Pill tone={ST[c.last_statement_status]?.[0]}>{ST[c.last_statement_status]?.[1]}</Pill></> : <span className="muted">没发过</span>) },
@@ -123,6 +127,8 @@ function Board({ A }) {
         { k: '超额度', v: qty(A.list.filter(F.limit).length), unit: '位', sub: `超出 ${money(sum((c) => c.ar.overLimit))} XOF`, tone: A.list.some(F.limit) ? 'red' : null, on: sf === 'limit', onClick: tg('limit') },
         { k: '未备案却有欠款', v: qty(A.list.filter(F.alarm).length), unit: '位', sub: `${money(sum((c) => (c.ar.alarm ? c.due : 0)))} XOF · 没备案 = 现结`, tone: A.list.some(F.alarm) ? 'red' : null, on: sf === 'alarm', onClick: tg('alarm'),
           tip: '制度：没有 HQ 备案的客户一律是现结客户，不该有欠款。查出没审批的应收算国家经理重大失职——要么收回来，要么到上面的「备案」页签补备案。点这个数看是哪几位。' },
+        { k: '账期评估', v: qty(A.list.filter((c) => CR?.by[c.id]?.verdict === 'can_credit').length), unit: '位可考虑给', sub: `再观察 ${A.list.filter((c) => CR?.by[c.id]?.verdict === 'watch').length} · 维持现金 ${A.list.filter((c) => CR?.by[c.id]?.verdict === 'keep_cash').length} · 建议收紧 ${A.list.filter((c) => CR?.by[c.id]?.verdict === 'tighten').length}`, tone: A.list.some((c) => CR?.by[c.id]?.verdict === 'tighten') ? 'red' : null, on: sf === 'cr', onClick: tg('cr'),
+          tip: '从每位客户在系统里的第一张出库单起算，看提货量、付款、稳定性，给一个建议。点这个数列出所有出过货的客户，「账期评估」那一列是结论；点客户名进档案看明细和给客户看的那一页。给不给账期还是你定。' },
         { k: '多付待处理', v: qty(A.list.filter(F.pre).length), unit: '位', sub: `${money(sum((c) => Math.max(0, -c.due)))} XOF · 下次出库自动抵`, tone: null, on: sf === 'pre', onClick: tg('pre') },
       ]} />
       <div className="card">
@@ -590,6 +596,7 @@ export function CustomerAr({ id }) {
       <div className="card-h"><h2>应收 <FilingPill c={c} /> <span className="muted small">{CREDIT_TYPE[c.ar.type]}{c.ar.filed && c.credit_limit != null ? ` · 额度 ${money(c.credit_limit)}` : ''}{c.ar.filed && c.credit_days != null ? ` · 账期 ${c.credit_days} 天` : ''}{c.has_agreement ? ` · 协议客户只提醒（${c.agreement_basis || '没写依据'}）` : ''}</span></h2>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><button type="button" className="btn sm" onClick={() => setFiling(true)}>备案 / 额度</button><button type="button" className="btn sm" onClick={() => setAdd({ on_date: today(), method: '电话' })}>＋ 催收记录</button></div></div>
       <div className="card-b">
+        <CreditCard c={c} />
         {c.ar.alarm && <div className="ar-alarm" role="alert"><b>没备案却有欠款 {money(c.due)} XOF。</b>制度：没备案的客户一律现结。</div>}
         {mine.length > 0 && <div className="ar-open"><b>{mine.length} 件没了结</b>{mine.map((x, i) => <div key={i} className="ar-line"><Pill tone={itemTone(x)}>{x.days} 天</Pill><b>{itemName(x)}</b>{x.deal_id && <DealLink id={x.deal_id} no={x.biz_no} />}{x.amount != null && <span>{money(x.amount)}</span>}<span className="small muted">{OPEN_KIND[x.kind]?.[2]}</span></div>)}</div>}
         <div className="ar-buckets">{BUCKETS.map((b, i) => <div key={i}><span className="muted small">{b[2]}</span><b className={c.ar.buckets[i] && BT[i] ? `${BT[i]}-t2` : ''}>{c.ar.buckets[i] ? money(c.ar.buckets[i]) : '—'}</b></div>)}

@@ -2915,3 +2915,28 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .bp-q { font-size: 16px; font-variant-numeric: tabular-nums; margin-left: 4px; }
 .bp-note { flex-basis: 100%; }
 .adj-sum { margin-top: 6px; padding: 8px 10px; background: #f6f8fb; border-radius: 8px; }
+/* 590：客户账期评估 */
+.cr-box { border: 1px solid var(--line); border-radius: 12px; padding: 12px 14px; margin-bottom: 12px; }
+.cr-h { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 4px; }
+.cr-cells { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px 16px; margin: 10px 0; }
+.cr-cells > div { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cr-cells .k { font-size: 12px; color: var(--muted); display: flex; gap: 6px; align-items: center; }
+.cr-cells b { font-size: 16px; }
+.cr-bars { display: flex; align-items: flex-end; gap: 8px; flex-wrap: wrap; margin: 6px 0; }
+.cr-bar { display: flex; flex-direction: column; align-items: center; gap: 2px; min-width: 44px; }
+.cr-bar i { display: block; width: 28px; background: var(--brand); border-radius: 4px 4px 0 0; }
+.cr-bar.part i { opacity: .45; }
+.cr-bv { font-size: 11px; font-variant-numeric: tabular-nums; } .cr-bl { font-size: 11px; color: var(--muted); }
+.cr-late { margin-top: 6px; }
+.cr-sheet { background: #fff; padding: 22px 24px; max-width: 640px; margin: 0 auto; color: #111; }
+.cr-sh { display: flex; align-items: center; gap: 14px; border-bottom: 2px solid var(--brand); padding-bottom: 10px; }
+.cr-logo { color: var(--brand); font-size: 24px; letter-spacing: .5px; border: 2px solid var(--brand); padding: 2px 8px; }
+.cr-st { font-size: 18px; font-weight: 750; } .cr-sc { font-size: 14px; color: #444; }
+.cr-sp { font-size: 13px; color: #444; margin: 10px 0; }
+.cr-tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin-bottom: 10px; }
+.cr-tiles > div { border: 1px solid #d9dee8; border-radius: 10px; padding: 10px 12px; display: flex; flex-direction: column; gap: 3px; }
+.cr-tiles > div.bad { border-color: #e7b3b3; background: #fdf3f3; } .cr-tiles > div.good { border-color: #bfe0c6; background: #f3faf4; }
+.cr-tiles span { font-size: 12px; color: #555; } .cr-tiles b { font-size: 15px; } .cr-tiles small { font-size: 12px; color: #444; }
+.cr-lt { font-weight: 700; margin: 12px 0 6px; }
+.cr-t { width: 100%; border-collapse: collapse; font-size: 13px; } .cr-t th, .cr-t td { border: 1px solid #c9d0db; padding: 5px 8px; text-align: left; } .cr-t .r { text-align: right; }
+.cr-sf { font-size: 11px; color: #777; margin-top: 12px; text-align: right; }

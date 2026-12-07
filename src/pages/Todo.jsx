@@ -1,5 +1,6 @@
 import { PurchaseTodo } from './Po.jsx';
 import { FobTodo } from '../components/FobPort.jsx';
+import { CreditTodo } from '../components/CreditReview.jsx';
 import { LongLeaveTodo } from '../components/LongLeave.jsx';
 import { useOpen, OPEN_KIND } from './Ar.jsx';
 import ApprovalInbox, { ReceiptDigest } from '../components/ApprovalInbox.jsx';
@@ -184,6 +185,7 @@ export default function Todo() {
       admin && <ResetReqLines key="pw_reset" />,
       <LongLeaveTodo key="long_leave" go={go} />,
       <FobTodo key="fob_todo" go={go} />,
+      <CreditTodo key="credit_todo" go={go} />,
       mine('open_items') && <OpenItemsLine key="open_items" go={go} />,
       slot('money', <><DirectHeld /><PlanTodo /><PublicHeld urgentOnly /><RemitTodo /><MoneyUrgent /></>),
       slot('issues', <IssueList />),
