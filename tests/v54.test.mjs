@@ -96,3 +96,17 @@ test('房间名带斜杠（T/X/I）：能录、能派（0144）', async () => {
   await assert.rejects(t.as(U.admin, `select app.count_add($1,'T/X/I-D-1',$2,7,null)`, [c, t.ids.bg6mScreen]), /只有货架/);
   assert.equal((await t.one(`select room, shelf, level from app.bins where code = 'T/X/I-A-2'`)).room, 'T/X/I');
 });
+
+test('盘点加 / 减（0145）：备注必填、不能减到负数、别人录的只有主管 / 中方能改', async () => {
+  const t = await setup();
+  const org = t.ids.org;
+  const c = await t.val(U.admin, `select app.count_start($1,'x',false)`, [org]);
+  const line = await t.val(U.manager, `select app.count_add($1,'SS-A-1',$2,100,null)`, [c, t.ids.bg6mScreen]);
+  await assert.rejects(t.as(U.manager, `select app.count_adjust($1,20,'')`, [line]), /备注/);
+  await assert.rejects(t.as(U.manager, `select app.count_adjust($1,-101,'数错了')`, [line]), /比 0 还少/);
+  await assert.rejects(t.as(U.hotline, `select app.count_adjust($1,20,'x')`, [line]), /PERMISSION_DENIED/);
+  assert.equal(await t.val(U.admin, `select app.count_adjust($1,20,'在别处找到同型号，拿过来了')`, [line]), 120);
+  assert.equal(await t.val(U.manager, `select app.count_adjust($1,-5,'数错了')`, [line]), 115);
+  const l = await t.one(`select qty, note from app.count_lines where id = $1`, [line]);
+  assert.equal(l.qty, 115); assert.match(l.note, /\+20 在别处找到同型号，拿过来了；-5 数错了/);
+});

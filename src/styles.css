@@ -2905,3 +2905,13 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .ct-people { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
 .ct-person { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 7px 10px; font: inherit; cursor: pointer; max-width: 100%; flex-wrap: wrap; }
 .ct-person:hover { border-color: var(--brand); }
+
+/* 588：库位「盘到的」弹窗做窄做高；种类 / 型号 / 数量挨着，名字靠右 */
+.modal:has(.bin-peek) { width: min(400px, 100%); }
+.modal:has(.adj-box) { width: min(440px, 100%); }
+.bin-peek { min-height: 180px; }
+.bp-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; text-align: left; padding: 9px 4px; cursor: pointer; border-radius: 6px; }
+.bp-row:hover { background: #f2f6fb; }
+.bp-q { font-size: 16px; font-variant-numeric: tabular-nums; margin-left: 4px; }
+.bp-note { flex-basis: 100%; }
+.adj-sum { margin-top: 6px; padding: 8px 10px; background: #f6f8fb; border-radius: 8px; }

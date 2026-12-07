@@ -7,6 +7,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { q, call, myUid } from '../db/client.js';
 import { useApp, useData, FRow, Choice, MultiChoice, Info, ConfirmBtn, Assumed, Modal } from '../components/ui.jsx';
+import { OptNote } from '../components/Opts.jsx';
 import Grid from '../components/Grid.jsx';
 import CatFilter from '../components/CatFilter.jsx';
 import { ModelLink, EmpLink } from '../components/Archives.jsx';
@@ -57,18 +58,43 @@ export function CountPanel({ rooms, items }) {
   );
 }
 
+// 588：型号表（两千多行）、种类、能盘的人 5 分钟内只取一次 —— 原来每录一条 / 每次自动刷新都重取一遍，录数会卡
+const KEEP = new Map();
+const kept = (key, fn, ms = 300000) => { const h = KEEP.get(key); if (h && Date.now() - h.at < ms) return h.p; const p = fn(); KEEP.set(key, { at: Date.now(), p }); p.catch(() => KEEP.delete(key)); return p; };
+
+// 588 (Frank 12-07)：同一个型号在别处又找到 → 货拿到一块，在原来那条上加 / 减，写一句备注
+const ADJ_NOTES = ['在别处找到同型号，拿过来了', '数错了，重数', '混了别的型号，拿走了', '其他'];
+function AdjModal({ line, init, onClose }) {
+  const { role, toast, refresh } = useApp();
+  const [dir, setDir] = useState(init?.dir || '+'); const [n, setN] = useState(init?.n ? String(init.n) : ''); const [note, setNote] = useState(init?.note || '');
+  const d = (dir === '+' ? 1 : -1) * (Number(n) || 0); const after = Number(line.qty) + d;
+  const go = async () => { try { await call(role, `select app.count_adjust($1,$2,$3)`, [line.id, d, note.trim()]); toast(`${line.bin} · ${line.model}：${qty(line.qty)} → ${qty(after)} 片`); refresh(); onClose(true); } catch (e) { toast(friendlyError(e), 'err'); } };
+  return (
+    <Modal title={`${line.bin} · ${line.model} 加 / 减`} onClose={() => onClose(false)}
+      footer={<><button type="button" className="btn" onClick={() => onClose(false)}>取消</button><button type="button" className="btn primary" disabled={!(Number(n) > 0) || after < 0 || !note.trim()} title={after < 0 ? '减完比 0 还少' : '还差：片数、备注'} onClick={go}>确定</button></>}>
+      <div className="adj-box">
+        <FRow label="加还是减"><Choice value={dir} onChange={setDir} options={[['+', '＋ 加'], ['-', '－ 减']]} /></FRow>
+        <FRow label="几片" req><input className="in" autoFocus inputMode="numeric" style={{ width: 120 }} value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ''))} onKeyDown={(e) => { if (e.key === 'Enter' && Number(n) > 0 && after >= 0 && note.trim()) go(); }} /></FRow>
+        <FRow label="备注" req><OptNote optKey="count_adj" title="盘点加 / 减 · 备注" options={ADJ_NOTES} value={note} onChange={setNote} placeholder="为什么加 / 减" /></FRow>
+        <div className="adj-sum">现在 <b>{qty(line.qty)}</b> 片 → 改完 <b className={after < 0 ? 'red-t2' : ''}>{qty(after)}</b> 片</div>
+      </div>
+    </Modal>);
+}
+
 function Open({ c, me, admin, boss, rooms, items }) {
   const { org, role, toast, refresh } = useApp();
+  const [pt, setPt] = useState(0);
   const { data } = useData(async () => {
     const [lines, tasks, products, emps, cats] = await Promise.all([
       q(`select l.*, b.code as bin, p.code, p.model, p.variant, cat.name as category, e.short_name as by_name from app.count_lines l join app.bins b on b.id = l.bin_id
          join app.products p on p.id = l.product_id join app.categories cat on cat.id = p.category_id left join app.employees e on e.id = l.by_employee where l.count_id = $1 order by l.at desc`, [c.id]),
       q(`select t.*, e.short_name, e.emp_no, cat.name as category from app.count_tasks t join app.employees e on e.id = t.employee_id left join app.categories cat on cat.id = t.category_id where t.count_id = $1 order by t.created_at`, [c.id]),
-      q(PRODUCTS_SQL, [org]),
-      call(role, `select id, short_name, emp_no from app.count_staff($1)`, [org]),
-      q(`select id, name from app.categories where org_id = $1 order by sort, name`, [org])]);
+      kept(`p:${org}`, () => q(PRODUCTS_SQL, [org])),
+      kept(`e:${org}:${role}`, () => call(role, `select id, short_name, emp_no from app.count_staff($1)`, [org])),
+      kept(`c:${org}`, () => q(`select id, name from app.categories where org_id = $1 order by sort, name`, [org]))]);
     return { lines, tasks, products, emps, cats };
-  }, [c.id, org]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [c.id, org, pt]);
   const lines = useMemo(() => data?.lines || [], [data]);
   const tasks = useMemo(() => data?.tasks || [], [data]);
   const counted = useMemo(() => { const by = {}; for (const l of lines) (by[l.bin] ||= []).push({ product_id: l.product_id, model: l.model, category: l.category, qty: l.qty }); return by; }, [lines]);
@@ -78,13 +104,18 @@ function Open({ c, me, admin, boss, rooms, items }) {
   const [diff, setDiff] = useState(false); const [selfOpen, setSelfOpen] = useState(true); const [open, setOpen] = useState(null);
   // 586 (Frank 12-07)：派任务挪到页面右上角（按钮 → 弹窗）；原来那一块换成「由我来录」，默认展开
   const [taskOpen, setTaskOpen] = useState(false); const [slot, setSlot] = useState(null);
+  const [adj, setAdj] = useState(null);
   useEffect(() => { setSlot(document.getElementById('count-head-slot')); }, []);
-  // 别人每交一个型号，库位图 / 进度自己跟上：20 秒看一次（正在打字、开着弹窗、切到别的标签页时不动）
+  // 别人每交一个型号，库位图 / 进度自己跟上：20 秒问一句「有没有新录的」（一个很小的查询），有变化才重取这一块；
+  // 不再整页刷新 —— 整页刷新会连差异表（上千行）一起重算重画，翻表的时候会卡（Frank 12-07）
+  const sig = React.useRef('');
   useEffect(() => {
     if (!boss) return undefined;
-    const id = setInterval(() => { const a = document.activeElement; if (document.hidden || document.querySelector('.modal, .drawer') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return; refresh(); }, 20000);
+    const id = setInterval(async () => { const a = document.activeElement; if (document.hidden || document.querySelector('.modal, .drawer') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return;
+      try { const [r] = await q(`select (select count(*) || ':' || coalesce(max(at)::text, '') || ':' || coalesce(sum(qty), 0) from app.count_lines where count_id = $1) || '|' || (select count(*) || ':' || count(*) filter (where status = 'done') from app.count_tasks where count_id = $1) as s`, [c.id]);
+        if (sig.current && r?.s !== sig.current) setPt((x) => x + 1); sig.current = r?.s || ''; } catch { /* 下一轮再问 */ } }, 20000);
     return () => clearInterval(id);
-  }, [boss, refresh]);
+  }, [boss, c.id]);
   const run = async (msg, sql, args) => { try { await call(role, sql, args); if (msg) toast(msg); refresh(); return true; } catch (e) { toast(friendlyError(e), 'err'); return false; } };
   const allBins = allBinCodes(rooms);
   const nBins = Object.keys(counted).length;
@@ -145,10 +176,15 @@ function Open({ c, me, admin, boss, rooms, items }) {
         </div>
       </div>}
       {open && <Modal title={`${open} 盘到的`} onClose={() => setOpen(null)}>
-        <div className="small muted" style={{ marginBottom: 6 }}>{inTask[open] ? `派给 ${inTask[open].short_name}` : '还没派'}</div>
-        {lines.filter((l) => l.bin === open).map((l) => <div key={l.id} className="row" style={{ gap: 8 }}><span className="muted small">{l.category}</span><ModelLink id={l.product_id} model={l.model} /><span className="grow" /><b>{qty(l.qty)}</b><span className="muted small">{l.by_name}</span></div>)}
-        {!lines.some((l) => l.bin === open) && <div className="muted">还没录。库位上原来记着：{(items[open] || []).map((x) => `${x.model} ${qty(x.qty)}`).join('、') || '空'}</div>}
+        <div className="bin-peek">
+          <div className="small muted" style={{ marginBottom: 6 }}>{inTask[open] ? `派给 ${inTask[open].short_name}` : '还没派'}{lines.some((l) => l.bin === open) ? ' · 点一行加 / 减' : ''}</div>
+          {lines.filter((l) => l.bin === open).map((l) => <button type="button" key={l.id} className="bp-row" onClick={() => setAdj({ line: l })}>
+            <span className="muted small">{l.category}</span><b>{l.model}</b>{l.variant ? <span className="muted small">{l.variant}</span> : null}<b className="bp-q">{qty(l.qty)}</b><span className="grow" /><span className="muted small">{l.by_name}</span>
+            {l.note ? <span className="bp-note small muted">{l.note}</span> : null}</button>)}
+          {!lines.some((l) => l.bin === open) && <div className="muted">还没录。库位上原来记着：{(items[open] || []).map((x) => `${x.model} ${qty(x.qty)}`).join('、') || '空'}</div>}
+        </div>
       </Modal>}
+      {adj && <AdjModal line={adj.line} init={adj.init} onClose={() => setAdj(null)} />}
     </>
   );
 }
@@ -210,7 +246,11 @@ function Entry({ c, tasks, rooms, lines, products, cats, free, items = {} }) {
   const quick = useMemo(() => { const ids = new Set([...(items[bin] || []).map((x) => x.product_id), ...here.map((l) => l.product_id)]); return pool.filter((p) => ids.has(p.id)); }, [items, bin, here, pool]);
   const done = bins.filter((b) => lines.some((l) => l.bin === b)).length;
   const P = (id) => products.find((p) => p.id === id);
-  const choose = (p) => { const d = here.find((l) => l.product_id === p.id); setSel(p.id); setN(d ? String(d.qty) : ''); };
+  // 588：这个型号在别的库位已经录过 → 先提醒放到一块（去那边加数）；坚持录在这里也行
+  const [dup, setDup] = useState(null); const [adj, setAdj] = useState(null);
+  const boss = hasAny(role, ['admin', 'manager']); const meU = myUid(role);
+  const pick = (p) => { const d = here.find((l) => l.product_id === p.id); setSel(p.id); setN(d ? String(d.qty) : ''); };
+  const choose = (p) => { const others = lines.filter((l) => l.product_id === p.id && l.bin !== bin); if (others.length && !here.some((l) => l.product_id === p.id)) setDup({ p, others }); else pick(p); };
   const rec = async () => { try { await call(role, `select app.count_add($1,$2,$3,$4,null)`, [c.id, bin, sel, Number(n)]); toast(`${bin} · ${P(sel)?.model} · ${n} 片`); setSel(''); setN(''); setKw(''); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   const elsewhere = sel ? lines.filter((l) => l.product_id === sel && l.bin !== bin) : [];
   const my = lines.filter((l) => l.by_user === myUid(role));
@@ -245,8 +285,17 @@ function Entry({ c, tasks, rooms, lines, products, cats, free, items = {} }) {
         {kw.trim() ? <div className="ce-hits">{hits.map(row)}{!hits.length && <div className="small muted" style={{ padding: 8 }}>没有「{kw.trim()}」{catId ? '（这个任务只盘这个种类；别的种类找主管）' : ''}</div>}</div>
           : quick.length > 0 && <div className="ce-hits"><div className="small muted" style={{ padding: '2px 4px' }}>这一层上次放的（点了填数；别的型号上面搜）</div>{quick.map(row)}</div>}
         {elsewhere.length > 0 && <div className="count-warn">这个型号在 {elsewhere.map((l) => `${l.bin}（${qty(l.qty)}）`).join('、')} 也盘到了，最后合在一起算。</div>}
-        <div className="small"><span className="muted">这一层录了：</span>{here.length ? here.map((l) => `${l.model} ${qty(l.qty)}`).join(' · ') : <span className="muted">还没录</span>}</div>
+        <div className="small"><span className="muted">这一层录了（点了加 / 减）：</span>{here.length ? here.map((l) => <button type="button" key={l.id} className="sm-chip" onClick={() => setAdj({ line: l })}>{l.model} <b>{qty(l.qty)}</b></button>) : <span className="muted">还没录</span>}</div>
       </>}
+      {dup && <Modal risk="yellow" title={`${dup.p.model} 在别的库位已经录过`} onClose={() => setDup(null)} footer={<button type="button" className="btn" onClick={() => { pick(dup.p); setDup(null); }}>不挪，就录在 {bin}</button>}>
+        <div className="stack" style={{ gap: 10 }}>
+          <div>同一个型号要放在一块。把这里的 <b>{dup.p.model}</b> 拿过去，再在那边加数：</div>
+          {dup.others.map((l) => (boss || l.by_user === meU
+            ? <button type="button" key={l.id} className="btn primary" style={{ justifyContent: 'space-between' }} onClick={() => { setAdj({ line: l, init: { dir: '+', note: ADJ_NOTES[0] } }); setDup(null); }}>拿过去了，加到 {l.bin}<span className="small">现在 {qty(l.qty)} 片</span></button>
+            : <div key={l.id} className="count-warn">{l.bin} 已有 {qty(l.qty)} 片，是 {l.by_name || '别人'} 录的：拿过去后叫他加，或者找主管。</div>))}
+        </div>
+      </Modal>}
+      {adj && <AdjModal line={adj.line} init={adj.init} onClose={(ok) => { setAdj(null); if (ok) { setSel(''); setN(''); setKw(''); } }} />}
       <details><summary className="small muted">我录的 {my.length} 条</summary>
         <Grid id="count-my" compactTools rows={my} rowKey={(r) => r.id} empty="还没录" rowActions={[{ label: '删掉这条', danger: true, run: async (r) => { try { await call(role, `select app.count_del($1)`, [r.id]); toast('已删'); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } } }]} columns={[
           { key: 'bin', label: '库位', w: 90, render: (r) => <b className="mono">{r.bin}</b> }, { key: 'category', label: '种类', w: 80 }, { key: 'model', label: '型号', w: 140, render: (r) => <ModelLink id={r.product_id} model={r.model} /> },
