@@ -2864,7 +2864,7 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .scope-chip .sc-what { color: var(--muted); min-width: 0; }
 .scope-chip.me { border-color: var(--brand); background: var(--brand-soft); }
 .scope-chip.pv { border-color: #e7c66a; background: #fff8e6; }
-.pagehead h1 .scope-chip { margin-left: 8px; font-family: inherit; letter-spacing: 0; }
+.pagehead h1 .scope-chip { margin-left: 8px; font-family: inherit; letter-spacing: 0; flex-wrap: nowrap; max-width: none; white-space: nowrap; }   /* 12-07：Safari 里标题很短时小块被挤成竖排 */
 .light-bar .scope-chip { margin-left: auto; }
 /* Frank 12-05：页头的主按钮（＋新订单 / ＋记一次拜访…）一律在日期条左边，全站一样；手机上在日期那一排的上面 */
 .row.period-bar > .btn.primary, .content .row.period-bar > .btn.primary { order: -5; }

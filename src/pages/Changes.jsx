@@ -47,7 +47,7 @@ export function Changes() {
         <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><Choice value={kind} onChange={setKind} options={[['set', '设置'], ['op', '导入 / 档案 / 其他'], ['*', '全部']]} />
           <Choice value={who} onChange={setWho} options={[['*', '所有人'], ...people.map((p) => [p, p])]} /></div></div>
       <div className="card"><Grid id="changes" compactTools rows={shown} rowKey={(r) => r.id} empty="还没有改过设置" columns={[
-        { key: 'at', label: '时间', w: 140, render: (r) => dt(r.at) }, { key: 'who', label: '谁', w: 120, value: (r) => (r.detail?.on_behalf ? `${r.who}（代 ${r.detail.on_behalf}）` : r.who), render: (r) => <span>{r.who}{r.detail?.on_behalf && <span className="pill blue" style={{ marginLeft: 4 }} title="以别人身份查看时解锁改的，实际是左边这个人改的">代 {r.detail.on_behalf}</span>}</span> },
+        { key: 'at', label: '时间', w: 140, render: (r) => dt(r.at) }, { key: 'who', label: '谁', w: 120, value: (r) => (r.detail?.acted_by ? `${r.who}（${r.detail.acted_by} 用他的账号）` : r.detail?.on_behalf ? `${r.who}（代 ${r.detail.on_behalf}）` : r.who), render: (r) => <span>{r.who}{r.detail?.on_behalf && <span className="pill blue" style={{ marginLeft: 4 }} title="以别人身份查看时解锁改的，实际是左边这个人改的">代 {r.detail.on_behalf}</span>}</span> },
         { key: 'what', label: '改了什么', w: 160, value: whatOf },
         { key: 'old', label: '改前', w: 260, value: oldText, render: (r) => <span className="small muted" title={JSON.stringify(r.detail?.old ?? '')}>{oldText(r)}</span> },
         { key: 'new', label: '改后 / 内容', w: 300, value: newText, render: (r) => { const v = newText(r); return <span className="small" title={JSON.stringify(SETTING(r) ? r.detail?.new ?? '' : r.detail ?? '')}>{v}</span>; } }]} /></div>

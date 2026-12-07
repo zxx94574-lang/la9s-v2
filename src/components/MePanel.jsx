@@ -249,9 +249,9 @@ export function ViewAsBar({ onUnlock, onBack, onLock, peerLock }) {
   const unlocked = (va.unlockUntil || 0) > Date.now();
   return (
     <div className={`viewas-bar ${unlocked ? 'open' : ''}`}>
-      <span className="va-t">{unlocked ? '🔓' : '👁'} 正在以 <b>{va.name}</b>（{va.sub}）的身份查看 · {unlocked ? <b>已解锁：改动记在你（中方）名下</b> : '只看'}{peerLock && <span className="pill gray sm-pill" style={{ marginLeft: 6 }}>他现在被下班锁着，你照样能看</span>}</span>
+      <span className="va-t">{SERVER && va.uid ? '🔑' : unlocked ? '🔓' : '👁'} {SERVER && va.uid ? '正在用' : '正在以'} <b>{va.name}</b>（{va.sub}）{SERVER && va.uid ? <>的账号 · <b>能直接改</b></> : <>的身份查看 · {unlocked ? <b>已解锁：改动记在你（中方）名下</b> : '只看'}</>}{peerLock && <span className="pill gray sm-pill" style={{ marginLeft: 6 }}>他现在被下班锁着，你照样能看</span>}</span>
       <span className="grow" />
-      {SERVER ? <span className="small muted">要改东西：切回自己的账号再改</span> : unlocked ? <button type="button" className="btn sm" onClick={onLock}>锁上</button> : <button type="button" className="btn sm" onClick={onUnlock}>🔓 解锁修改</button>}
+      {SERVER ? <span className="small muted">{va.uid ? '你做的都记在他名下（打卡、订单、提成也算他的），操作记录里标着是你动的手' : '这个岗位没有岗位账号：只换了菜单，数据和操作还是你自己的'}</span> : unlocked ? <button type="button" className="btn sm" onClick={onLock}>锁上</button> : <button type="button" className="btn sm" onClick={onUnlock}>🔓 解锁修改</button>}
       <button type="button" className="btn sm primary" onClick={onBack}>↩ 切回我自己</button>
     </div>);
 }

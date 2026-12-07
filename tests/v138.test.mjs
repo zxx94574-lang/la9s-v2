@@ -12,12 +12,13 @@ test('长假：员工申请 → 中方批 → 带薪的工作日算出勤；不�
   // 2026-10：周一到周六 27 个工作日（10-01 是周四）
   assert.equal(await wd('2026-10-01'), 0);
   await assert.rejects(t.as(U.picker, `select app.long_leave_request($1,$2)`, [org, JSON.stringify({ kind: '产假', from: '2026-10-20', to: '2026-10-10' })]), /起止日期/);
-  const id = await t.val(U.picker, `select app.long_leave_request($1,$2)`, [org, JSON.stringify({ kind: '产假', paid: true, from: '2026-10-05', to: '2026-11-07', reason: '预产期 10 月中' })]);
+  const id = await t.val(U.picker, `select app.long_leave_request($1,$2)`, [org, JSON.stringify({ kind: '产假', paid: false, from: '2026-10-05', to: '2026-11-07', reason: '预产期 10 月中' })]);
   assert.equal(await wd('2026-10-01'), 0, '没批之前不算');
-  await assert.rejects(t.as(U.picker, `select app.long_leave_decide($1,true,null,null)`, [id]), /PERMISSION|FORBIDDEN|权限/);
+  await assert.rejects(t.as(U.picker, `select app.long_leave_decide($1,true,true,null)`, [id]), /PERMISSION|FORBIDDEN|权限/);
+  await assert.rejects(t.as(U.admin, `select app.long_leave_decide($1,true,null,null)`, [id]), /带薪还是不带薪/);
   await assert.rejects(t.as(U.picker, `select app.long_leave_request($1,$2)`, [org, JSON.stringify({ kind: '年假', from: '2026-10-30', to: '2026-11-02' })]), /已经有一条/);
   await assert.rejects(t.as(U.picker, `select app.long_leave_request($1,$2)`, [org, JSON.stringify({ kind: '年假', from: '2026-12-01', to: '2026-12-02', employee_id: t.ids.sales })]), /PERMISSION/);
-  await t.as(U.admin, `select app.long_leave_decide($1,true,null,'批了')`, [id]);
+  await t.as(U.admin, `select app.long_leave_decide($1,true,true,'批了')`, [id]);
   // 10-05（周一）→ 10-31：周日 11 / 18 / 25 不算 → 24 个工作日；11 月 11-02 → 11-07 = 6 个
   assert.equal(await wd('2026-10-01'), 24); assert.equal(await wd('2026-11-01'), 6); assert.equal(await wd('2026-09-01'), 0);
   const an = (await t.as(U.admin, `select * from app.attendance_anomalies($1,'2026-10-01','2026-10-31')`, [org])).find((r) => r.employee_id === emp);

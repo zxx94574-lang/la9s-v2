@@ -35,7 +35,7 @@ export function LongLeaveModal({ emp, onClose }) {
   const ok = f.kind && f.from && f.to && f.to >= f.from && (!admin || who);
   const go = async () => {
     try {
-      await call(role, `select app.long_leave_request($1,$2)`, [org, JSON.stringify({ ...f, employee_id: who || null })]);
+      await call(role, `select app.long_leave_request($1,$2)`, [org, JSON.stringify({ ...f, paid: admin ? f.paid : undefined, employee_id: who || null })]);
       toast(admin ? `已登记，${f.from <= today() ? '现在就是「休假中」' : `${f.from} 起「休假中」`}` : '已提交，等中方批'); refresh(); onClose();
     } catch (e) { toast(friendlyError(e), 'err'); }
   };
@@ -45,10 +45,11 @@ export function LongLeaveModal({ emp, onClose }) {
       <div className="stack">
         {admin && !emp && <FRow label="谁休假" req><Choice value={who} onChange={setWho} placeholder="选员工" options={(staff || []).map((x) => [x.id, `${x.name}${x.emp_no ? ` · ${x.emp_no}` : ''}`])} /></FRow>}
         <FRow label="类型" req><OptChoice optKey="leave_type" title="假期类型" options={LEAVE_TYPES} value={f.kind} onChange={(v) => setF({ ...f, kind: v, paid: !UNPAID.includes(v) })} /></FRow>
-        <FRow label={<>工资 <Info>带薪：假期里按排班该上班的日子都算出勤，底薪照发；奖金按当月实际业绩算。不带薪：这些天不算出勤。两种都不算打卡异常。{admin ? '' : '带不带薪中方批的时候定。'}</Info></>} req>
-          <Choice value={f.paid ? 'y' : 'n'} onChange={(v) => setF({ ...f, paid: v === 'y' })} options={[['y', '带薪（照发）'], ['n', '不带薪']]} /></FRow>
+{admin &&         <FRow label={<>工资 <Info>带薪：假期里按排班该上班的日子都算出勤，底薪照发；奖金按当月实际业绩算。不带薪：这些天不算出勤。两种都不算打卡异常。</Info></>} req>
+          <Choice value={f.paid ? 'y' : 'n'} onChange={(v) => setF({ ...f, paid: v === 'y' })} options={[['y', '带薪（照发）'], ['n', '不带薪']]} /></FRow>}
         <FRow label="从哪天到哪天" req><span className="row" style={{ gap: 8, flexWrap: 'wrap' }}><RangePicker value={[f.from, f.to || f.from]} onChange={([a, b]) => setF({ ...f, from: a, to: b })} />{days > 0 && <b>{days} 天</b>}
           <Info>点开日历，点第一天再点最后一天。到了最后一天第二天自动变回在职；提前回来或要延长，中方改结束日期。</Info></span></FRow>
+        {!admin && <div className="hint">带薪还是不带薪由中方批的时候定。</div>}
         <FRow label="说明"><input className="in" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="比如：预产期 1 月中" /></FRow>
         <FRow label="证明（可不传）"><PhotoInput value={f.proof} onChange={(v) => setF({ ...f, proof: v })} label="传证明" camera={false} /></FRow>
       </div>
@@ -92,14 +93,14 @@ export function LongLeavePanel({ mine }) {
             <div key={r.id} className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
               {!mine && <b><EmpLink id={r.employee_id} name={r.short_name} /></b>}
               <Pill tone={on ? 'amber' : ST[r.status][1]}>{on ? '休假中' : ST[r.status][0]}</Pill>
-              <span>{r.kind} · {r.paid ? '带薪' : '不带薪'}</span>
+              <span>{r.kind}{r.status === 'pending' ? '' : ` · ${r.paid ? '带薪' : '不带薪'}`}</span>
               <span className="mono">{dDate(r.from_day)} → {dDate(r.to_day)}</span>
               <span className="muted small">{r.work_days} 个工作日{r.reason ? ` · ${r.reason}` : ''}{r.decide_note ? ` · ${r.decide_note}` : ''}</span>
               <LazyThumb has={r.has_proof} label="证明" load={async () => (await call(role, `select proof from app.long_leaves where id = $1`, [r.id]))[0]?.proof} />
               <span className="grow" />
               {admin && r.status === 'pending' && <>
-                <ConfirmBtn className="btn sm primary" title={`批准 ${r.short_name} 的${r.kind}？`} body={`${dDate(r.from_day)} → ${dDate(r.to_day)}，${r.work_days} 个工作日，${r.paid ? '带薪：这些天算出勤，底薪照发' : '不带薪：这些天不算出勤'}。批准后到日子自动显示「休假中」。`} okText="批准" onOk={() => act(`select app.long_leave_decide($1,true,null,null)`, [r.id], '已批准')}>批准</ConfirmBtn>
-                <ConfirmBtn className="btn sm" title={`批准，但改成${r.paid ? '不带薪' : '带薪'}？`} body={r.paid ? '这些天不算出勤、不发底薪。' : '这些天算出勤，底薪照发。'} okText="批准" onOk={() => act(`select app.long_leave_decide($1,true,$2,null)`, [r.id, !r.paid], '已批准')}>批 · 改{r.paid ? '不带薪' : '带薪'}</ConfirmBtn>
+                <ConfirmBtn className="btn sm primary" title={`批准 ${r.short_name} 的${r.kind} · 带薪？`} body={`${dDate(r.from_day)} → ${dDate(r.to_day)}，${r.work_days} 个工作日都算出勤，底薪照发。批准后到日子自动显示「休假中」。`} okText="批准 · 带薪" onOk={() => act(`select app.long_leave_decide($1,true,true,null)`, [r.id], '已批准 · 带薪')}>批 · 带薪</ConfirmBtn>
+                <ConfirmBtn className="btn sm" title={`批准 ${r.short_name} 的${r.kind} · 不带薪？`} body={`${dDate(r.from_day)} → ${dDate(r.to_day)}，${r.work_days} 个工作日不算出勤、不发底薪，也不算打卡异常。`} okText="批准 · 不带薪" onOk={() => act(`select app.long_leave_decide($1,true,false,null)`, [r.id], '已批准 · 不带薪')}>批 · 不带薪</ConfirmBtn>
                 <ConfirmBtn className="btn sm ghost" title="不批这条申请？" body="不批以后这段日子照常要打卡。" okText="不批" onOk={() => act(`select app.long_leave_decide($1,false,null,null)`, [r.id], '已退回')}>不批</ConfirmBtn></>}
               {admin && r.status === 'approved' && <button type="button" className="btn sm" onClick={() => setEnd(r)}>改结束日期</button>}
               {(admin ? ['pending', 'approved'].includes(r.status) : r.status === 'pending') && <ConfirmBtn className="btn sm ghost" title="撤销这条休假？" body={r.status === 'approved' ? '撤销以后这段日子不再算休假：带薪的天数从出勤里去掉，没打卡的日子重新算异常。只是提前回来的话，用「改结束日期」。' : '撤销这条还没批的申请。'} okText="确认撤销" risk={r.status === 'approved' ? 'red' : 'yellow'} onOk={() => act(`select app.long_leave_cancel($1,null)`, [r.id], '已撤销')}>撤销</ConfirmBtn>}

@@ -43,7 +43,7 @@ export function devLabel() {
 }
 // 中方「以员工身份看」时带上那个员工的登录 id（服务器在只读子事务里用他的身份跑，lib/viewAs.js 存在 sessionStorage）
 const viewAsUid = () => { try { const v = JSON.parse(sessionStorage.getItem('la9s.viewas') || 'null'); return v?.uid || ''; } catch { return ''; } };
-const rpcExec = (q) => { let b = sbc().rpc('exec_sql', { q }).setHeader('x-la9s-device', devKey()); const va = viewAsUid(); if (va) b = b.setHeader('x-la9s-viewas', va); return b; };
+const rpcExec = (q) => { let b = sbc().rpc('exec_sql', { q }).setHeader('x-la9s-device', devKey()); const va = viewAsUid(); if (va) b = b.setHeader('x-la9s-viewas', va).setHeader('x-la9s-actas', '1'); return b; };   // 12-07 Frank：用员工的账号 = 直接能改（server/0005，操作记在他名下并带 acted_by）
 // 登录失效了（换了密码 / 账号被停 / 太久没用登录过期）：以前页面照旧开着、每句查询都悄悄失败，看起来像「数据没了」。
 // 现在：先让登录服务续一次；续不上就回登录页（12-02 从服务器日志里看到的：一台电脑挂着失效的登录，每分钟白发两句）。
 let hadSession = false, leaving = false;

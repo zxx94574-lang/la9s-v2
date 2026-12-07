@@ -138,3 +138,32 @@ test('服务器的数据通道 exec_sql：不能在查询里把自己改成别�
   for (const q of tries) await assert.rejects(ex(U.picker, q), (e) => { assert.match(e.message, /FORBIDDEN|permission denied|PERMISSION_DENIED|syntax|data-modifying/i, q); return true; }, q);
   await assert.rejects(ex('', `select 1`), /NOT_AUTHENTICATED/);
 });
+
+test('数据通道第四版：名单里的中方用员工账号 —— 不带 actas 只看（回滚），带 actas 照常生效并留痕', async () => {
+  const t = await setup(); const org = t.ids.org;
+  const { readFileSync } = await import('node:fs');
+  const fix = (s) => s.replace(/revoke all on function public.exec_sql\(text\) from public, anon;/, 'revoke all on function public.exec_sql(text) from public;');
+  await t.db.exec(fix(readFileSync(new URL('../supabase/server/0002_exec_sql_v2.sql', import.meta.url), 'utf8')));
+  await t.db.exec(fix(readFileSync(new URL('../supabase/server/0005_exec_sql_actas.sql', import.meta.url), 'utf8')));
+  await t.db.query(`insert into app.pw_viewers (org_id, user_id) values ($1,$2)`, [org, U.admin]);
+  await t.db.query(`update app.members set employee_id = $1 where user_id = $2 and org_id = $3`, [t.ids.picker, U.picker, org]);
+  const ex = async (who, headers, q) => { await t.db.query(`select set_config('request.headers', $1, false)`, [JSON.stringify(headers)]); try { return (await t.asRole(who, `select public.exec_sql($1) r`, [q]))[0].r; } finally { await t.db.query(`select set_config('request.headers', '', false)`); } };
+  const req = `select app.long_leave_request('${org}', '{"kind":"年假","from":"2027-03-01","to":"2027-03-05"}'::jsonb) as id`;
+  const n = async () => (await t.db.query(`select count(*)::int n from app.long_leaves`)).rows[0].n;
+  // 只看：跑得通，但一笔也没留下
+  await ex(U.admin, { 'x-la9s-viewas': U.picker }, req); assert.equal(await n(), 0);
+  // 用他的账号：留下了，记在他名下（等批，不是中方直接生效），操作记录带 acted_by
+  await ex(U.admin, { 'x-la9s-viewas': U.picker, 'x-la9s-actas': '1' }, req); assert.equal(await n(), 1);
+  const row = (await t.db.query(`select status, requested_by, employee_id from app.long_leaves`)).rows[0];
+  assert.equal(row.status, 'pending'); assert.equal(row.requested_by, U.picker); assert.equal(row.employee_id, t.ids.picker);
+  const au = (await t.db.query(`select user_id, detail from app.audit_log where action = 'long_leave_request'`)).rows[0];
+  assert.equal(au.user_id, U.picker); assert.ok(au.detail.acted_by, '操作记录里写着真正动手的是谁');
+  // 用完身份换回来了：同一条通道不带头 = 中方自己
+  assert.equal((await ex(U.admin, {}, `select app.uid() as u`))[0].u, U.admin);
+  assert.equal((await ex(U.admin, { 'x-la9s-viewas': U.picker, 'x-la9s-actas': '1' }, `select app.uid() as u`))[0].u, U.picker);
+  // 不在名单里的人带这两个头也没用
+  await assert.rejects(ex(U.hotline, { 'x-la9s-viewas': U.picker, 'x-la9s-actas': '1' }, req), /只有中方/);
+  await assert.rejects(ex(U.manager, { 'x-la9s-viewas': U.admin, 'x-la9s-actas': '1' }, `select 1 as x`), /只有中方/);
+  // 以他的身份也拿不到他本来拿不到的东西
+  await assert.rejects(ex(U.admin, { 'x-la9s-viewas': U.picker, 'x-la9s-actas': '1' }, `select rmb_cost from app.products limit 1`), /permission denied/i);
+});
