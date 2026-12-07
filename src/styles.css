@@ -2910,8 +2910,8 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .modal:has(.bin-peek) { width: min(400px, 100%); }
 .modal:has(.adj-box) { width: min(440px, 100%); }
 .bin-peek { min-height: 180px; }
-.bp-row { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; width: 100%; border: 0; border-bottom: 1px solid var(--line); background: none; font: inherit; text-align: left; padding: 9px 4px; cursor: pointer; border-radius: 6px; }
-.bp-row:hover { background: #f2f6fb; }
+.bp-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; width: 100%; border-bottom: 1px solid var(--line); padding: 9px 4px; }
+.bp-edit { flex: none; }
 .bp-q { font-size: 16px; font-variant-numeric: tabular-nums; margin-left: 4px; }
 .bp-note { flex-basis: 100%; }
 .adj-sum { margin-top: 6px; padding: 8px 10px; background: #f6f8fb; border-radius: 8px; }

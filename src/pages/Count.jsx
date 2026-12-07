@@ -177,10 +177,12 @@ function Open({ c, me, admin, boss, rooms, items }) {
       </div>}
       {open && <Modal title={`${open} 盘到的`} onClose={() => setOpen(null)}>
         <div className="bin-peek">
-          <div className="small muted" style={{ marginBottom: 6 }}>{inTask[open] ? `派给 ${inTask[open].short_name}` : '还没派'}{lines.some((l) => l.bin === open) ? ' · 点一行加 / 减' : ''}</div>
-          {lines.filter((l) => l.bin === open).map((l) => <button type="button" key={l.id} className="bp-row" onClick={() => setAdj({ line: l })}>
-            <span className="muted small">{l.category}</span><b>{l.model}</b>{l.variant ? <span className="muted small">{l.variant}</span> : null}<b className="bp-q">{qty(l.qty)}</b><span className="grow" /><span className="muted small">{l.by_name}</span>
-            {l.note ? <span className="bp-note small muted">{l.note}</span> : null}</button>)}
+          <div className="small muted" style={{ marginBottom: 6 }}>{inTask[open] ? `派给 ${inTask[open].short_name}` : '还没派'}</div>
+          {lines.filter((l) => l.bin === open).map((l) => <div key={l.id} className="bp-row">
+            <span className="muted small">{l.category}</span><ModelLink id={l.product_id} model={l.model} /><b className="bp-q">{qty(l.qty)}</b><span className="grow" /><span className="muted small">{l.by_name}</span>
+            <button type="button" className="btn sm bp-edit" title="加 / 减这一条" onClick={() => setAdj({ line: l })}>✎ 加减</button>
+            {l.variant ? <span className="bp-note small muted">{l.variant}</span> : null}
+            {l.note ? <span className="bp-note small muted">{l.note}</span> : null}</div>)}
           {!lines.some((l) => l.bin === open) && <div className="muted">还没录。库位上原来记着：{(items[open] || []).map((x) => `${x.model} ${qty(x.qty)}`).join('、') || '空'}</div>}
         </div>
       </Modal>}
