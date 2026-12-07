@@ -4,6 +4,7 @@ import { q, call } from '../db/client.js';
 import { useApp, useData, Modal, PhotoInput } from './ui.jsx';
 import { CustLink, DealLink } from './Archives.jsx';
 import { money, dt, friendlyError } from '../lib/format.js';
+import { useDebtGate, GateTail, GateActions } from './DebtGate.jsx';
 
 export default function DebtBanner({ customerId, deal, compact }) {
   const { org, role, toast, refresh } = useApp();
@@ -15,8 +16,10 @@ export default function DebtBanner({ customerId, deal, compact }) {
     const own = deal ? (await q(`select coalesce(sum(due),0) as due from app.v_deal_due where deal_id = $1 and currency = 'XOF'`, [deal.id]))[0]?.due : 0;
     return { ...c, other: Number(c?.balance || 0) - Number(own || 0) };
   }, [customerId, deal?.id, deal?.status, org]);
+  const g = useDebtGate(deal);     // 593：欠款按规矩自动拦 / 申请放行（0151）
   if (!data) return null;
   const debt = data.other;
+  const gate = g && (g.released || (g.held && (g.mode === 'block' || g.req?.status === 'pending')));
   if (!(debt > 0) && !data.block_on_debt) return <RepBanner customerId={customerId} deal={deal} />;
   const blocked = data.block_on_debt && debt > 0;
   const released = deal?.debt_released_at;
@@ -25,12 +28,13 @@ export default function DebtBanner({ customerId, deal, compact }) {
     data.over_limit ? `超上限（${money(data.credit_limit)}）` : null, data.over_days ? `超账期（${data.credit_days} 天）` : null].filter(Boolean);
   return (<>
     <RepBanner customerId={customerId} deal={deal} />
-    <div className={`banner ${blocked && !released ? 'warn' : 'info'} row`} style={{ marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
+    <div className={`banner ${(blocked && !released) || (g?.held && !g?.released) ? 'warn' : 'info'} row`} style={{ marginBottom: 12, gap: 8, flexWrap: 'wrap' }}>
       <span>💰 <b>{data.name}</b>：{parts.join('，')}。
-        {blocked ? (released ? ` 中方已放行（${dt(released)}：${deal.debt_release_note}）。` : deal ? ' 「有欠款不出货」客户：先收款，或中方放行，才能出库。' : ' 「有欠款不出货」客户：这张报价会进中方审批；出库前还要先收款或中方放行。先跟客户谈好欠款再报价。')
+        {gate ? <GateTail g={g} /> : blocked ? (released ? ` 中方已放行（${dt(released)}：${deal.debt_release_note}）。` : deal ? ' 「有欠款不出货」客户：先收款，或中方放行，才能出库。' : ' 「有欠款不出货」客户：这张报价会进中方审批；出库前还要先收款或中方放行。先跟客户谈好欠款再报价。')
           : data.block_on_debt ? ' （有欠款不出货客户，目前没欠款）' : data.has_agreement ? ' 有协议客户，只提醒。' : ' 只提醒，要不要做由你定。'}</span>
       <span className="grow" />
-      {blocked && !released && deal && role === 'admin' && <button type="button" className="btn sm primary" onClick={() => setRel(true)}>放行这张单</button>}
+      {deal && <GateActions g={g} deal={deal} debt={debt} oldest={data.oldest_days} />}
+      {blocked && !released && deal && role === 'admin' && !(g?.held && g?.mode === 'block') && <button type="button" className="btn sm primary" onClick={() => setRel(true)}>放行这张单</button>}
       {rel && <ReleaseModal deal={deal} debt={debt} onClose={() => setRel(false)} onDone={() => { setRel(false); refresh(); }} role={role} toast={toast} />}
     </div>
   </>);

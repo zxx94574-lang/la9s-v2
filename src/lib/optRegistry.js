@@ -97,6 +97,7 @@ export const OPT_REG = {
   positions: { title: '职位', home: 'staff', kind: 'list', store: 'staff_options', path: 'positions', defaults: () => DEFAULT_STAFF_OPTIONS.positions, used: ['员工档案', '工资单'], upper: true, attrs: true },
   sales_channels: { title: '销售类型', home: 'staff', kind: 'list', store: 'staff_options', path: 'sales_channels', defaults: () => DEFAULT_STAFF_OPTIONS.sales_channels, used: ['员工档案 · 销售员细分'], upper: true },
   count_adj: { title: '盘点加 / 减 · 备注', home: 'stock', kind: 'opts', options: arr(['在别处找到同型号，拿过来了', '数错了，重数', '混了别的型号，拿走了', '其他']), note: true, used: ['库位与盘点 · 盘点'] },
+  debt_rel: { title: '申请放行 · 原因', home: 'orders', kind: 'opts', options: arr(['老板指定可以放', '客户答应某天付清', '老客户，这次先发', '先发一部分']), note: true, used: ['订单 · 欠款条 · 申请放行'] },
   leave_type: { title: '假期类型（长假）', home: 'staff', kind: 'opts', options: arr(['产假', '年假', '病假', '事假']), used: ['打卡 · 长假 / 产假', '员工档案 · 登记休假'] },
   unlock_reason: { title: '下班放行 · 原因', home: 'staff', kind: 'opts', options: arr(UNLOCK_REASONS), note: true, used: ['打卡 · 放行今天'] },
 };

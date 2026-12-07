@@ -1,0 +1,85 @@
+// 0151（593）：欠款按规矩自动拦 —— 不进审批；报价这步拦住；付清自动放开；申请放行中方批只放这一张；人民币在路上当已付、到了才变正式收款
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { setup, U } from './harness.mjs';
+const J = JSON.stringify;
+const pay = (t, c, n) => t.val(U.finance, `select app.record_receipt2($1,$2)`, [t.ids.org, J({ customer_id: c, received_on: new Date().toISOString().slice(0, 10), currency: 'XOF', method: 'cash', mode: 'oldest', proof: 'x.jpg', amount_landed: n })]);
+
+async function overdue(t) {   // CAMARA Abobo：账期 20 天，有一张 30 天前出的单没付
+  const org = t.ids.org; const c = t.ids.camaraAbobo;
+  await t.db.query(`update app.customers set credit_days = 20 where id = $1`, [c]);
+  const d0 = await t.toConfirmed(c, [{ product_id: t.ids.bg6mCover, qty_req: 10 }]);
+  await t.shipAll(d0, null, new Date(Date.now() - 30 * 864e5).toISOString());
+  await t.db.query(`update app.org_settings set value = '{"mode":"block"}' where org_id = $1 and key = 'debt_gate'`, [org]);
+  const d = await t.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [org, c, J([{ product_id: t.ids.bg6mScreen, qty_req: 5 }])]);
+  return { org, c, d0, d };
+}
+
+test('超账期：不进审批，报价这步直接拦；付清自动放开', async () => {
+  const t = await setup(); const { c, d } = await overdue(t);
+  const deal = await t.one(`select approval, approval_reasons from app.deals where id = $1`, [d]);
+  assert.notEqual(deal.approval, 'pending', '不再等中方审批');
+  const st = await t.val(U.hotline, `select app.debt_gate_state($1)`, [d]);
+  assert.equal(st.held, true); assert.deepEqual(st.hold.codes, ['over_days']); assert.match(st.text, /超过账期 20 天/);
+  await assert.rejects(t.as(U.manager, `select app.start_picking($1)`, [d]), /CREDIT_BLOCK/);
+  assert.equal(await t.status(d), 'quoted');
+  await pay(t, c, await t.balance(c));
+  assert.equal((await t.val(U.hotline, `select app.debt_gate_state($1)`, [d])).held, false, '付清了自动放开');
+  await t.as(U.manager, `select app.start_picking($1)`, [d]);
+  assert.notEqual(await t.status(d), 'quoted');
+});
+
+test('申请放行：员工申请 → 中方批 → 只放这一张；不批要写原因；两头都有提醒', async () => {
+  const t = await setup(); const { org, c, d } = await overdue(t);
+  await assert.rejects(t.as(U.hotline, `select app.debt_release_request($1,$2)`, [d, J({ kind: 'other' })]), /选一个原因/);
+  const rid = await t.val(U.hotline, `select app.debt_release_request($1,$2)`, [d, J({ kind: 'other', reason: '老板指定可以放', promise_on: '2030-01-01', promise_amount: 5000 })]);
+  await assert.rejects(t.as(U.hotline, `select app.debt_release_request($1,$2)`, [d, J({ kind: 'other', reason: 'x' })]), /已经申请过了/);
+  await assert.rejects(t.as(U.hotline, `select app.debt_release_decide($1,true)`, [rid]), /PERMISSION_DENIED/);
+  assert.equal((await t.as(U.admin, `select * from app.debt_release_notes($1)`, [org])).filter((x) => x.kind === 'approve').length, 1);
+  await assert.rejects(t.as(U.admin, `select app.debt_release_decide($1,false,'')`, [rid]), /不批要写/);
+  await t.as(U.admin, `select app.debt_release_decide($1,true,'这次先放')`, [rid]);
+  assert.equal((await t.as(U.admin, `select * from app.debt_release_notes($1)`, [org])).length, 0);
+  const res = await t.as(U.hotline, `select * from app.debt_release_notes($1)`, [org]);
+  assert.equal(res.length, 1); assert.equal(res[0].status, 'approved');
+  await t.as(U.hotline, `select app.debt_release_seen($1)`, [rid]);
+  assert.equal((await t.as(U.hotline, `select * from app.debt_release_notes($1)`, [org])).length, 0);
+  assert.equal((await t.val(U.hotline, `select app.debt_gate_state($1)`, [d])).held, false);
+  await t.as(U.manager, `select app.start_picking($1)`, [d]);
+  // 只放这一张：同一位客户再来一张，照样拦
+  const d2 = await t.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [org, c, J([{ product_id: t.ids.x6516, qty_req: 5 }])]);
+  await assert.rejects(t.as(U.manager, `select app.start_picking($1)`, [d2]), /CREDIT_BLOCK/);
+});
+
+test('客户付了人民币给国内：当已付出货；总账不动，到了才变正式收款', async () => {
+  const t = await setup(); const { org, c, d } = await overdue(t);
+  const before = await t.balance(c);
+  await assert.rejects(t.as(U.hotline, `select app.debt_release_request($1,$2)`, [d, J({ kind: 'rmb', reason: '客户已付人民币给国内，钱在路上' })]), /传转账截图/);
+  const rid = await t.val(U.hotline, `select app.debt_release_request($1,$2)`, [d, J({ kind: 'rmb', reason: '客户已付人民币给国内，钱在路上', cny: 100, proof: 'wx.jpg' })]);
+  await assert.rejects(t.as(U.admin, `select app.debt_release_decide($1,true)`, [rid]), /填汇率/);
+  await t.as(U.admin, `select app.debt_release_decide($1,true,null,85)`, [rid]);
+  assert.equal(await t.balance(c), before, '在路上的钱不动总账');
+  const list = await t.as(U.finance, `select * from app.cn_collect_list($1)`, [org]);
+  assert.equal(list.length, 1); assert.equal(Number(list[0].xof), 8500); assert.equal(list[0].status, 'transit');
+  await t.as(U.manager, `select app.start_picking($1)`, [d]);
+  await t.as(U.finance, `select app.cn_collect_arrive($1,100,current_date,null)`, [list[0].id]);
+  assert.equal(await t.balance(c), before - 8500, '到了：按锁定的汇率冲欠款');
+  await assert.rejects(t.as(U.finance, `select app.cn_collect_arrive($1,100,current_date,null)`, [list[0].id]), /已经处理过/);
+});
+
+test('现金客户隔夜没结清：只有「人民币在路上」能申请；老做法（approve）照旧进审批', async () => {
+  const t = await setup(); const org = t.ids.org; const c = t.ids.camaraOme;
+  const d0 = await t.toConfirmed(c, [{ product_id: t.ids.bg6mCover, qty_req: 10 }]);
+  await t.shipAll(d0, null, new Date(Date.now() - 3 * 864e5).toISOString());
+  await t.db.query(`update app.org_settings set value = '{"mode":"block"}' where org_id = $1 and key = 'debt_gate'`, [org]);
+  const d = await t.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [org, c, J([{ product_id: t.ids.bg6mScreen, qty_req: 5 }])]);
+  assert.deepEqual((await t.val(U.hotline, `select app.debt_gate_state($1)`, [d])).hold.codes, ['cash']);
+  await assert.rejects(t.as(U.hotline, `select app.debt_release_request($1,$2)`, [d, J({ kind: 'other', reason: '老板指定可以放' })]), /不能放行/);
+  await t.val(U.hotline, `select app.debt_release_request($1,$2)`, [d, J({ kind: 'rmb', reason: '人民币在路上', cny: 50, proof: 'p.jpg' })]);
+  // 老做法
+  const t2 = await setup(); const c2 = t2.ids.camaraAbobo;
+  await t2.db.query(`update app.customers set credit_days = 20 where id = $1`, [c2]);
+  const e0 = await t2.toConfirmed(c2, [{ product_id: t2.ids.bg6mCover, qty_req: 10 }]); await t2.shipAll(e0, null, new Date(Date.now() - 30 * 864e5).toISOString());
+  const e = await t2.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [t2.ids.org, c2, J([{ product_id: t2.ids.bg6mScreen, qty_req: 5 }])]);
+  const x = await t2.one(`select approval, approval_reasons from app.deals where id = $1`, [e]);
+  assert.equal(x.approval, 'pending'); assert.ok(x.approval_reasons.includes('超账期'));
+});

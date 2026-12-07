@@ -3,6 +3,7 @@ import { FobTodo } from '../components/FobPort.jsx';
 import { CreditTodo } from '../components/CreditReview.jsx';
 import { CountTodo } from './Count.jsx';
 import { useModTodo, ModLine, OpenReturns } from '../components/ModTodo.jsx';
+import { DebtRelTodo } from '../components/DebtGate.jsx';
 import { LongLeaveTodo } from '../components/LongLeave.jsx';
 import { useOpen, OPEN_KIND } from './Ar.jsx';
 import ApprovalInbox, { ReceiptDigest } from '../components/ApprovalInbox.jsx';
@@ -161,6 +162,7 @@ export default function Todo() {
       <LongLeaveTodo key="long_leave" go={go} />,
       <FobTodo key="fob_todo" go={go} />,
       <CountTodo key="count_todo" go={go} />,
+      <DebtRelTodo key="debt_rel" go={go} />,
       <CreditTodo key="credit_todo" go={go} />,
       mine('open_items') && <OpenItemsLine key="open_items" go={go} />,
       slot('money', <><DirectHeld /><PlanTodo /><PublicHeld urgentOnly /><RemitTodo /><MoneyUrgent /></>),

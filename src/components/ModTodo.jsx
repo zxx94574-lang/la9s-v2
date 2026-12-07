@@ -8,10 +8,12 @@ import { useApp, useData, Pill } from './ui.jsx';
 import { DealLink } from './Archives.jsx';
 import { hasAny, roleSet } from '../lib/domain.js';
 import { dt, dDate, today } from '../lib/format.js';
+import { DebtRelTodo } from './DebtGate.jsx';
 
 const L3 = ['admin', 'manager', 'sales_manager'];
 // k = 查询里的名字；slot = 「⚙ 归谁」里的名字（中方改了归谁，这里跟着变）；hub = 侧栏哪个入口；to = 点了去哪页；sec = 待办里放哪一段
 export const LINES = [
+  { k: 'debt_rel', slot: 'debt_rel', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'sales', 'finance'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 条放行申请 / 回复` },
   { k: 'returns', slot: 'returns', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'finance'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张退货没走完（等对清 / 等中方确认 / 等检验）` },
   { k: 'approvals', slot: 'approvals', roles: ['admin'], hub: 'orders', to: 'todo', sec: 'red', text: (n) => `${n} 张订单等中方批` },
   { k: 'guest_new', slot: 'guest', roles: ['hotline', 'manager', 'admin', 'sales_manager'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张游客询价还没跟进` },
@@ -70,7 +72,8 @@ function load(org, role, tick) {
       // 没了结的事只有中方 / 财务 / 销售这几类岗位查得到；别的岗位不发这句（服务器会拒）
       !hasAny(role, ['admin', 'finance']) ? Promise.resolve({}) : call(role, `select count(*)::int as open_items from app.ar_open_items($1) x where x.kind not like 'return%' and x.kind <> 'no_statement'`, [org]).then((r) => r[0] || {}).catch(() => ({})),
       one(`select value from app.org_settings where org_id = $1 and key = 'todo_route'`, org),
-    ]).then(([a, b, c, d, e, r]) => ({ n: { ...a, ...b, ...c, ...d, ...e }, route: r.value || {} })) };
+      call(role, `select count(*)::int as debt_rel from app.debt_release_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 593 放行申请 / 回复 / 人民币在路上太久
+    ]).then(([a, b, c, d, e, r, f]) => ({ n: { ...a, ...b, ...c, ...d, ...e, ...f }, route: r.value || {} })) };
   }
   return memo.p;
 }
@@ -124,7 +127,7 @@ export function ModTodo({ hub, page, go }) {
   if (!rows.length) return null;
   return (
     <div className="xmod">
-      {rows.map((l) => (l.k === 'returns' ? <OpenReturns key={l.k} /> : <ModLine key={l.k} l={l} go={go} here={l.to === page && l.k !== 'open_items'} tag />))}
+      {rows.map((l) => (l.k === 'returns' ? <OpenReturns key={l.k} /> : l.k === 'debt_rel' ? <DebtRelTodo key={l.k} go={go} /> : <ModLine key={l.k} l={l} go={go} here={l.to === page && l.k !== 'open_items'} tag />))}
     </div>);
 }
 

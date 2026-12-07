@@ -1,6 +1,7 @@
 // 应收与催账（公司《应收账款管理制度》2026-12-01 生效；Frank 11-30）
 // 应收 = 出库 − 收款，全部从系统单据算（lib/arCalc.js），不手填。页签：应收看板 / 催账 / 备案 / 交接 / 扣款测算 / 飞书核对。
 // 复用现成的：客户总账（逐笔明细）、出库拦截 + 订单上的中方放行、和金蝶对应收（金蝶同步页）、移交客户。
+import { CnTransit } from '../components/DebtGate.jsx';
 import React, { useMemo, useState } from 'react';
 import { q, call, callValue } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -119,7 +120,7 @@ function Board({ A }) {
   ];
   return (
     <>
-      <div className="xmod"><CreditTodo go={go} /></div>
+      <div className="xmod"><CnTransit /><CreditTodo go={go} /></div>
       <SumBar items={[
         { k: '现金客户过夜没结清', v: qty(A.list.filter(F.cash).length), unit: '位', sub: `${money(sum((c) => c.ar.cashOver))} XOF · 已停发货`, tone: A.list.some(F.cash) ? 'red' : null, on: sf === 'cash', onClick: tg('cash'),
           tip: '没设账期的客户都是现金客户：当天出的货当天结清。过了夜还有没结清的（差 1 块也算），这位客户就不再出货，收清才放开，中方也不能放行。确实要给账期，在客户档案里设账期。' },
