@@ -112,6 +112,7 @@ test('一样都没听懂 → blank（界面直说没听懂，并记下来）', (
 test('没说时间 = 默认本月，并标出是默认的', () => { const p = parse('Thomas 销量', dict, NOW); assert.equal(p.pk, 'month'); assert.equal(p.said.when, false); });
 test('单号、型号不被当成日期', () => {
   assert.equal(parseWhen('CI-261118-01', NOW)[4], true);
+  assert.equal(parseWhen('CISO261207001', NOW)[4], true);
   assert.equal(parseWhen('SO-2611-18-01', NOW)[4], true);
   assert.equal(parseWhen('iPhone 11', NOW)[4], true);
   assert.equal(parseWhen('A2025 屏幕', NOW)[4], true);

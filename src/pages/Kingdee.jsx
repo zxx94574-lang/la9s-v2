@@ -10,6 +10,7 @@ import Grid from '../components/Grid.jsx';
 import { can, hasAny } from '../lib/domain.js';
 import { money, dDate, dt, today, friendlyError, qty } from '../lib/format.js';
 import { ModelLink, CustLink, DealLink} from '../components/Archives.jsx';
+import { KD_SO_HEAD, KD_SO_LINE, KD_SO_NOTE, KD_SO_FIXED, KD_SO_FIELDS, kdSoRows, kdSoMissing } from '../lib/kdSalesOrder.js';
 
 const ST = { await_receipt: ['待客户签收', 'gray'], ready: ['待录金蝶', 'amber'], saved: ['已保存', 'blue'], submitted: ['已提交 · 待审核', 'blue'], synced: ['已审核', 'green'], error: ['出错', 'red'], void: ['已撤销出库', 'gray'] };
 async function writeXlsx(name, sheet, head, rows) {
@@ -41,6 +42,49 @@ async function exportKdSales(org, ids, toast) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   a.download = `金蝶引入-销售出库-${today()}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   toast(`已导出 ${new Set(rows.map((r) => r.out_no)).size} 张单 ${rows.length} 行，在金蝶「销售出库单 → 引入」里用`);
+}
+// 金蝶「销售订单」导入（待改 580）：按 Frank 给的 48 列导入模板生成，单据编号 = 系统订单号；固定值存 org_settings `kd_so_fixed`
+async function loadKdSoFixed(org) { const [r] = await q(`select value from app.org_settings where org_id = $1 and key = 'kd_so_fixed'`, [org]); return { ...KD_SO_FIXED, ...(r?.value || {}) }; }
+async function exportKdSo(org, shipIds, toast) {
+  const fx = await loadKdSoFixed(org);
+  const rows = await q(`select d.biz_no, d.created_at as order_date, c.code as customer_code, d.currency,
+      (select app.is_cash_customer(cc) from app.customers cc where cc.id = d.customer_id) as cash, p.code, sl.unit_price, sum(sl.qty) as qty
+    from app.deals d join app.customers c on c.id = d.customer_id join app.shipments x on x.deal_id = d.id and x.voided_at is null
+    join app.shipment_lines sl on sl.shipment_id = x.id join app.deal_lines l on l.id = sl.deal_line_id join app.products p on p.id = l.product_id
+    where d.org_id = $1 and d.id in (select deal_id from app.shipments where id = any($2::uuid[]))
+    group by d.id, c.code, p.code, sl.unit_price having sum(sl.qty) > 0 order by d.created_at, d.biz_no, p.code`, [org, shipIds]);
+  if (!rows.length) return toast('选中的单没有明细', 'err');
+  const ExcelJS = (await import('exceljs')).default;
+  const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('sheet1');
+  const all = [...KD_SO_HEAD, ...KD_SO_LINE];
+  ws.addRow(['销售订单 # sm_salorder', ...Array(KD_SO_HEAD.length - 1).fill(null), '*物料明细 # billentry']);
+  ws.addRow([KD_SO_NOTE]); ws.addRow(all.map(([k]) => k)); ws.addRow(all.map(([, l]) => l));
+  for (const r of kdSoRows(rows, fx)) ws.addRow(r);
+  ws.getRow(2).height = 44; ws.getRow(2).alignment = { wrapText: true, vertical: 'top' };
+  ws.getRow(1).font = { bold: true }; ws.columns.forEach((c) => { c.width = 16; });
+  all.forEach(([, l], i) => { ws.getCell(4, i + 1).font = l.startsWith('*') ? { bold: true, color: { argb: 'FFD00000' } } : { bold: true }; });
+  const buf = await wb.xlsx.writeBuffer();
+  const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
+  a.download = `金蝶导入-销售订单-${today()}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+  const miss = kdSoMissing(fx); const n = new Set(rows.map((r) => r.biz_no)).size;
+  toast(miss.length ? `已导出 ${n} 张单 ${rows.length} 行。还有 ${miss.length} 个必填的固定值没填（${miss.join('、')}），金蝶会拒收，先点「金蝶固定值」填好` : `已导出 ${n} 张单 ${rows.length} 行，在金蝶「销售订单列表 → 更多 → 导入数据」里用`, miss.length ? 'err' : undefined);
+}
+function KdSoFixedModal({ onClose }) {
+  const { org, role, toast } = useApp();
+  const { data } = useData(() => loadKdSoFixed(org), [org]);
+  const [v, setV] = useState(null); const cur = v || data;
+  if (!cur) return null;
+  const save = async () => { try { await call(role, `select app.set_org_setting($1,'kd_so_fixed',$2)`, [org, JSON.stringify(cur)]); toast('已保存'); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  return (
+    <Modal title="金蝶销售订单 · 每张单都一样的值" onClose={onClose} footer={<><span className="grow" /><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" onClick={save}>保存</button></>}>
+      <div className="stack">
+        <div className="hint">导出金蝶销售订单 Excel 时，这些值每一行都照填。前面一组是从 12-03 的金蝶单里读到的；标红的四个还不知道，要照金蝶里的编码填。</div>
+        {KD_SO_FIELDS.map(([k, label, tip]) => <div key={k} className="field" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8, alignItems: 'center' }}>
+          <label style={{ margin: 0 }}>{label}{tip && <div className={`small ${!String(cur[k] ?? '').trim() ? 'red-t2' : 'muted'}`}>{tip}</div>}</label>
+          <input className="in mono" value={cur[k] ?? ''} onChange={(e) => setV({ ...cur, [k]: e.target.value })} /></div>)}
+      </div>
+    </Modal>
+  );
 }
 const WH = { 'CI LA MATERIAL WH': 'LA', 'CI 9S MATERIAL WH': '9S', 'CI LA FOB MATERIAL WH': 'FOB', 'CI PENDING LIABILITY WH': 'PENDING', 'CI DEFECTIVE WH-LA': 'SCRAP', 'CI DEFECTIVE WH-9S': 'SCRAP', 'CI PCBA RECYCLE WH': 'RECYCLE', 'CI CHIP RECYCLE WH': 'RECYCLE' };
 
@@ -112,6 +156,8 @@ export default function Kingdee() {
           <Grid id="kd-queue" table="kingdee_outbox" columns={cols} rows={rows} onRowClick={(r) => go('deal/' + r.deal_id)} empty="没有"
             tools={<div className="chips">{[['ready', '待录'], ['saved', '已保存'], ['submitted', '待审核'], ['synced', '已审核'], ['await_receipt', '待签收'], ['', '全部']].map(([k, l]) =>
               <button type="button" key={k} className={`chip ${f === k ? 'on' : ''}`} onClick={() => setF(k)}>{l} {k ? counts[k] : data.rows.length}</button>)}
+              {can(role, 'kd_save') && counts.ready > 0 && <button type="button" className="btn sm primary" title="按金蝶「销售订单」导入模板生成 Excel：单据编号 = 系统订单号，状态 = 暂存。在金蝶「销售订单列表 → 更多 → 导入数据」里导入" onClick={() => exportKdSo(org, data.rows.filter((r) => r.status === 'ready').map((r) => r.shipment_id), toast).catch((e) => toast(friendlyError(e), 'err'))}>导出待录 {counts.ready} 张 · 金蝶销售订单</button>}
+              {hasAny(role, ['admin']) && <button type="button" className="btn sm" onClick={() => setM({ t: 'sofixed' })}>金蝶固定值</button>}
               {can(role, 'kd_save') && counts.ready > 0 && <button type="button" className="btn sm soft" title="金蝶接口没开之前的退路：导成金蝶「销售出库单」引入格式，在金蝶里一次引入；引入完回来点「录入并保存」填金蝶单号" onClick={() => exportKdSales(org, data.rows.filter((r) => r.status === 'ready').map((r) => r.shipment_id), toast).catch((e) => toast(friendlyError(e), 'err'))}>导出待录 {counts.ready} 张（金蝶引入 Excel）</button>}</div>} />
         ) : (<>
           <div className="card-b row" style={{ gap: 10, paddingTop: 0, flexWrap: 'wrap' }}>
@@ -125,6 +171,7 @@ export default function Kingdee() {
         </>)}
       </div>
       {m?.t === 'save' && <SaveModal r={m.r} onClose={() => setM(null)} onOk={(no) => step(m.r, 'save', no)} />}
+      {m?.t === 'sofixed' && <KdSoFixedModal onClose={() => setM(null)} />}
       {m?.t === 'snap' && <SnapModal onClose={() => setM(null)} onDone={(d) => { setAsOf(d); setTab('stock'); }} />}
     </>
   );

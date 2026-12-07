@@ -20,7 +20,7 @@ test('制单指令: 候选订单 / 必须选单据 / 订单记来源; 其他类�
   await assert.rejects(t.as(U.hotline, `select app.complete_directive2($1,null,null,'deal',$2)`, [dir.id, other]), /不能当/);
   await t.as(U.hotline, `select app.complete_directive2($1,null,null,'deal',$2)`, [dir.id, deal]);
   const after = await t.one(`select status, proof_label from app.directives where id = $1`, [dir.id]);
-  assert.equal(after.status, 'done'); assert.match(after.proof_label, /^CI-/);
+  assert.equal(after.status, 'done'); assert.match(after.proof_label, /^CI/);
   assert.ok((await t.db.query(`select 1 from app.deal_events where deal_id = $1 and action = 'from_directive'`, [deal])).rows.length);
   // 其他类型: 文字 / 照片照样能交
   await t.val(U.admin, `select app.issue_directive3($1,$2)`, [t.ids.org, JSON.stringify({ title: '盘点 A 架', assignees: [hot], dir_type: '其他' })]);
