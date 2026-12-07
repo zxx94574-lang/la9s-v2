@@ -18,7 +18,7 @@ export function useRooms() {
 }
 export const allBinCodes = (rooms) => rooms.flatMap((r) => (r.shelves ? [...r.shelves].flatMap((s) => Array.from({ length: Number(r.levels) || 0 }, (_, i) => `${r.room}-${s}-${i + 1}`)) : [r.room]));
 // 没选完的写成 SS- / SS-A- (binDone 不认), 选完 = SS-A-1 或 LR
-const parse = (code) => { const m = String(code || '').match(/^([A-Z0-9]+)(?:-([A-Z])?(?:-(\d+)?)?)?$/); return m ? { room: m[1], shelf: m[2] || '', level: m[3] || '' } : { room: '', shelf: '', level: '' }; };
+const parse = (code) => { const m = String(code || '').match(/^([^-\s]+)(?:-([A-Z])?(?:-(\d+)?)?)?$/); return m ? { room: m[1], shelf: m[2] || '', level: m[3] || '' } : { room: '', shelf: '', level: '' }; };
 
 // 选库位: 房间 → 货架 → 层 (手机上点三下, 不用打字)
 export function BinPick({ value, onChange }) {
@@ -33,7 +33,7 @@ export function BinPick({ value, onChange }) {
       {binDone(value) && <b className="binpick-code">{value}</b>}
     </div>);
 }
-export const binDone = (code) => /^[A-Z0-9]+(-[A-Z]-\d+)?$/.test(code || '');
+export const binDone = (code) => /^[^-\s]+(-[A-Z]-\d+)?$/.test(code || '');   // 房间名除了「-」和空格都行（Frank 12-07 把 TXI 改成了 T/X/I）
 
 // 选型号: 输编码 / 型号, 点一下选中
 export function ProdPick({ products, value, onChange, autoFocus }) {
@@ -195,7 +195,7 @@ function LayoutModal({ rooms, onClose }) {
   const [rs, setRs] = useState(rooms.map((r) => ({ ...r })));
   const up = (i, k, v) => setRs(rs.map((r, j) => (j === i ? { ...r, [k]: v } : r)));
   const save = async () => {
-    const clean = rs.filter((r) => r.room.trim()).map((r) => ({ room: r.room.trim().toUpperCase(), name: r.name.trim(), shelves: String(r.shelves || '').toUpperCase().replace(/[^A-Z]/g, ''), levels: r.shelves ? Number(r.levels) || 1 : 0, brands: String(r.brands || '').toUpperCase() }));
+    const clean = rs.filter((r) => r.room.trim()).map((r) => ({ room: r.room.toUpperCase().replace(/[-\s]+/g, ''), name: r.name.trim(), shelves: String(r.shelves || '').toUpperCase().replace(/[^A-Z]/g, ''), levels: r.shelves ? Number(r.levels) || 1 : 0, brands: String(r.brands || '').toUpperCase() }));
     try { await call(role, `select app.set_org_setting($1,'bin_rooms',$2)`, [org, JSON.stringify(clean)]); toast('库位布局已保存'); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); }
   };
   return (

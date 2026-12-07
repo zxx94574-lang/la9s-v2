@@ -85,3 +85,14 @@ test('找货选了库位: 出库先扣那个库位', async () => {
   const q = async (c) => Number((await t.one(`select i.qty from app.bin_items i join app.bins b on b.id = i.bin_id where b.code = $1 and i.product_id = $2`, [c, t.ids.bg6mCover])).qty);
   assert.equal(await q('SS-B-1'), 45); assert.equal(await q('SS-A-1'), 10);
 });
+
+test('房间名带斜杠（T/X/I）：能录、能派（0144）', async () => {
+  const t = await setup();
+  const org = t.ids.org;
+  await t.as(U.admin, `select app.set_org_setting($1,'bin_rooms',$2)`, [org, JSON.stringify([{ room: 'T/X/I', name: 'Tecno', shelves: 'ABC', levels: 4 }, { room: 'SS', name: 'Samsung', shelves: 'AB', levels: 4 }])]);
+  const c = await t.val(U.admin, `select app.count_start($1,'x',false)`, [org]);
+  await t.val(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.picker, ['T/X/I-A']]);
+  await t.as(U.admin, `select app.count_add($1,'T/X/I-A-2',$2,7,null)`, [c, t.ids.bg6mScreen]);
+  await assert.rejects(t.as(U.admin, `select app.count_add($1,'T/X/I-D-1',$2,7,null)`, [c, t.ids.bg6mScreen]), /只有货架/);
+  assert.equal((await t.one(`select room, shelf, level from app.bins where code = 'T/X/I-A-2'`)).room, 'T/X/I');
+});
