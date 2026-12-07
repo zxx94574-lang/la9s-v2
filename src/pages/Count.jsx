@@ -339,3 +339,17 @@ function Diffs({ countId, closed }) {
         { key: 'loss', label: '盘亏', w: 70, type: 'number', sum: true }, { key: 'gain', label: '盘盈', w: 70, type: 'number', sum: true }]} />
     </div>);
 }
+
+// 591 (Frank 12-07)：盘点的提醒 —— 待办里一行，「库存」页顶上也有，侧栏「库存与库位」红块；同一个来源（app.count_todo），做完三处一起消
+const CT_STEP = { mine: ['red', '盘点 · 你的货架', (r) => `还有 ${r.a} 批没报「盘完」`], assign: ['amber', '盘点 · 还没派任务', () => '点右上角「派任务」'], open: ['amber', '盘点 · 进行中', (r) => `任务 ${r.a} / ${r.b} 盘完`],
+  confirm: ['red', '盘点 · 等你确认', () => '都盘完了，去看差异、确认写进系统（确认后出货恢复）'], kd: ['amber', '盘点 · 金蝶还没录', (r) => `${r.a} 个编码的盘亏 / 盘盈 / 错码要在金蝶录`] };
+export function CountTodo({ go }) {
+  const { org, role } = useApp();
+  const { data } = useData(() => call(role, `select * from app.count_todo($1)`, [org]).catch(() => []), [org, role]);
+  if (!data?.length) return null;
+  return data.map((r) => { const [tone, label, tip] = CT_STEP[r.step] || ['amber', r.step, () => '']; return (
+    <div key={r.count_id + r.step} className="row between todo-row" onClick={() => go('count')}>
+      <div><span className={`pill ${tone}`}>{label}</span> <b style={{ fontSize: 15 }}>{r.title}</b> <span className="mono small muted">{r.no}</span><span className="small muted"> · {tip(r)}</span></div>
+      <button type="button" className="btn sm primary" onClick={(e) => { e.stopPropagation(); go('count'); }}>去处理</button>
+    </div>); });
+}

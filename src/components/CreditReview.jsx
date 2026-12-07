@@ -1,7 +1,7 @@
 // 590 (Frank 12-07)：客户账期评估 —— 从客户在系统里的第一张出库单起算，1 / 3 / 6 个月看：提货量 / 付款 / 稳定 → 结论（只是建议，给不给账期中方定）
 // useCredit()：一次取齐所有客户出过货的单 + 点过「知道了」的提醒 + 规则参数；CreditCard 放在客户档案的应收块里；CreditSheet = 给客户看的那一张（只有事实，没有我们的结论）；
 // CreditTodo = 待办里的提醒（观察满 1 / 3 / 6 个月、有账期的客户连着超期）
-import React, { useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { toBlob } from 'html-to-image';
 import { q, call } from '../db/client.js';
 import { useApp, useData, Modal, Pill, Choice, Info, Assumed, FRow } from './ui.jsx';
@@ -166,4 +166,11 @@ export function CreditTodo({ go, list }) {
         <span className="small muted"> · {x.kind === 'late' ? `最近 ${x.r.pay.late >= 3 ? '几' : ''}单都超过账期 ${x.r.term} 天才付，看看要不要收紧` : `${x.r.pay.onTime} / ${x.r.pay.n} 单按时 · ${x.r.vol.pct == null ? '提货趋势还看不出' : `提货${pctWord(x.r.vol.pct)}`}`}</span></div>
       <span className="row" style={{ gap: 6 }}><button type="button" className="btn sm" onClick={(e) => { e.stopPropagation(); seen(x); }}>知道了</button><button type="button" className="btn sm primary" onClick={(e) => { e.stopPropagation(); go('customer/' + x.c.id); }}>去看</button></span>
     </div>); })];
+}
+
+// 591：侧栏红块 / 🔔 用的数（和待办、应收页顶上那几行是同一个来源，点了「知道了」一起消）
+export function CreditCount({ onN }) {
+  const rows = useCreditTodos(); const n = rows.length;
+  useEffect(() => { onN(n); }, [n, onN]);
+  return null;
 }

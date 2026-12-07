@@ -19,3 +19,21 @@ test('账期评估（0147）：credit_deals 给出每张出过货的单；只有
   await t.as(U.admin, `select app.credit_mark_seen($1,'m1','再看')`, [t.ids.camaraAbobo]);
   assert.equal((await t.one(`select count(*)::int n from app.credit_marks where customer_id = $1`, [t.ids.camaraAbobo])).n, 1);
 });
+
+test('盘点待办（0148）：没派 → 进行中 → 等确认 → 金蝶没录；销售看不到', async () => {
+  const t = await setup();
+  const org = t.ids.org;
+  const steps = async (u) => (await t.as(u, `select step, a, b from app.count_todo($1)`, [org])).map((r) => r.step);
+  assert.deepEqual(await steps(U.admin), []);
+  const c = await t.val(U.admin, `select app.count_start($1,'x',false)`, [org]);
+  assert.deepEqual(await steps(U.admin), ['assign']); assert.deepEqual(await steps(U.hotline), []);
+  const tk = await t.val(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.picker, ['SS-A']]);
+  assert.deepEqual(await steps(U.manager), ['open']);
+  await t.as(U.admin, `select app.count_add($1,'SS-A-1',$2,5,null)`, [c, t.ids.bg6mScreen]);
+  await t.as(U.admin, `select app.count_task_done($1,true)`, [tk]);
+  assert.deepEqual(await steps(U.admin), ['confirm']); assert.deepEqual(await steps(U.manager), []);
+  await t.val(U.admin, `select app.count_apply($1)`, [c]);
+  assert.deepEqual(await steps(U.admin), ['kd']); assert.deepEqual(await steps(U.finance), ['kd']);
+  await t.as(U.admin, `select app.count_kd_done($1)`, [c]);
+  assert.deepEqual(await steps(U.admin), []);
+});

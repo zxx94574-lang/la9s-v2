@@ -7,7 +7,7 @@ import * as Q from '../db/queries.js';
 import { useApp, useData, Modal, Pill, TierPill, Info, Assumed, FRow, Choice, PhotoInput, CopyButton, ConfirmBtn, MoneyIn, DatePicker, MonthPicker, Thumb } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import SumBar from '../components/SumBar.jsx';
-import { CreditCard, CreditPill, useCreditAll } from '../components/CreditReview.jsx';
+import { CreditCard, CreditPill, useCreditAll, CreditTodo } from '../components/CreditReview.jsx';
 import { VERDICT } from '../lib/creditReview.js';
 import { CustLink, EmpLink, DealLink } from '../components/Archives.jsx';
 import { TIERS, hasAny } from '../lib/domain.js';
@@ -119,6 +119,7 @@ function Board({ A }) {
   ];
   return (
     <>
+      <div className="xmod"><CreditTodo go={go} /></div>
       <SumBar items={[
         { k: '现金客户过夜没结清', v: qty(A.list.filter(F.cash).length), unit: '位', sub: `${money(sum((c) => c.ar.cashOver))} XOF · 已停发货`, tone: A.list.some(F.cash) ? 'red' : null, on: sf === 'cash', onClick: tg('cash'),
           tip: '没设账期的客户都是现金客户：当天出的货当天结清。过了夜还有没结清的（差 1 块也算），这位客户就不再出货，收清才放开，中方也不能放行。确实要给账期，在客户档案里设账期。' },

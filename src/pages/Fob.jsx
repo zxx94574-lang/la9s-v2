@@ -1,7 +1,7 @@
 // FOB 项目 (Frank: 独立项目，一客一单). 申请 → 采购 → 在途 → 到货 → 放货 → 出库 → 结清.
 // 科特迪瓦 = 仓库控货 (到货进 FOB 仓, 我们出库); 多哥等 = 物流控货 (货在物流手上, 放货 = 通知物流放).
 // 常规 30% 订金 70% 尾款; 放货由中方人工决定, 没收齐也能放, 但要写原因.
-import { FobPortSteps } from '../components/FobPort.jsx';
+import { FobPortSteps, FobTodo } from '../components/FobPort.jsx';
 import { useDirectForm, DirectFields, rememberDirect, FobDirectCard } from '../components/FobDirect.jsx';
 import React, { useState } from 'react';
 import FreeItem from '../components/FreeItem.jsx';
@@ -52,6 +52,7 @@ function FobList() {
         <div className="sub">一客一单：申请 → 中方定价 → 采购 → 在途 → 到货 → 放货 → 出库 → 收齐结清。科特迪瓦仓库控货（到货进 FOB 仓），多哥等物流控货。常规 30% 订金、70% 尾款，放货由中方决定。</div></div>
         {can(role, 'fob_create') && <button type="button" className="btn primary" onClick={() => setNw(true)}>＋ 新 FOB 申请</button>}
       </div>
+      <div className="xmod"><FobTodo go={go} /></div>
       <FobBoard rows={data} price={price} go={go} />
       <div className="card"><Grid id="fob" table="fob_projects" columns={cols} rows={data} onRowClick={(f) => go('fob/' + f.id)} empty="还没有 FOB 项目" /></div>
       {nw && <NewFob onClose={() => setNw(false)} />}

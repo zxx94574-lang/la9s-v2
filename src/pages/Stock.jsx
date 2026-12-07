@@ -10,6 +10,7 @@ import { ModelLink } from '../components/Archives.jsx';
 
 import { HoldsCard, FreezeModal } from '../components/Batch2.jsx';
 import { hideQty, stockLevel } from '../lib/stockLevel.js';
+import { CountTodo } from './Count.jsx';
 export default function Stock() {
   const { org } = useApp();
   const { data } = useData(() => q(Q.stock, [org]), [org]);
@@ -19,7 +20,7 @@ export default function Stock() {
   useEffect(() => { const f = () => { try { const v = sessionStorage.getItem('la9s.stock.q'); sessionStorage.removeItem('la9s.stock.q'); if (v != null) setText(v); } catch { /* ignore */ } };
     window.addEventListener('la9s-stock-q', f); return () => window.removeEventListener('la9s-stock-q', f); }, []);
   const [pick, setPick] = useState(new Set()); const [freeze, setFreeze] = useState(null);
-  const { role } = useApp();
+  const { role, go } = useApp();
   const hq = hideQty(role);
   // 销售岗位：在途（即将到货）+「少量」的线
   const { data: lv } = useData(() => (hq ? Promise.all([
@@ -57,6 +58,7 @@ export default function Stock() {
   ];
   return (
     <>
+      <div className="xmod"><CountTodo go={go} /></div>
       <div className="pagehead"><div><div className="eyebrow">Stock</div><h1>库存</h1>
         <div className="sub">{hq ? '只显示有没有货：有货 / 少量 / 即将到货（在路上）/ 无货。要具体片数问仓库。' : '可售 = 实存 − 预占。'}{hq ? '' : '本地出货只用 LA / 9S；FOB、待检、报废仓永不自动参与匹配。库存变动只能由出库、退货检验、采购入库产生。'}</div></div>
         <div className="row">
