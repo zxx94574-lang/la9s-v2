@@ -2889,3 +2889,19 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .gf-row.grp { flex-wrap: wrap; }
 .gf-order { flex: 1 1 100%; margin-top: 6px; padding: 6px 8px; border: 1px dashed var(--line); border-radius: 8px; max-height: 240px; overflow: auto; }
 .gf-ord-it { padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; background: #fff; font-size: 13px; margin: 3px 0; cursor: grab; }
+
+/* 586 (Frank 12-07)：表格「到顶 / 到底」、库位图搜索、盘点每个人的进度 */
+.grid-jump { position: fixed; right: 18px; bottom: 64px; z-index: 370; display: flex; flex-direction: column; gap: 6px; }
+.grid-jump button { border: 1px solid var(--line); background: #fff; color: var(--brand); font: inherit; font-size: 13px; font-weight: 650; border-radius: 10px; padding: 8px 12px; cursor: pointer; box-shadow: 0 6px 18px #0f2a5222; white-space: nowrap; transition: transform .12s, background .12s; }
+.grid-jump button:hover { background: #f2f6fb; } .grid-jump button:active { transform: scale(.96); }
+@media (max-width: 640px) { .grid-jump { bottom: 86px; right: 10px; } .grid-jump button { padding: 7px 9px; } }
+@media print { .grid-jump { display: none; } }
+.sm-find { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-bottom: 10px; }
+.sm-find .in { width: 240px; max-width: 100%; }
+.sm-chip { border: 1px solid var(--line); background: #fff; border-radius: 7px; padding: 2px 7px; margin: 2px 3px; font: inherit; font-size: 12px; cursor: pointer; }
+.sm-chip:hover { border-color: var(--brand); }
+.sm-cell.hit { background: #e7f0ff; border-color: var(--brand); box-shadow: 0 0 0 2px #0447b033; }
+.sm-cell.dim { opacity: .32; }
+.ct-people { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+.ct-person { display: flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 7px 10px; font: inherit; cursor: pointer; max-width: 100%; flex-wrap: wrap; }
+.ct-person:hover { border-color: var(--brand); }

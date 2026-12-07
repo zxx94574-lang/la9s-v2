@@ -299,6 +299,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const shown = useMemo(() => (groupSeq ? groupSeq.filter((x) => x.row).map((x) => x.row) : allShown), [groupSeq, allShown]);
   // 11-22 卡顿: 长表 (物料 2000+ 行) 先画前 200 行, 往下滑到底自动再画 200 行 —— 筛选 / 排序 / 复制 / 全选照样作用在全部行上
   const [lim, setLim] = useState(200);
+  const [jump, setJump] = useState(false); const jumpOn = useRef(false);
   const moreRef = useRef(null);
   useEffect(() => {
     const el = moreRef.current; if (!el || typeof IntersectionObserver === 'undefined') return undefined;
@@ -893,7 +894,16 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [onDelete, selectable?.selected, sel, shown]);
   const colIdx = Object.fromEntries(vis.map((c, i) => [c.key, i]));
-  const footObj = typeof foot === 'function' ? foot(shown) : foot;
+  const footObj0 = typeof foot === 'function' ? foot(shown) : foot;
+  // 586 (Frank 12-07)：页面没给合计行、但列标了 sum 的表，底下自动长一行合计（跟着筛选变，和别的合计行一样冻结在屏幕底边）
+  const autoFoot = (() => {
+    if (footObj0 || shown.length < 2) return null;
+    const cs = vis.filter((c) => c.sum === true && isNumCol(c)); if (!cs.length) return null;
+    const o = {}; for (const c of cs) o[c.key] = shown.reduce((x, r) => x + (Number(cellValue(c, r)) || 0), 0).toLocaleString('en-US', { maximumFractionDigits: 2 });
+    const lead = vis.find((c) => !(c.key in o)); if (lead && vis.indexOf(lead) < vis.findIndex((c) => c.key in o)) o[lead.key] = `合计 · ${shown.length.toLocaleString('en-US')} 行`;
+    return o;
+  })();
+  const footObj = footObj0 || autoFoot;
   const footObjKeys = new Set(Object.keys(footObj || {}).filter((k) => footObj[k] !== "" && footObj[k] != null));
   const isFill0 = (c) => c.fill || (!!c.edit && shown.some((r, i) => { const ed = c.edit(r, i); return ed && !ed.disabled; }));
   // 12-04 Frank：表头 ▾「是否为必填」—— 中方定哪列蓝底（全公司一样）；没定过照原来（能填的列蓝底）
@@ -921,12 +931,20 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
       // 12-05 Frank：合计行也冻结 —— 表格比屏幕长时，合计贴在屏幕底边，滑到表尾就回到原位
       const tf = t.tFoot; if (tf) { const vh = window.innerHeight; const froom = r.height - tb.offsetHeight - tf.offsetHeight - 36;
         const up = froom > 0 && r.top < vh - tf.offsetHeight - tb.offsetHeight ? Math.min(Math.max(0, r.bottom - vh), froom) : 0;
-        t.style.setProperty('--fy', `${-Math.round(up)}px`); t.classList.toggle('foot-float', up > 0); } };
+        t.style.setProperty('--fy', `${-Math.round(up)}px`); t.classList.toggle('foot-float', up > 0); } 
+      // 586：表比一屏半还长、正在屏幕里 → 右下角出「到顶 / 到底」
+      const lg = r.height > window.innerHeight * 1.5 && r.top < window.innerHeight - 120 && r.bottom > 160;
+      if (lg !== jumpOn.current) { jumpOn.current = lg; setJump(lg); } };
     const on = () => { if (!raf) raf = requestAnimationFrame(upd); };
     window.addEventListener('scroll', on, { capture: true, passive: true }); window.addEventListener('resize', on);
     upd();
     return () => { window.removeEventListener('scroll', on, { capture: true }); window.removeEventListener('resize', on); if (raf) cancelAnimationFrame(raf); };
   }, [maxHeight, shown.length]);
+  const toEnd = useRef(false);
+  useEffect(() => { if (!toEnd.current || lim < shown.length) return; toEnd.current = false; tableRef.current?.scrollIntoView({ block: 'end' }); }, [lim, shown.length]);
+  const jumpTo = (end) => { const t = tableRef.current; if (!t) return;
+    if (end) { toEnd.current = true; if (lim < shown.length) setLim(shown.length); else { toEnd.current = false; t.scrollIntoView({ block: 'end' }); } }
+    else window.scrollTo({ top: Math.max(0, window.scrollY + t.getBoundingClientRect().top - 170) }); };
   // 11-26 Frank：有自己上下滚动条的表（maxHeight），点中表格后上下滑才滑表格；点外面就恢复成滑页面
   const [twOn, setTwOn] = useState(false);
   useEffect(() => {
@@ -979,6 +997,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
 
   return (
     <div id={gid} className={`grid ${userPin ? 'has-upin' : ''}`} style={{ '--cell-px': `${PAD_PX[gridAlign().pad] ?? 10}px` }} onKeyDown={onKeyDown} onPaste={onPaste}>
+      {jump && createPortal(<div className="grid-jump"><button type="button" title="到表格最上面" onClick={() => jumpTo(false)}>⤒ 到顶</button><button type="button" title={`到表格最下面（共 ${shown.length} 行）`} onClick={() => jumpTo(true)}>⤓ 到底</button></div>, document.body)}
       {selStats && createPortal(<div className="sel-stats" role="status">{selStats.nums > 0 && <><span>平均值 <b>{fmtStat(selStats.sum / selStats.nums)}</b></span><i /></>}<span>计数 <b>{selStats.count}</b></span>{selStats.nums > 0 && <><i /><span>求和 <b>{fmtStat(selStats.sum)}</b></span></>}</div>, document.body)}
       <style>{dragCss}{rowDragCss ? '\n' + rowDragCss : ''}</style>
       {gpanel && <GroupPanel at={gpanel} cols={filterCols} valuesOf={(k) => { const c = byKey[k]; if (!c) return []; return [...new Set(rows.map((r) => gvOf(c, r)))].sort((x, y) => (x === '' ? 1 : y === '' ? -1 : x.localeCompare(y, 'zh-CN', { numeric: true }))); }} groups={Array.isArray(gf.groups) && gf.groups.length ? gf.groups : groupDefs} setGroups={setGroups} onClose={() => setGpanel(null)} />}

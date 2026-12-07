@@ -3,7 +3,8 @@
 // 员工: 只有「我的任务 → 一层一层盘 → 搜型号 → 填片数」+「这一层录了 / 我录的」；报盘完后可以自己再领一批（0100，只能盘派给自己的）
 // 盘点只记「在哪个库位找到多少」, 不在盘点时挪货; 挪位放到盘完后 (库位图里「挪」)
 import { hasAny } from '../lib/domain.js';
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { q, call, myUid } from '../db/client.js';
 import { useApp, useData, FRow, Choice, MultiChoice, Info, ConfirmBtn, Assumed, Modal } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
@@ -64,7 +65,7 @@ function Open({ c, me, admin, boss, rooms, items }) {
          join app.products p on p.id = l.product_id join app.categories cat on cat.id = p.category_id left join app.employees e on e.id = l.by_employee where l.count_id = $1 order by l.at desc`, [c.id]),
       q(`select t.*, e.short_name, e.emp_no, cat.name as category from app.count_tasks t join app.employees e on e.id = t.employee_id left join app.categories cat on cat.id = t.category_id where t.count_id = $1 order by t.created_at`, [c.id]),
       q(PRODUCTS_SQL, [org]),
-      q(`select id, short_name, emp_no from app.employees where org_id = $1 and active order by emp_no nulls last, short_name`, [org]),
+      call(role, `select id, short_name, emp_no from app.count_staff($1)`, [org]),
       q(`select id, name from app.categories where org_id = $1 order by sort, name`, [org])]);
     return { lines, tasks, products, emps, cats };
   }, [c.id, org]);
@@ -74,7 +75,16 @@ function Open({ c, me, admin, boss, rooms, items }) {
   const taskBins = (t) => (t.shelves || []).flatMap((sh) => binsOfShelf(rooms, sh));
   const inTask = useMemo(() => { const m = {}; for (const t of tasks) for (const b of (t.shelves || []).flatMap((sh) => binsOfShelf(rooms, sh))) m[b] = t; return m; }, [tasks, rooms]);
   const mine = tasks.filter((t) => t.employee_id === me);
-  const [diff, setDiff] = useState(false); const [selfOpen, setSelfOpen] = useState(false); const [open, setOpen] = useState(null);
+  const [diff, setDiff] = useState(false); const [selfOpen, setSelfOpen] = useState(true); const [open, setOpen] = useState(null);
+  // 586 (Frank 12-07)：派任务挪到页面右上角（按钮 → 弹窗）；原来那一块换成「由我来录」，默认展开
+  const [taskOpen, setTaskOpen] = useState(false); const [slot, setSlot] = useState(null);
+  useEffect(() => { setSlot(document.getElementById('count-head-slot')); }, []);
+  // 别人每交一个型号，库位图 / 进度自己跟上：20 秒看一次（正在打字、开着弹窗、切到别的标签页时不动）
+  useEffect(() => {
+    if (!boss) return undefined;
+    const id = setInterval(() => { const a = document.activeElement; if (document.hidden || document.querySelector('.modal, .drawer') || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))) return; refresh(); }, 20000);
+    return () => clearInterval(id);
+  }, [boss, refresh]);
   const run = async (msg, sql, args) => { try { await call(role, sql, args); if (msg) toast(msg); refresh(); return true; } catch (e) { toast(friendlyError(e), 'err'); return false; } };
   const allBins = allBinCodes(rooms);
   const nBins = Object.keys(counted).length;
@@ -99,27 +109,32 @@ function Open({ c, me, admin, boss, rooms, items }) {
           <div className="ct-k" data-tip="同一个编码在两个以上库位盘到 —— 最后合在一起算，看看是不是放乱了"><span>同型号在几处</span><b className={multi ? 'amber-t' : ''}>{multi}</b></div>
         </div>
       </div>
+      {slot && createPortal(<button type="button" className="btn primary" onClick={() => setTaskOpen(true)}>派任务{tasks.length ? ` · ${tasks.filter((t) => t.status === 'done').length} / ${tasks.length} 盘完` : ''}</button>, slot)}
+      {tasks.length > 0 && <div className="ct-people">{tasks.map((t) => { const bs = taskBins(t); const done = bs.filter((b) => counted[b]).length; return (
+        <button type="button" key={t.id} className="ct-person" onClick={() => setTaskOpen(true)} title={`${t.short_name} · ${t.category || '全部种类'} · ${t.scope}`}><b>{t.short_name}</b><span className="muted small">{t.scope}</span>
+          <span className="ct-bar"><i style={{ width: `${bs.length ? (done / bs.length) * 100 : 0}%` }} /></span><span className="small">{done} / {bs.length}</span>{t.status === 'done' ? <span className="pill green">盘完</span> : done ? <span className="pill amber">在盘</span> : <span className="pill gray">没开始</span>}</button>); })}</div>}
+      {!tasks.length && <div className="banner" style={{ marginBottom: 12 }}>还没派任务：点右上角「派任务」，选谁盘、盘哪些货架。只有仓库管理员和仓库主管能被派。</div>}
       <div className="card" style={{ marginBottom: 12 }}>
-        <div className="card-h"><h2>派任务 <Info>先选人，再选他盘的货架和种类。一个货架只能派给一个人；盘点只记在哪个库位找到多少，不在盘点时挪货。他盘完点「我盘完了」，再派下一批。全盘就一次把所有货架派完。</Info></h2></div>
-        <div className="card-b">
+        <div className="card-h"><h2>由我来录 <Info>你自己也盘的时候在这里录：选库位、搜型号、填片数。录一条，下面库位图马上变。派给别人的货架也能录（中方 / 仓库主管哪里都能录）。</Info></h2><span className="grow" /><button type="button" className="btn sm" onClick={() => setSelfOpen(!selfOpen)}>{selfOpen ? '收起' : '展开'}</button></div>
+        {selfOpen && <div className="card-b"><Entry c={c} tasks={mine} rooms={rooms} lines={lines} products={data?.products || []} cats={data?.cats || []} free={!mine.length} items={items} /></div>}
+      </div>
+      <div className="card" style={{ marginBottom: 12 }}>
+        <div className="card-h"><h2>库位 <span className="muted small">绿 ✓ 盘了 · 黄 ◐ 派了还没盘 · 灰 没派 · 别人每交一个型号，这里 20 秒内自己更新</span></h2></div>
+        <div className="card-b"><ShelfMap rooms={rooms} items={counted} alt={items} mark={(b) => (counted[b] ? 'done' : inTask[b] ? 'doing' : null)} onOpen={setOpen} /></div>
+      </div>
+      {taskOpen && <Modal wide title="派任务" onClose={() => setTaskOpen(false)}>
+        <div className="small muted" style={{ marginBottom: 8 }}>先选人，再选他盘的货架和种类。一个货架只能派给一个人；只有仓库管理员和仓库主管能被派。他盘完点「我盘完了」，再派下一批；全盘就一次把所有货架派完。</div>
           {tasks.map((t) => { const bs = taskBins(t); const done = bs.filter((b) => counted[b]).length; return (
             <div key={t.id} className="ct-row"><EmpLink id={t.employee_id} name={t.short_name} /><span>{t.category || '全部种类'}</span><b>{t.scope}</b>
               <span className="small"><span className="ct-bar"><i style={{ width: `${bs.length ? (done / bs.length) * 100 : 0}%` }} /></span>{done} / {bs.length} 层</span>
               <span className="row" style={{ gap: 4, justifyContent: 'flex-end' }}>{t.status === 'done' ? <><span className="pill green">盘完</span><button type="button" className="btn sm ghost" onClick={() => run('退回去重盘', `select app.count_task_done($1,false)`, [t.id])}>退回</button></> : done ? <span className="pill amber">在盘</span> : <span className="pill gray">没开始</span>}
                 <ConfirmBtn className="btn sm ghost" title="删掉这个任务？" body="他已经录的数不会删。" onOk={() => run('已删', `select app.count_task_del($1)`, [t.id])}>删</ConfirmBtn></span></div>); })}
+          {!tasks.length && <div className="muted small">还没派。</div>}
           <NewTask c={c} rooms={rooms} tasks={tasks} emps={data?.emps || []} cats={data?.cats || []} />
-        </div>
-      </div>
-      <div className="card" style={{ marginBottom: 12 }}>
-        <div className="card-h"><h2>库位 <span className="muted small">绿 ✓ 盘了 · 黄 ◐ 派了还没盘 · 灰 没派</span></h2></div>
-        <div className="card-b"><ShelfMap rooms={rooms} items={counted} mark={(b) => (counted[b] ? 'done' : inTask[b] ? 'doing' : null)} onOpen={setOpen} /></div>
-      </div>
-      <div className="card" style={{ marginBottom: 12 }}>
-        <div className="card-h"><h2>我也来录</h2><span className="grow" /><button type="button" className="btn sm" onClick={() => setSelfOpen(!selfOpen)}>{selfOpen ? '收起' : '展开'}</button></div>
-        {selfOpen && <div className="card-b"><Entry c={c} tasks={mine} rooms={rooms} lines={lines} products={data?.products || []} cats={data?.cats || []} free={!mine.length} items={items} /></div>}
-      </div>
+      </Modal>}
       {admin && <div className="card">
         <div className="card-h" style={{ flexWrap: 'wrap', gap: 8 }}><h2>差异 <Info>系统数 = LA + 9S 两个仓合计。系统（金蝶）有、实物没有的，和实物有、系统没有的，放进全公司一个池子互相抵：先抵同一种货（编码甄别里定过），再抵别的。抵得上的进池——以后出「实物有、金蝶没有」的货时，金蝶那边按 同品牌同种类 → 别的品牌同种类 → 别的种类 的顺序扣池里的编码；抵不上的才是真盘亏 / 盘盈。没盘到的编码按实物 0 算。确认后系统 = 实物、出货恢复；金蝶要录的单在「以前的盘点」里，财务录完点「金蝶已录完」。</Info></h2><span className="grow" />
+          <button type="button" className="btn" onClick={() => { try { sessionStorage.setItem('la9s.codes.page', 'pool'); } catch { /* */ } window.location.hash = '#/codes'; }}>编码池 ›</button>
           <button type="button" className="btn" onClick={() => setDiff(!diff)}>{diff ? '收起' : '看差异'}</button></div>
         {diff && <Diffs countId={c.id} />}
         <div className="card-b actbar">
@@ -242,14 +257,14 @@ function Entry({ c, tasks, rooms, lines, products, cats, free, items = {} }) {
 
 // 差异表: 进行中 = 预览 (不落库); 确认后 = 存下来的那份 (= 金蝶要录的)
 function Diffs({ countId, closed }) {
-  const { org } = useApp();
+  const { org, role } = useApp();
   const { data } = useData(async () => {
-    const rows = closed ? await q(`select * from app.count_diffs where count_id = $1`, [countId]) : await q(`select * from app.count_preview($1)`, [countId]);
+    const rows = closed ? await q(`select * from app.count_diffs where count_id = $1`, [countId]) : await call(role, `select * from app.count_preview($1)`, [countId]);
     const ids = rows.map((r) => r.product_id);
     const ps = ids.length ? await q(`select p.id, p.code, p.model, p.variant, c.name as category from app.products p join app.categories c on c.id = p.category_id where p.id = any($1::uuid[])`, [ids]) : [];
     const by = Object.fromEntries(ps.map((p) => [p.id, p]));
     return rows.map((r) => ({ ...r, ...(by[r.product_id] || {}), kind: Number(r.diff) === 0 ? 'ok' : Number(r.loss) > 0 ? 'loss' : Number(r.gain) > 0 ? 'gain' : 'pool' }));
-  }, [countId, closed, org]);
+  }, [countId, closed, org, role]);
   const rows = data || [];
   const sum = (k) => rows.reduce((a, r) => a + Number(r[k] || 0), 0);
   const [f, setF] = useState('diff');
@@ -264,7 +279,7 @@ function Diffs({ countId, closed }) {
         <Assumed>确认后系统马上改成实物数（销售看到的可售就是真的），出货恢复；金蝶那边：错码靠以后出货时改记池里的编码慢慢对齐，盘亏 / 盘盈要录单。</Assumed>
         <span className="grow" /><Choice value={f} onChange={setF} options={[['diff', '只看有差的'], ['loss', '盘亏'], ['gain', '盘盈'], ['pool', '错码'], ['all', '全部']]} />
       </div>
-      <Grid id={`count-diff-${closed ? 'c' : 'p'}`} compactTools rows={shown} rowKey={(r) => r.product_id} empty="没有差异 ✓" columns={[
+      <Grid id={`count-diff-${closed ? 'c' : 'p'}`} rows={shown} rowKey={(r) => r.product_id} empty="没有差异 ✓" columns={[
         { key: 'code', label: '编码', w: 100 }, { key: 'category', label: '种类', w: 80 }, { key: 'model', label: '型号', w: 140, render: (r) => <ModelLink id={r.product_id} model={r.model} /> }, { key: 'variant', label: '区分', w: 80 },
         { key: 'kind', label: '结论', w: 80, value: (r) => KIND[r.kind][0], render: (r) => <span className={`pill ${KIND[r.kind][1]}`}>{KIND[r.kind][0]}</span> },
         { key: 'sys_qty', label: '系统', w: 80, type: 'number', sum: true }, { key: 'actual_qty', label: '实物', w: 80, type: 'number', sum: true },

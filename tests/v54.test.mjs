@@ -55,11 +55,13 @@ test('盘点任务: 货架 + 种类, 一个货架只派一个人; 确认后金�
   const t = await setup();
   const org = t.ids.org;
   const c = await t.val(U.admin, `select app.count_start($1,'x',true)`, [org]);
-  await t.val(U.admin, `select app.count_task_set2($1,$2,$3,$4)`, [c, t.ids.sales, ['ss-a', 'SS-B'], t.ids.catScreen]);
-  await assert.rejects(t.as(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.sales, ['SS-B', 'LR']]), /已经派给/);
-  await assert.rejects(t.as(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.sales, ['SS-E']]), /没有货架/);
-  await assert.rejects(t.as(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.sales, ['SS']]), /没有货架/);
-  await t.val(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.sales, ['LR']]);
+  await t.val(U.admin, `select app.count_task_set2($1,$2,$3,$4)`, [c, t.ids.picker, ['ss-a', 'SS-B'], t.ids.catScreen]);
+  await assert.rejects(t.as(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.picker, ['SS-B', 'LR']]), /已经派给/);
+  await assert.rejects(t.as(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.picker, ['SS-E']]), /没有货架/);
+  await assert.rejects(t.as(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.picker, ['SS']]), /没有货架/);
+  await t.val(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.picker, ['LR']]);
+  await assert.rejects(t.as(U.admin, `select app.count_task_set2($1,$2,$3,null)`, [c, t.ids.sales, ['TXI-A']]), /只能派给仓库/);   // 0143：别的部门不让盘
+  assert.deepEqual((await t.as(U.admin, `select id from app.count_staff($1)`, [org])).map((r) => r.id), [t.ids.picker]);
   const tk = await t.one(`select shelves, category_id from app.count_tasks where count_id = $1 order by created_at limit 1`, [c]);
   assert.deepEqual(tk.shelves.sort(), ['SS-A', 'SS-B']); assert.equal(tk.category_id, t.ids.catScreen);
   await t.as(U.manager, `select app.count_add($1,'SS-A-1',$2,5,null)`, [c, t.ids.bg6mScreen]);

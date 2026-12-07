@@ -10,7 +10,7 @@ import Grid from '../components/Grid.jsx';
 import { can, hasAny } from '../lib/domain.js';
 import { money, dDate, dt, today, friendlyError, qty } from '../lib/format.js';
 import { ModelLink, CustLink, DealLink} from '../components/Archives.jsx';
-import { KD_SO_HEAD, KD_SO_LINE, KD_SO_NOTE, KD_SO_FIXED, KD_SO_FIELDS, kdSoRows, kdSoMissing } from '../lib/kdSalesOrder.js';
+import { KD_SO_HEAD, KD_SO_LINE, KD_SO_NOTE, KD_SO_FIXED, KD_SO_FIELDS, kdSoRows, kdSoMissing, kdSoSplit } from '../lib/kdSalesOrder.js';
 
 const ST = { await_receipt: ['待客户签收', 'gray'], ready: ['待录金蝶', 'amber'], saved: ['已保存', 'blue'], submitted: ['已提交 · 待审核', 'blue'], synced: ['已审核', 'green'], error: ['出错', 'red'], void: ['已撤销出库', 'gray'] };
 async function writeXlsx(name, sheet, head, rows) {
@@ -54,12 +54,18 @@ async function exportKdSo(org, shipIds, toast) {
     where d.org_id = $1 and d.id in (select deal_id from app.shipments where id = any($2::uuid[]))
     group by d.id, c.code, p.code, sl.unit_price having sum(sl.qty) > 0 order by d.created_at, d.biz_no, p.code`, [org, shipIds]);
   if (!rows.length) return toast('选中的单没有明细', 'err');
+  // 586：盘点后的顶替（实物出 A、金蝶扣 B）—— 导出时直接按金蝶该扣的编码拆行
+  const uses = await q(`select d.biz_no, a.code as ship_code, b.code as kd_code, sum(u.qty)::int as qty
+    from app.pool_uses u join app.stock_moves m on m.id = u.move_id join app.shipments x on x.id = m.ref_id and x.voided_at is null join app.deals d on d.id = x.deal_id
+    join app.products a on a.id = u.ship_product join app.products b on b.id = u.kd_product
+    where u.org_id = $1 and d.id in (select deal_id from app.shipments where id = any($2::uuid[])) group by d.biz_no, a.code, b.code`, [org, shipIds]);
+  const lines = kdSoSplit(rows, uses); const swapped = lines.filter((l) => l.swapped_from).length;
   const ExcelJS = (await import('exceljs')).default;
   const wb = new ExcelJS.Workbook(); const ws = wb.addWorksheet('sheet1');
   const all = [...KD_SO_HEAD, ...KD_SO_LINE];
   ws.addRow(['销售订单 # sm_salorder', ...Array(KD_SO_HEAD.length - 1).fill(null), '*物料明细 # billentry']);
   ws.addRow([KD_SO_NOTE]); ws.addRow(all.map(([k]) => k)); ws.addRow(all.map(([, l]) => l));
-  for (const r of kdSoRows(rows, fx)) ws.addRow(r);
+  for (const r of kdSoRows(lines, fx)) ws.addRow(r);
   ws.getRow(2).height = 44; ws.getRow(2).alignment = { wrapText: true, vertical: 'top' };
   ws.getRow(1).font = { bold: true }; ws.columns.forEach((c) => { c.width = 16; });
   all.forEach(([, l], i) => { ws.getCell(4, i + 1).font = l.startsWith('*') ? { bold: true, color: { argb: 'FFD00000' } } : { bold: true }; });
@@ -67,7 +73,7 @@ async function exportKdSo(org, shipIds, toast) {
   const a = document.createElement('a'); a.href = URL.createObjectURL(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
   a.download = `金蝶导入-销售订单-${today()}.xlsx`; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
   const miss = kdSoMissing(fx); const n = new Set(rows.map((r) => r.biz_no)).size;
-  toast(miss.length ? `已导出 ${n} 张单 ${rows.length} 行。还有 ${miss.length} 个必填的固定值没填（${miss.join('、')}），金蝶会拒收，先点「金蝶固定值」填好` : `已导出 ${n} 张单 ${rows.length} 行，在金蝶「销售订单列表 → 更多 → 导入数据」里用`, miss.length ? 'err' : undefined);
+  toast(miss.length ? `已导出 ${n} 张单 ${lines.length} 行。还有 ${miss.length} 个必填的固定值没填（${miss.join('、')}），金蝶会拒收，先点「金蝶固定值」填好` : `已导出 ${n} 张单 ${lines.length} 行${swapped ? `（其中 ${swapped} 行是盘点后的顶替编码）` : ''}，在金蝶「销售订单列表 → 更多 → 导入数据」里用`, miss.length ? 'err' : undefined);
 }
 function KdSoFixedModal({ onClose }) {
   const { org, role, toast } = useApp();

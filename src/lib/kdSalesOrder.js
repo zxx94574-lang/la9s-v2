@@ -46,3 +46,22 @@ export function kdSoRows(lines, fixed) {
   }
   return out;
 }
+
+// 586 (Frank 12-07)：盘点后「实物出 A、金蝶扣 B」—— 一行拆成几行。uses: [{ biz_no, ship_code, kd_code, qty }]（来自 pool_uses）
+// 例：出 300 片 A，池里同种类的 B 顶 250、另一个编码 C 顶 50 → 金蝶这张单录 B 250 + C 50，A 这行没了；池子没顶的部分照旧录 A。单价不变。
+export function kdSoSplit(lines, uses) {
+  const out = lines.map((l) => ({ ...l, qty: Number(l.qty) })); const extra = [];
+  for (const u of uses || []) {
+    let left = Number(u.qty) || 0; if (left <= 0 || u.ship_code === u.kd_code) continue;
+    for (const l of out) {
+      if (left <= 0) break; if (l.biz_no !== u.biz_no || l.code !== u.ship_code || l.qty <= 0) continue;
+      const take = Math.min(l.qty, left); l.qty -= take; left -= take;
+      const hit = extra.find((x) => x.biz_no === l.biz_no && x.code === u.kd_code && Number(x.unit_price) === Number(l.unit_price));
+      if (hit) hit.qty += take; else extra.push({ ...l, code: u.kd_code, qty: take, swapped_from: u.ship_code });
+    }
+  }
+  // 同一张单的行要挨着：按原来的顺序，顶替的行跟在那张单最后一行后面
+  const res = []; const order = [...new Set(out.map((l) => l.biz_no))];
+  for (const no of order) { res.push(...out.filter((l) => l.biz_no === no && l.qty > 0), ...extra.filter((x) => x.biz_no === no)); }
+  return res;
+}

@@ -4,14 +4,14 @@ import assert from 'node:assert/strict';
 import { setup, U } from './harness.mjs';
 const rejects = (p, re) => assert.rejects(p, (e) => { assert.match(e.message, re); return true; });
 
-test('订单号 CI-年月日-序号; 报价 / 找货 / 销售单 / 出库单跟着订单号走', async () => {
+test('订单号 CISO + 年月日 + 三位序号（0137）; 报价 / 找货 / 销售单 / 出库单跟着订单号走', async () => {
   const t = await setup();
   const d1 = await t.toConfirmed(t.ids.camaraAbobo, [{ product_id: t.ids.bg6mCover, qty_req: 10 }]);
   const d2 = await t.val(U.manager, `select app.create_quote($1,$2,'XOF',$3)`, [t.ids.org, t.ids.bigS, JSON.stringify([{ product_id: t.ids.bg6mCover, qty_req: 1 }])]);
   const a = await t.one(`select biz_no, quote_no, pick_no, so_no from app.deals where id = $1`, [d1]);
   const ymd = new Date().toISOString().slice(2, 10).replace(/-/g, '');
-  assert.equal(a.biz_no, `CI-${ymd}-01`); assert.equal(a.quote_no, a.biz_no + '-Q'); assert.equal(a.pick_no, a.biz_no + '-P'); assert.equal(a.so_no, a.biz_no + '-O');
-  assert.equal((await t.one(`select biz_no from app.deals where id = $1`, [d2])).biz_no, `CI-${ymd}-02`);
+  assert.equal(a.biz_no, `CISO${ymd}001`); assert.equal(a.quote_no, a.biz_no + '-Q'); assert.equal(a.pick_no, a.biz_no + '-P'); assert.equal(a.so_no, a.biz_no + '-O');
+  assert.equal((await t.one(`select biz_no from app.deals where id = $1`, [d2])).biz_no, `CISO${ymd}002`);
   await t.shipAll(d1);
   assert.equal(await t.val(U.admin, `select out_no from app.shipments where deal_id = $1`, [d1]), a.biz_no + '-S1');
 });

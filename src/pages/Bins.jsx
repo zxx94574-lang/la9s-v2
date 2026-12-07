@@ -58,21 +58,42 @@ export const binsOfShelf = (rooms, sh) => { const [room, s] = sh.split('-'); con
 
 // 库位图 (Frank 11-24): 每个房间一行, 每个货架一列, 层号竖着往下排; 鼠标移上去看这层的型号 · 片数, 点开看明细
 // mark(code) → 'done' | 'doing' | null (盘点时叠进度); items[code] = [{ product_id, model, category, qty }]
-export function ShelfMap({ rooms, items, mark, onOpen }) {
+export function ShelfMap({ rooms, items, mark, onOpen, search = true, alt, altLabel = '系统原来记在' }) {
+  // 586 (Frank 12-07)：库位图上直接搜型号 —— 有这个型号的格子点亮，别的变淡；上面一行写在哪几个库位、各多少片
+  const [kw, setKw] = useState('');
+  const norm = (x) => String(x || '').toUpperCase().replace(/[\s_-]+/g, '');
+  const k = norm(kw);
+  const hitOf = (code) => (k ? (items[code] || []).filter((x) => norm(x.model).includes(k) || norm(x.pcode).includes(k)) : []);
+  const found = useMemo(() => { if (!k) return null; const bins = []; const models = new Set(); let tot = 0;
+    for (const code of Object.keys(items)) { const hs = (items[code] || []).filter((x) => norm(x.model).includes(k) || norm(x.pcode).includes(k)); if (!hs.length) continue;
+      const n = hs.reduce((a, x) => a + Number(x.qty || 0), 0); bins.push([code, n]); tot += n; hs.forEach((x) => models.add(x.model)); }
+    bins.sort((a, b) => a[0].localeCompare(b[0])); return { bins, tot, models: [...models] };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [items, k]);
+  const altBins = !k || !alt ? [] : Object.keys(alt).map((code) => [code, (alt[code] || []).filter((x) => norm(x.model).includes(k) || norm(x.pcode).includes(k)).reduce((a, x) => a + Number(x.qty || 0), 0)]).filter(([, n]) => n > 0).sort((a, b) => a[0].localeCompare(b[0]));
   const tip = (code) => { const xs = items[code] || []; return xs.length ? `${code}\n${xs.map((x) => `${x.category || ''} ${x.model}  ${qty(x.qty)} 片`).join('\n')}` : `${code}：空`; };
-  const cell = (code, label) => { const xs = items[code] || []; const tot = xs.reduce((a, x) => a + Number(x.qty || 0), 0); const m = mark ? mark(code) : null;
-    return (<button type="button" key={code} className={`sm-cell ${xs.length ? 'has' : ''} ${m || ''}`} data-tip={tip(code)} onClick={() => onOpen && onOpen(code)}>
+  const cell = (code, label) => { const xs = items[code] || []; const hs = hitOf(code); const show = hs.length ? hs : xs; const tot = show.reduce((a, x) => a + Number(x.qty || 0), 0); const m = mark ? mark(code) : null;
+    return (<button type="button" key={code} className={`sm-cell ${xs.length ? 'has' : ''} ${m || ''} ${k ? (hs.length ? 'hit' : 'dim') : ''}`} data-tip={tip(code)} onClick={() => onOpen && onOpen(code)}>
       <span className="sm-l">{label}{m === 'done' ? ' ✓' : m === 'doing' ? ' ◐' : ''}</span>
-      {xs.length > 0 ? <span className="sm-m">{xs[0].model}{xs.length > 1 ? ` +${xs.length - 1}` : ''}</span> : <span className="sm-m muted">空</span>}
-      {xs.length > 0 && <span className="sm-q">{qty(tot)}</span>}</button>); };
+      {show.length > 0 ? <span className="sm-m">{show[0].model}{show.length > 1 ? ` +${show.length - 1}` : ''}</span> : <span className="sm-m muted">空</span>}
+      {show.length > 0 && <span className="sm-q">{qty(tot)}</span>}</button>); };
   return (
-    <div className="sm-wrap">{rooms.map((r) => (
-      <div key={r.room} className="sm-room">
-        <div className="sm-rh"><b>{r.room}</b><span className="muted small">{r.name}</span></div>
-        {r.shelves ? <div className="sm-shelves">{[...r.shelves].map((sh) => (
-          <div key={sh} className="sm-col"><div className="sm-ch">{sh}</div>{Array.from({ length: Number(r.levels) || 0 }, (_, i) => cell(`${r.room}-${sh}-${i + 1}`, i + 1))}</div>))}</div>
-          : <div className="sm-shelves"><div className="sm-col wide">{cell(r.room, r.room)}</div></div>}
-      </div>))}</div>);
+    <>
+      {search && <div className="sm-find">
+        <input className="in" value={kw} onChange={(e) => setKw(e.target.value)} placeholder="⌕ 搜型号 / 编码，例 A10" />
+        {kw && <button type="button" className="btn sm ghost" onClick={() => setKw('')}>清空</button>}
+        {found && (found.bins.length ? <span className="small"><b>{found.models.length > 1 ? `${found.models.length} 个型号` : found.models[0]}</b> 在 <b>{found.bins.length}</b> 个库位，共 <b>{qty(found.tot)}</b> 片：
+          {found.bins.slice(0, 12).map(([code, n]) => <button type="button" key={code} className="sm-chip" onClick={() => onOpen && onOpen(code)}>{code} <b>{qty(n)}</b></button>)}{found.bins.length > 12 ? ` … 还有 ${found.bins.length - 12} 个` : ''}</span>
+          : <span className="small muted">{alt ? '还没盘到' : '库位上没有'}「{kw.trim()}」{altBins.length > 0 && <>；{altLabel}：{altBins.slice(0, 8).map(([code, n]) => <button type="button" key={code} className="sm-chip" onClick={() => onOpen && onOpen(code)}>{code} <b>{qty(n)}</b></button>)}</>}</span>)}
+      </div>}
+      <div className="sm-wrap">{rooms.map((r) => (
+        <div key={r.room} className="sm-room">
+          <div className="sm-rh"><b>{r.room}</b><span className="muted small">{r.name}</span></div>
+          {r.shelves ? <div className="sm-shelves">{[...r.shelves].map((sh) => (
+            <div key={sh} className="sm-col"><div className="sm-ch">{sh}</div>{Array.from({ length: Number(r.levels) || 0 }, (_, i) => cell(`${r.room}-${sh}-${i + 1}`, i + 1))}</div>))}</div>
+            : <div className="sm-shelves"><div className="sm-col wide">{cell(r.room, r.room)}</div></div>}
+        </div>))}</div>
+    </>);
 }
 // 库位里放了什么 (库位图的数据): code → 型号列表
 export function useBinItems(org) {
@@ -100,7 +121,7 @@ export default function Bins({ tab: tab0 }) {
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Emplacements</div><h1>库位与盘点 <Info>库位 = 房间-货架-层（例 SS-A-1）；LR / SLR 只写房间名。鼠标移到格子上看放了什么，点开看明细。</Info></h1></div>
-        {admin && <button type="button" className="btn" onClick={() => setLay(true)}>⚙ 库位布局</button>}</div>
+        <div className="row" style={{ gap: 8, flexWrap: 'wrap', justifyContent: 'flex-end' }}><span id="count-head-slot" style={{ display: cur === 'count' ? 'contents' : 'none' }} />{admin && <button type="button" className="btn" onClick={() => setLay(true)}>⚙ 库位布局</button>}</div></div>
       <div className="tabs" style={{ marginBottom: 12 }}>{TABS.map(([k, l]) => <button type="button" key={k} className={cur === k ? 'on' : ''} onClick={() => setTab(k)}>{l}{k === 'unb' && (unb || []).length > 0 ? <span className="pill amber" style={{ marginLeft: 6 }}>{unb.length}</span> : null}{k === 'count' && openCount ? <span className="pill red" style={{ marginLeft: 6 }}>进行中</span> : null}</button>)}</div>
       {cur === 'map' && <div className="card"><div className="card-h"><h2>库位图 <span className="muted small">{all.length} 个库位，有货 {used} 个，空 {all.length - used} 个</span></h2></div>
         <div className="card-b"><ShelfMap rooms={rooms} items={items} onOpen={setOpen} /></div></div>}

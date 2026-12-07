@@ -34,7 +34,7 @@ export async function setup() {
     insert into app.countries values ('CI','科特迪瓦','Côte d''Ivoire','XOF');`);
   ids.org = (await one(`insert into app.orgs (kind,name,country,base_currency,doc_prefix) values ('hq','LA&9S CI','CI','XOF','CI') returning id`)).id;
   ids.otherOrg = (await one(`insert into app.orgs (kind,name,country,base_currency,doc_prefix) values ('hq','Other','CI','XOF','XX') returning id`)).id;
-  ids.picker = (await one(`insert into app.employees (org_id, short_name) values ($1,'Abowa') returning id`, [ids.org])).id;
+  ids.picker = (await one(`insert into app.employees (org_id, short_name, sys_role) values ($1,'Abowa','picker') returning id`, [ids.org])).id;
   ids.reviewer = (await one(`insert into app.employees (org_id, short_name) values ($1,'Grace') returning id`, [ids.org])).id;   // 0044: 找货人和复核人不能同一个人
   ids.sales = (await one(`insert into app.employees (org_id, short_name) values ($1,'Koffi') returning id`, [ids.org])).id;
   for (const [u, roles] of [[U.admin, '{admin}'], [U.manager, '{manager}'], [U.picker, '{picker}'], [U.hotline, '{hotline}'], [U.finance, '{finance}']]) {
