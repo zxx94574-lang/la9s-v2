@@ -3,7 +3,7 @@
 //   客户付人民币给国内、钱在路上：申请里选它 + 截图，中方批时填汇率 → 记「国内代收 · 在路上」，出货当已付，到了才变正式收款。
 // 入口不另开页面：就放在订单里那条黄色欠款条的右端（DebtBanner 里用 useDebtGate / GateTail / GateActions）。
 import React, { useState } from 'react';
-import { call } from '../db/client.js';
+import { q, call } from '../db/client.js';
 import { useApp, useData, Modal, PhotoInput, FRow, Choice, DatePicker, Info } from './ui.jsx';
 import { OptNote } from './Opts.jsx';
 import { DealLink, CustLink } from './Archives.jsx';
@@ -112,14 +112,18 @@ function DecideModal({ id, req, ok, label, onClose }) {
 }
 
 function ModeModal({ mode, onClose, role, org, toast, refresh }) {
-  const [m, setM] = useState(mode);
-  const save = async () => { try { await call(role, `select app.set_org_setting($1,'debt_gate',$2)`, [org, JSON.stringify({ mode: m })]); toast('存好了'); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  const [m, setM] = useState(mode); const [nc, setNc] = useState(null);
+  const { data: cur } = useData(() => q(`select value from app.org_settings where org_id = $1 and key = 'debt_gate'`, [org]).then((r) => r[0]?.value || {}), [org]);
+  const nocode = nc || cur?.nocode || 'pass';
+  const save = async () => { try { await call(role, `select app.set_org_setting($1,'debt_gate',$2)`, [org, JSON.stringify({ ...(cur || {}), mode: m, nocode })]); toast('存好了'); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
-    <Modal title="客户欠款 / 超账期：系统怎么办" onClose={onClose}
-      footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" /><button type="button" className="btn primary" onClick={save}>保存</button></>}>
+    <Modal title="报价要不要等中方：规矩在这里定" onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" /><button type="button" className="btn primary" disabled={!cur} onClick={save}>保存</button></>}>
       <div className="stack">
-        <Choice value={m} onChange={setM} options={MODES} />
-        <div className="small muted">管的是这四样：超账期、超欠款上限、「有欠款不出货」客户、现金客户隔夜没结清。自动拦 = 报价这一步就不让往下走，收清自动放开，客户坚持要走「申请放行」。出库时那道闸不管选哪个都照旧再查一遍。没编码的型号、申请特价、新客户没定档位不归这里，还是中方批。</div>
+        <FRow label="客户欠款 / 超账期"><Choice value={m} onChange={setM} options={MODES} /></FRow>
+        <div className="small muted">管这四样：超账期、超欠款上限、「有欠款不出货」客户、现金客户隔夜没结清。自动拦 = 报价这一步就不让往下走，收清自动放开，客户坚持要走「申请放行」。出库时那道闸不管选哪个都照旧再查一遍。</div>
+        <FRow label="报价里有没编码的型号"><Choice value={nocode} onChange={setNc} options={[{ v: 'pass', l: '不卡整张单（那一行进未满足需求）' }, { v: 'approve', l: '整张单等中方批（老做法）' }]} /></FRow>
+        <div className="small muted">申请特价、新客户没定档位不归这里，要定价，还是中方批。</div>
       </div>
     </Modal>);
 }

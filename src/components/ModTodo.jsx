@@ -123,6 +123,12 @@ export function ModLine({ l, go, here, tag }) {
 // 页面顶上那一块：这个侧栏入口下面有事才出现（没事 .xmod:empty 自动不占地方）
 export function ModTodo({ hub, page, go }) {
   const { list } = useModTodo();
+  // 经营总览：不逐条列，一行说清「有几件事等处理」，点了去待办
+  if (page === 'dashboard') {
+    const n = list.reduce((a, l) => a + l.n, 0);
+    if (!n) return null;
+    return <div className="xmod"><div className="row between todo-row" onClick={() => go('todo')}><div><span className="pill red">要你注意的</span> <b>{n} 件事等处理</b> <span className="small muted">{list.slice(0, 3).map((l) => l.label).join('；')}{list.length > 3 ? ' …' : ''}</span></div><span className="muted">›</span></div></div>;
+  }
   const rows = list.filter((l) => l.hub === hub && !(page === 'decisions' && l.k === 'decide_n'));   // 审批页自己就是那张清单，不重复
   if (!rows.length) return null;
   return (

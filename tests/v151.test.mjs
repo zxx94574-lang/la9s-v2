@@ -10,7 +10,7 @@ async function overdue(t) {   // CAMARA Abobo：账期 20 天，有一张 30 天
   await t.db.query(`update app.customers set credit_days = 20 where id = $1`, [c]);
   const d0 = await t.toConfirmed(c, [{ product_id: t.ids.bg6mCover, qty_req: 10 }]);
   await t.shipAll(d0, null, new Date(Date.now() - 30 * 864e5).toISOString());
-  await t.db.query(`update app.org_settings set value = '{"mode":"block"}' where org_id = $1 and key = 'debt_gate'`, [org]);
+  await t.db.query(`update app.org_settings set value = '{"mode":"block","nocode":"pass"}' where org_id = $1 and key = 'debt_gate'`, [org]);
   const d = await t.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [org, c, J([{ product_id: t.ids.bg6mScreen, qty_req: 5 }])]);
   return { org, c, d0, d };
 }
@@ -70,7 +70,7 @@ test('现金客户隔夜没结清：只有「人民币在路上」能申请；�
   const t = await setup(); const org = t.ids.org; const c = t.ids.camaraOme;
   const d0 = await t.toConfirmed(c, [{ product_id: t.ids.bg6mCover, qty_req: 10 }]);
   await t.shipAll(d0, null, new Date(Date.now() - 3 * 864e5).toISOString());
-  await t.db.query(`update app.org_settings set value = '{"mode":"block"}' where org_id = $1 and key = 'debt_gate'`, [org]);
+  await t.db.query(`update app.org_settings set value = '{"mode":"block","nocode":"pass"}' where org_id = $1 and key = 'debt_gate'`, [org]);
   const d = await t.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [org, c, J([{ product_id: t.ids.bg6mScreen, qty_req: 5 }])]);
   assert.deepEqual((await t.val(U.hotline, `select app.debt_gate_state($1)`, [d])).hold.codes, ['cash']);
   await assert.rejects(t.as(U.hotline, `select app.debt_release_request($1,$2)`, [d, J({ kind: 'other', reason: '老板指定可以放' })]), /不能放行/);
@@ -82,4 +82,20 @@ test('现金客户隔夜没结清：只有「人民币在路上」能申请；�
   const e = await t2.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [t2.ids.org, c2, J([{ product_id: t2.ids.bg6mScreen, qty_req: 5 }])]);
   const x = await t2.one(`select approval, approval_reasons from app.deals where id = $1`, [e]);
   assert.equal(x.approval, 'pending'); assert.ok(x.approval_reasons.includes('超账期'));
+});
+
+test('没编码的型号不卡整张单：不进审批，有货的行照常走，那一行供 0 不出库', async () => {
+  const t = await setup(); const org = t.ids.org; const c = t.ids.camaraAbobo;
+  await t.db.query(`update app.org_settings set value = '{"mode":"block","nocode":"pass"}' where org_id = $1 and key = 'debt_gate'`, [org]);
+  const d = await t.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [org, c, J([{ product_id: t.ids.bg6mCover, qty_req: 10 }, { req_category_id: t.ids.catScreen, req_model: 'CAMON 40', qty_req: 40 }])]);
+  assert.notEqual((await t.one(`select approval from app.deals where id = $1`, [d])).approval, 'pending');
+  await t.as(U.manager, `select app.start_picking($1)`, [d]);
+  await t.as(U.picker, `select app.submit_pick($1,$2,'photo://pick.jpg','[]')`, [d, t.ids.picker]);
+  await t.as(U.manager, `select app.create_sales_order($1,false)`, [d]);
+  await t.as(U.hotline, `select app.customer_confirm($1,null,'whatsapp','proof://ok.jpg')`, [d]);
+  await t.as(U.manager, `select app.review_pick($1,$2,'photo://pack.jpg')`, [d, t.ids.reviewer]);
+  await t.shipAll(d);
+  const ls = await t.lines(d);
+  assert.equal(Number(ls[0].qty_shipped), 10); assert.equal(Number(ls[1].qty_shipped), 0);
+  assert.equal(await t.due(d), 5500, '只算出了库的那一行');
 });
