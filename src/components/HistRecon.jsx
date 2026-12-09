@@ -7,7 +7,7 @@ import { q, call } from '../db/client.js';
 import { useApp, useData, FileDrop, Info, Assumed, Pill } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { RuleGear, useRuleValues, ruleNum } from './Rules.jsx';
-import { readFiles, normalize, feishuRows, poImportRows, poLogisticsRows, batchRows, chunkBySize, KIND_L } from '../lib/kdImport.js';
+import { readFiles, normalize, feishuRows, poImportRows, poLogisticsRows, batchRows, chunkBySize, chunkSplit, KIND_L } from '../lib/kdImport.js';
 import KdCutover, { KdDocs } from './KdCutover.jsx';
 import { applyPoRemarks } from '../lib/poApply.js';
 import { money, dDate, friendlyError } from '../lib/format.js';
@@ -57,7 +57,10 @@ export default function HistRecon() {
             continue;
           }
           let n = 0;
-          for (const ch of chunkBySize(part.rows, 'doc_no')) { const [{ r }] = await call(role, `select app.kd_lines_load($1,$2,$3) as r`, [org, part.kind, JSON.stringify(ch)]); n += r.n; }
+          for (const ch of chunkSplit(part.rows, 'doc_no')) {
+            if (ch.fresh.length) { const [{ r }] = await call(role, `select app.kd_lines_load($1,$2,$3) as r`, [org, part.kind, JSON.stringify(ch.fresh)]); n += r.n; }
+            if (ch.more.length) { const [{ r }] = await call(role, `select app.kd_lines_add($1,$2,$3) as r`, [org, part.kind, JSON.stringify(ch.more)]); n += r.n; }
+          }
           out.push(`${KIND_L[f.kind]}${part.kind === 'ret' ? '（退货部分）' : ''}：${n.toLocaleString('en-US')} 行`);
           if (part.kind === 'po' || part.kind === 'grn') later.push(part);
         }
@@ -69,8 +72,9 @@ export default function HistRecon() {
         for (const part of later.sort((a, b) => (a.kind === 'po' ? -1 : 1) - (b.kind === 'po' ? -1 : 1))) {
           if (part.kind === 'po') {
             const rows = poImportRows(part.rows); let po = 0, skipped = 0;
-            for (const ch of chunkBySize(rows, 'po_no')) {
-              const [{ r: p }] = await call(role, `select app.import_purchase_orders($1,$2) as r`, [org, JSON.stringify(ch)]); po += p.po || 0; skipped += p.skipped || 0;
+            for (const ch of chunkSplit(rows, 'po_no')) {
+              if (ch.more.length) await call(role, `select app.import_po_lines_more($1,$2) as r`, [org, JSON.stringify(ch.more)]);
+              if (ch.fresh.length) { const [{ r: p }] = await call(role, `select app.import_purchase_orders($1,$2) as r`, [org, JSON.stringify(ch.fresh)]); po += p.po || 0; skipped += p.skipped || 0; }
             }
             const n = await applyPoRemarks((s, a) => call(role, s, a), org, rows);
             for (const ch of chunkBySize(poLogisticsRows(part.rows))) await call(role, `select app.set_po_logistics_bulk($1,$2)`, [org, JSON.stringify(ch)]).catch(() => {});   // 0106 物流公司 / 物流单号 / 件数…进对应格子

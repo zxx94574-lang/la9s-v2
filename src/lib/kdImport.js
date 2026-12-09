@@ -79,9 +79,10 @@ export function normalize(kind, rows) {
   }
   if (kind === 'po') {
     const os = objects(rows, '单据编号', ['订单日期', '业务类型.名称', '备注', '订货供应商', '关闭状态', '发出日期', '物流公司', '运输方式', '交货日期']);
+    const seenPo = new Set();   // 备注每行都重复一遍，只留每张单第一行的（一张大单几百行，不然一句查询装不下）
     return [{ kind, rows: os.filter((o) => S(o['单据编号'])).map((o) => ({ doc_no: S(o['单据编号']), d: day(o['订单日期']), party_name: S(o['订货供应商']), code: S(o['物料编码']),
       qty: num(o['数量']), amount: num(o['价税合计']), currency: 'USD', biz: S(o['业务类型.名称']),
-      extra: { model: S(o['规格型号']), name: S(o['物料名称']) || undefined, cat: S(o['物料分类.名称']) || S(o['物料分类']) || undefined, price: num(o['单价']), received: num(o['已入库数量']) || 0, closed: S(o['行关闭状态']) === '已关闭', remark: S(o['备注']), mode: S(o['运输方式']), eta: day(o['交货日期']),
+      extra: { model: S(o['规格型号']), name: S(o['物料名称']) || undefined, cat: S(o['物料分类.名称']) || S(o['物料分类']) || undefined, price: num(o['单价']), received: num(o['已入库数量']) || 0, closed: S(o['行关闭状态']) === '已关闭', remark: seenPo.has(S(o['单据编号'])) ? undefined : (seenPo.add(S(o['单据编号'])), S(o['备注'])), mode: S(o['运输方式']), eta: day(o['交货日期']),
         forwarder: S(o['物流公司']), tracking: S(o['物流单号']), pieces: num(o['件数']), freight: num(o['预估物流费']), wv: S(o['货物重量与体积']), shipped: day(o['发出日期']) } })) }];
   }
   if (kind === 'grn') {
@@ -117,6 +118,17 @@ export function chunkBySize(rows, key, max = 120000) {
     cur.push(r); size += n; last = key ? r[key] : undefined;
   }
   if (cur.length) out.push(cur);
+  return out;
+}
+// 一张单几百行、一块装不下的：按字数随便切，每块分成「这张单第一次出现的行」（走会先清旧的入口）和「前面块里已经出现过的单的行」（走只加的入口）
+export function chunkSplit(rows, key, max = 110000) {
+  const sorted = [...rows].sort((a, b) => String(a[key]).localeCompare(String(b[key])));
+  const seen = new Set(); const out = [];
+  for (const ch of chunkBySize(sorted, null, max)) {
+    const more = ch.filter((r) => seen.has(r[key])); const fresh = ch.filter((r) => !seen.has(r[key]));
+    for (const r of fresh) seen.add(r[key]);
+    out.push({ fresh, more });
+  }
   return out;
 }
 
