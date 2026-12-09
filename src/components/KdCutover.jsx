@@ -28,14 +28,15 @@ export default function KdCutover() {
   };
   const doApply = async () => {
     setBusy('apply');
-    try { const [{ r }] = await call(role, `select app.kd_apply2($1) as r`, [org]); setRes(r); toast(`对齐好了：库存 ${n0(r.stock_total)} 片`); refresh(); }
+    try { const [{ r }] = await call(role, `select app.kd_apply3($1) as r`, [org]); setRes(r); toast(`对齐好了：库存 ${n0(r.stock_total)} 片`); refresh(); }
     catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(''); }
   };
   return (
     <div className="card card-b">
       <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><b>金蝶切换</b>
         <Info>先把金蝶的「采购订单列表、采购入库单列表、即时库存、销售订单列表、销售出库单列表」五份表拖到上面导入，再做这里两步。历史单据只是存进来能查、能对账，不会重新扣一遍库存，也不会动总账。第二步可以重复做：上线前再导一次最新的表，再点一次。</Info>
-        {pv.stock_as_of && <span className="small muted">即时库存是 {dDate(pv.stock_as_of)} 导的</span>}</div>
+        {pv.stock_as_of && <span className="small muted">即时库存是 {dDate(pv.stock_as_of)} 导的</span>}
+        <span className="grow" /><UsdRates /></div>
 
       <div className="row" style={{ gap: 10, flexWrap: 'wrap', alignItems: 'center', marginTop: 10 }}>
         <Pill tone={hasSim ? 'amber' : 'green'}>第 1 步</Pill>
@@ -97,14 +98,19 @@ export default function KdCutover() {
 export function KdDocs() {
   const { org, role, tick } = useApp();
   const [kind, setKind] = useState('so'); const [open, setOpen] = useState(null);
-  const { data: rows } = useData(async () => call(role, `select * from app.kd_docs($1,$2)`, [org, kind]).catch(() => []), [org, kind, tick]);
+  const { data: rows } = useData(async () => call(role, `select * from app.kd_docs2($1,$2)`, [org, kind]).catch(() => []), [org, kind, tick]);
   const { data: lines } = useData(async () => (open ? call(role, `select k.code, coalesce(p.model, k.extra->>'model', k.extra->>'name') as model, k.wh, k.qty, k.amount, (k.extra->>'price')::numeric as price
       from app.kd_lines k left join app.products p on p.org_id = k.org_id and p.code = k.code where k.org_id = $1 and k.kind = $2 and k.doc_no = $3 order by k.id`, [org, kind, open]) : []), [org, kind, open]);
   const sales = kind === 'so' || kind === 'out' || kind === 'ret'; const usd = !sales;
-  const amt = (v) => (usd ? `$${N(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : money(v));
+  const amtC = (v, cur) => (cur === 'USD' ? `$${N(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : cur === 'CNY' ? `¥${N(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : money(v));
+  const curOf = (r) => r?.currency || (usd ? 'USD' : 'XOF');
+  const openCur = curOf((rows || []).find((r) => r.doc_no === open));
+  const amt = (v) => amtC(v, openCur);
+  const sumBy = (k) => { const m = {}; for (const r of rows || []) m[curOf(r)] = (m[curOf(r)] || 0) + N(r[k]); return Object.entries(m).filter(([, v]) => v).map(([c, v]) => amtC(v, c)).join(' + '); };
   return (
     <div className="card"><div className="card-h"><h2>金蝶历史单据 <Info>从金蝶导进来的原始单据，一张单一行。只是存着能查、能对账：不扣库存、不动总账。销售订单里「未收」大于 0 的，对齐时已经记成客户期初欠款。</Info></h2>
-      <div className="al-seg">{DOCS.map(([k, l]) => <button type="button" key={k} className={kind === k ? 'on' : ''} onClick={() => { setKind(k); setOpen(null); }}>{l}</button>)}</div></div>
+      <div className="al-seg">{DOCS.map(([k, l]) => <button type="button" key={k} className={kind === k ? 'on' : ''} onClick={() => { setKind(k); setOpen(null); }}>{l}</button>)}</div>
+      {!!rows?.length && <span className="small muted">金额合计 {sumBy('amount')}{kind === 'so' && <> · 未收 <b className="red-t2">{sumBy('unpaid') || 0}</b></>}（不同币种分开加）</span>}</div>
       <Grid id={`kd-docs-${kind}`} rows={rows || []} rowKey={(r) => r.doc_no} maxHeight={520} empty="还没导入这种单据"
         columns={[
           { key: 'doc_no', label: '单号', w: 160, value: (r) => r.doc_no, render: (r) => <button type="button" className="linkbtn mono" onClick={() => setOpen(r.doc_no)}>{r.doc_no}</button> },
@@ -112,8 +118,8 @@ export function KdDocs() {
           { key: 'party', label: sales ? '客户' : '供应商', w: 220, value: (r) => `${r.party_code || ''} ${r.party_name || ''}`, render: (r) => <>{r.party_code && <span className="mono muted">{r.party_code} </span>}{r.party_name}</> },
           { key: 'n', label: '行数', w: 70, type: 'number', value: (r) => N(r.n) },
           { key: 'qty', label: '数量', w: 90, type: 'number', sum: true, value: (r) => N(r.qty), render: (r) => n0(r.qty) },
-          { key: 'amount', label: usd ? '金额（美元）' : '金额', w: 130, type: 'number', sum: true, value: (r) => N(r.amount), render: (r) => amt(r.amount) },
-          ...(kind === 'so' ? [{ key: 'unpaid', label: '未收', w: 120, type: 'number', sum: true, value: (r) => N(r.unpaid), render: (r) => (N(r.unpaid) > 0 ? <b className="red-t2">{money(r.unpaid)}</b> : <span className="muted">收清</span>) }] : []),
+          { key: 'amount', label: usd ? '金额（美元）' : '金额', w: 140, type: 'number', value: (r) => N(r.amount), render: (r) => <>{amtC(r.amount, curOf(r))}{curOf(r) === 'CNY' && <> <Pill tone="amber">人民币</Pill></>}</> },
+          ...(kind === 'so' ? [{ key: 'unpaid', label: '未收', w: 130, type: 'number', value: (r) => N(r.unpaid), render: (r) => (N(r.unpaid) > 0 ? <b className="red-t2">{amtC(r.unpaid, curOf(r))}</b> : <span className="muted">收清</span>) }] : []),
           ...(kind !== 'so' && kind !== 'po' ? [{ key: 'src_no', label: '来源单', w: 150, mono: true, value: (r) => r.src_no || '' }, { key: 'wh', label: '仓库', w: 100, value: (r) => r.wh || '' }] : [])]} />
       {open && <Modal wide title={`${DOCS.find((x) => x[0] === kind)?.[1]} · ${open}`} onClose={() => setOpen(null)}>
         <Grid id="kd-doc-lines" noTools rows={lines || []} maxHeight={480} empty="读取中…"
@@ -132,7 +138,7 @@ export function PriceOutliers() {
   const swing = rows.reduce((a, r) => a + N(r.in_stock) * (N(r.hi) - N(r.lo)), 0);
   return (
     <div className="card"><div className="card-h"><h2>同编码进价差很大 <Info>同一个编码，最高进价是最低进价的 1.5 倍以上、而且差 1 美元以上。可能是金蝶录错（整包价录成单价、币种不对），也可能是同一个编码进了不同档次的货。系统不替你改：点型号进物料档案，在「采购批次」里改那一批的单价。毛利按先进先出算，录错的那批卖出去时那一单会显示亏很多。</Info></h2>
-      <span className="small muted">{rows.length} 个编码 · 在库 {n0(rows.reduce((a, r) => a + N(r.in_stock), 0))} 片 · 成本最多差 <b className="red-t2">${n0(swing)}</b></span></div>
+      <span className="small muted">{rows.length} 个编码 · 在库 {n0(rows.reduce((a, r) => a + N(r.in_stock), 0))} 片 · 这些在库的片，按最高进价算比按最低进价算多 <b className="red-t2">${n0(swing)}</b></span></div>
       <Grid id="kd-price-outliers" rows={[...rows].sort((a, b) => (N(b.hi) - N(b.lo)) * Math.max(1, N(b.in_stock)) - (N(a.hi) - N(a.lo)) * Math.max(1, N(a.in_stock)))} rowKey={(r) => r.product_id} maxHeight={520} empty="没有"
         columns={[
           { key: 'model', label: '型号', w: 190, value: (r) => r.model, render: (r) => <ModelLink id={r.product_id} model={r.model} /> },
@@ -141,6 +147,66 @@ export function PriceOutliers() {
           { key: 'lo', label: '最低 $', w: 85, type: 'number', value: (r) => +N(r.lo).toFixed(2) }, { key: 'mid', label: '中间 $', w: 85, type: 'number', value: (r) => +N(r.mid).toFixed(2) },
           { key: 'hi', label: '最高 $', w: 85, type: 'number', value: (r) => +N(r.hi).toFixed(2), render: (r) => <b className="red-t2">{N(r.hi).toFixed(2)}</b> },
           { key: 'in_stock', label: '在库', w: 80, type: 'number', sum: true, value: (r) => N(r.in_stock), render: (r) => n0(r.in_stock) },
-          { key: 'detail', label: '每一笔（日期 采购单 片数 @ 美元单价）', w: 620, fill: true, value: (r) => r.detail }]} />
+          { key: 'detail', label: '每一笔（日期 采购单 片数 @ 美元）', type: 'text', w: 620, fill: true, value: (r) => r.detail }]} />
     </div>);
+}
+
+// 卖价低于进价（金蝶销售订单逐行）：卖价按币种折成西法，跟这个编码的进价比。本地单进价带运费，FOB 单不带。
+export function LossLines() {
+  const { org, role, tick } = useApp();
+  const [only, setOnly] = useState('sure');
+  const { data: all } = useData(async () => (role === 'admin' ? call(role, `select * from app.kd_loss_lines($1)`, [org]).catch(() => []) : []), [org, role, tick]);
+  if (role !== 'admin' || !all?.length) return null;
+  const sure = all.filter((r) => r.sure); const rows = only === 'sure' ? sure : all;
+  const curP = (r) => (r.currency === 'CNY' ? `¥${N(r.price).toLocaleString('en-US')}` : r.currency === 'USD' ? `$${N(r.price).toLocaleString('en-US')}` : n0(r.price));
+  return (
+    <div className="card"><div className="card-h"><h2>卖价低于进价 <Info>金蝶销售订单的每一行，卖价折成西法以后跟这个编码的进价比。「肯定亏」= 比最便宜的那一批进价还低；「可能亏」= 比各批平均进价低。本地单的进价 = 美元单价 × 那批汇率 + 每片运费；FOB 单（客户名 FOB 开头）不算运费。人民币单价按当月美元汇率 ÷ 7.1 折。进价是现在各批的数，不是卖那天的；同一个编码进价差很大的（上面那张表）这里会标「进价存疑」，先把进价定了再看。清仓、赠送这类本来就低价卖的也会在里面。</Info></h2>
+      <div className="al-seg">{[['sure', `肯定亏 ${sure.length} 行`], ['all', `加上可能亏 ${all.length} 行`]].map(([k, l]) => <button type="button" key={k} className={only === k ? 'on' : ''} onClick={() => setOnly(k)}>{l}</button>)}</div>
+      <span className="small muted">{new Set(rows.map((r) => r.doc_no)).size} 张单 · 比平均进价少卖 <b className="red-t2">{money(rows.reduce((a, r) => a + N(r.loss), 0))}</b> <Assumed>进价用现在各批的平均</Assumed></span></div>
+      <Grid id="kd-loss-lines" rows={[...rows].sort((a, b) => N(b.loss) - N(a.loss))} rowKey={(r, i) => `${r.doc_no}-${r.code}-${i}`} maxHeight={520} empty="没有"
+        columns={[
+          { key: 'doc_no', label: '销售订单', w: 140, mono: true }, { key: 'd', label: '日期', w: 95, value: (r) => dDate(r.d) || '' },
+          { key: 'party_name', label: '客户', w: 150, render: (r) => <>{r.party_name}{r.fob && <> <Pill>FOB</Pill></>}</> },
+          { key: 'model', label: '型号', w: 170, value: (r) => r.model, render: (r) => <ModelLink id={r.product_id} model={r.model} /> },
+          { key: 'category', label: '种类', w: 90 },
+          { key: 'qty', label: '数量', w: 75, type: 'number', sum: true, value: (r) => N(r.qty), render: (r) => n0(r.qty) },
+          { key: 'price', label: '卖价', w: 95, type: 'number', value: (r) => N(r.price_xof), render: (r) => (r.currency === 'XOF' ? n0(r.price) : <span title={`折西法 ${n0(r.price_xof)}`}>{curP(r)} <span className="muted small">≈ {n0(r.price_xof)}</span></span>) },
+          { key: 'cost_lo', label: '最低进价', w: 95, type: 'number', value: (r) => N(r.cost_lo), render: (r) => n0(r.cost_lo) },
+          { key: 'cost_avg', label: '平均进价', w: 95, type: 'number', value: (r) => N(r.cost_avg), render: (r) => n0(r.cost_avg) },
+          { key: 'loss', label: '少卖（西法）', w: 115, type: 'number', sum: true, value: (r) => N(r.loss), render: (r) => <b className="red-t2">{n0(r.loss)}</b> },
+          { key: 'mark', label: '判断', type: 'text', w: 150, value: (r) => `${r.sure ? '肯定亏' : '可能亏'}${r.swing ? ' 进价存疑' : ''}`, render: (r) => <>{r.sure ? <Pill tone="red">肯定亏</Pill> : <Pill tone="amber">可能亏</Pill>}{r.swing && <> <Pill tone="amber">进价存疑</Pill></>}</> }]} />
+    </div>);
+}
+
+// 每月美元汇率（1 美元 = 多少西法）：金蝶批次按入库当月的数锁汇率。能改；改的时候可以让这个月自动锁的批次一起换。
+export function UsdRates() {
+  const { org, role, toast, refresh, tick } = useApp();
+  const [open, setOpen] = useState(false); const [ed, setEd] = useState({}); const [add, setAdd] = useState({ m: '', v: '' }); const [busy, setBusy] = useState('');
+  const { data: rows } = useData(async () => (open ? call(role, `select * from app.usd_rate_table($1)`, [org]).catch(() => []) : null), [org, role, open, tick]);
+  if (role !== 'admin') return null;
+  const save = async (m, v, relock) => {
+    setBusy(m);
+    try { const [{ r }] = await call(role, `select app.usd_rate_set($1,$2,$3,$4) as r`, [org, m, Number(v), !!relock]); toast(`${m}：${n0(r.old)} → ${n0(r.new)}${relock ? `，${n0(r.batches)} 批跟着换了` : ''}`); setEd((x) => ({ ...x, [m]: undefined })); setAdd({ m: '', v: '' }); refresh(); }
+    catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(''); }
+  };
+  return (<>
+    <button type="button" className="linkbtn small" onClick={() => setOpen(true)}>每月美元汇率 ›</button>
+    {open && <Modal title="每月美元汇率（1 美元 = 多少西法）" onClose={() => setOpen(false)}>
+      <p className="small muted" style={{ marginTop: 0 }}>金蝶导进来的采购批次，按入库那个月的数锁汇率、算到岸成本。改了以后：新导入的批次用新数；这个月已经锁了旧数的批次，点「连批次一起换」才跟着变（在入库单里确认过成本的不动）。</p>
+      <table className="t" style={{ width: '100%' }}><thead><tr><th style={{ textAlign: 'left' }}>月份</th><th style={{ textAlign: 'right' }}>汇率</th><th style={{ textAlign: 'right' }}>锁了这个数的批次</th><th /></tr></thead>
+        <tbody>{(rows || []).map((r) => { const v = ed[r.month]; const ch = v !== undefined && v !== '' && Number(v) !== N(r.rate); return (
+          <tr key={r.month}><td className="mono">{r.month}</td>
+            <td style={{ textAlign: 'right' }}><input className="input sm" inputMode="decimal" style={{ width: 90, textAlign: 'right' }} value={v ?? N(r.rate)} onChange={(e) => setEd((x) => ({ ...x, [r.month]: e.target.value.replace(/[^\d.]/g, '') }))} /></td>
+            <td style={{ textAlign: 'right' }}>{n0(r.batches)}</td>
+            <td style={{ textAlign: 'right', whiteSpace: 'nowrap' }}>{ch && <>
+              <button type="button" className="btn sm" disabled={busy === r.month} onClick={() => save(r.month, v, false)}>只改以后的</button>{' '}
+              {N(r.batches) > 0 && <ConfirmBtn className="btn sm primary" disabled={busy === r.month} risk="yellow" okText="一起换" title={`${r.month} 的 ${n0(r.batches)} 批一起换成 ${v}？`}
+                body={`这 ${n0(r.batches)} 批的汇率从 ${n0(r.rate)} 换成 ${v}，每片运费按同样比例跟着变，这些型号的到岸成本、毛利都会变。\n在入库单里确认过成本的批次不动。`} onOk={() => save(r.month, v, true)}>连批次一起换</ConfirmBtn>}</>}</td></tr>); })}
+          <tr><td><input className="input sm mono" placeholder="2027-01" style={{ width: 100 }} value={add.m} onChange={(e) => setAdd({ ...add, m: e.target.value.trim() })} /></td>
+            <td style={{ textAlign: 'right' }}><input className="input sm" inputMode="decimal" placeholder="汇率" style={{ width: 90, textAlign: 'right' }} value={add.v} onChange={(e) => setAdd({ ...add, v: e.target.value.replace(/[^\d.]/g, '') })} /></td>
+            <td /><td style={{ textAlign: 'right' }}><button type="button" className="btn sm" disabled={!/^\d{4}-\d{2}$/.test(add.m) || !Number(add.v) || busy === add.m} title="月份写成 2027-01，再填汇率" onClick={() => save(add.m, add.v, false)}>＋ 加一个月</button></td></tr>
+        </tbody></table>
+      {!rows && <div className="small muted">读取中…</div>}
+    </Modal>}
+  </>);
 }

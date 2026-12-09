@@ -132,3 +132,41 @@ test('kd_apply2：人民币计价的订单欠款按人民币记；单价里多�
   assert.equal(o.length, 1); assert.equal(o[0].code, code); assert.equal(Number(o[0].hi), 19); assert.equal(Number(o[0].lo), 2.5);
   assert.equal((await t.as(U.manager, `select * from app.kd_price_outliers($1)`, [org])).length, 0);
 });
+
+test('0157：按进价认人民币订单；历史单据带币种；卖价低于进价；每月汇率能改；备货销量接金蝶出库', async () => {
+  const t = await setup(); const { org, code } = await load(t);
+  await t.val(U.admin, `select app.kd_new_products($1)`, [org]);
+  await t.val(U.admin, `select app.import_product_batches($1,$2)`, [org, J([
+    { code, po_no: 'PO-T1', ordered_on: '2026-03-20', qty: 100, unit_price: 2.5, currency: 'USD', source: 'kingdee' }])]);
+  // 一张单价 30（人民币）的单：比最低美元进价 2.5 × 100 低 → 认成人民币；1,000 西法的那张比进价（2.5 × 575 = 1,437）低 → 肯定亏
+  await t.val(U.admin, `select app.kd_lines_add($1,'so',$2)`, [org, J([
+    { doc_no: 'CISO260501001', d: '2026-05-01', party_code: 'CI0001', party_name: 'FOB CAMARA', code, qty: 100, amount: 3000, currency: 'XOF', extra: { price: 30, unpaid: 3000 } },
+    { doc_no: 'CISO260502001', d: '2026-05-02', party_code: 'CI0001', party_name: 'CAMARA', code, qty: 10, amount: 10000, currency: 'XOF', extra: { price: 1000, unpaid: 0 } }])]);
+  const r = await t.val(U.admin, `select app.kd_apply3($1)`, [org]);
+  assert.equal(r.cny_lines_marked, 1); assert.equal(Number(r.opening_by_cur.CNY), 3000);
+  const docs = await t.as(U.admin, `select doc_no, currency from app.kd_docs2($1,'so')`, [org]);
+  assert.equal(docs.find((x) => x.doc_no === 'CISO260501001').currency, 'CNY'); assert.equal(docs.find((x) => x.doc_no === 'CISO260502001').currency, 'XOF');
+  const loss = await t.as(U.admin, `select * from app.kd_loss_lines($1)`, [org]);
+  const l2 = loss.find((x) => x.doc_no === 'CISO260502001'); assert.ok(l2?.sure); assert.equal(Number(l2.price_xof), 1000);
+  assert.ok(!loss.find((x) => x.doc_no === 'CISO260501001'), '30 人民币 ≈ 2,489 西法，比 FOB 进价 1,437 高，不算亏');
+  assert.equal((await t.as(U.manager, `select * from app.kd_loss_lines($1)`, [org])).length, 0);
+  // 汇率
+  const b0 = await t.one(`select pay_rate, freight_xof from app.product_batches where po_no = 'PO-T1' and product_id = $1`, [t.ids.bg6mScreen]);
+  assert.equal(Number(b0.pay_rate), 575);
+  await assert.rejects(t.as(U.manager, `select app.usd_rate_set($1,'2026-03',580,false)`, [org]));
+  await assert.rejects(t.as(U.admin, `select app.usd_rate_set($1,'2026-03',58,false)`, [org]), /不像/);
+  const s1 = await t.val(U.admin, `select app.usd_rate_set($1,'2026-03',580,false)`, [org]); assert.equal(s1.batches, 0);
+  assert.equal(Number((await t.one(`select pay_rate from app.product_batches where po_no = 'PO-T1' and product_id = $1`, [t.ids.bg6mScreen])).pay_rate), 575, '只改以后的');
+  await t.val(U.admin, `select app.usd_rate_set($1,'2026-03',575,false)`, [org]);
+  const s2 = await t.val(U.admin, `select app.usd_rate_set($1,'2026-03',600,true)`, [org]); assert.ok(s2.batches >= 1);
+  const b1 = await t.one(`select pay_rate, freight_xof from app.product_batches where po_no = 'PO-T1' and product_id = $1`, [t.ids.bg6mScreen]);
+  assert.equal(Number(b1.pay_rate), 600); if (b0.freight_xof != null) assert.equal(Number(b1.freight_xof), Math.round(Number(b0.freight_xof) * 600 / 575));
+  assert.equal(Number((await t.as(U.admin, `select rate from app.usd_rate_table($1) where month = '2026-03'`, [org]))[0].rate), 600);
+  // 备货销量
+  await t.val(U.admin, `select app.kd_lines_add($1,'out',$2)`, [org, J([
+    { doc_no: 'OUT-1', d: new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10), code, wh: 'CI LA Material WH', qty: 12 },
+    { doc_no: 'OUT-2', d: new Date(Date.now() - 50 * 864e5).toISOString().slice(0, 10), code, wh: 'CI LA Material WH', qty: 20 },
+    { doc_no: 'OUT-3', d: new Date(Date.now() - 5 * 864e5).toISOString().slice(0, 10), code, wh: 'CI LA  FOB Material WH', qty: 999 }])]);
+  const rp = await t.one(`select sold_30, sold_90 from app.v_replenish where product_id = $1`, [t.ids.bg6mScreen]);
+  assert.equal(Number(rp.sold_30), 12); assert.equal(Number(rp.sold_90), 32);
+});
