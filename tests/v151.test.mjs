@@ -99,3 +99,26 @@ test('没编码的型号不卡整张单：不进审批，有货的行照常走�
   assert.equal(Number(ls[0].qty_shipped), 10); assert.equal(Number(ls[1].qty_shipped), 0);
   assert.equal(await t.due(d), 5500, '只算出了库的那一行');
 });
+
+test('0159 销售员名下欠款并进欠款闸：报价这步就拦，同一个申请放行，批了只放这一张', async () => {
+  const t = await setup(); const org = t.ids.org; const a = t.ids.camaraAbobo;
+  const emp = (await t.one(`select id from app.employees where org_id = $1 and deleted_at is null limit 1`, [org])).id;
+  const b = (await t.one(`select id from app.customers where org_id = $1 and id <> $2 and status = 'active' and tier is not null limit 1`, [org, a])).id;
+  await t.db.query(`update app.customers set owner_employee_id = $2, credit_days = 60, credit_limit = 999999999 where id in ($1, $3)`, [a, emp, b]);
+  const d0 = await t.toConfirmed(a, [{ product_id: t.ids.bg6mCover, qty_req: 10 }]);
+  await t.shipAll(d0, null, new Date(Date.now() - 3 * 864e5).toISOString());   // 客户 A 三天前的货没付（没超账期）
+  await t.db.query(`insert into app.org_settings (org_id, key, value) values ($1, 'rep_debt_rules', '{"on":true}') on conflict (org_id, key) do update set value = excluded.value`, [org]);
+  await t.db.query(`update app.org_settings set value = '{"mode":"block","nocode":"pass"}' where org_id = $1 and key = 'debt_gate'`, [org]);
+  const d = await t.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [org, b, J([{ product_id: t.ids.bg6mScreen, qty_req: 5 }])]);   // 同一个销售员名下的客户 B
+  const st = await t.val(U.hotline, `select app.debt_gate_state($1)`, [d]);
+  assert.deepEqual(st.hold.codes, ['rep']); assert.match(st.text, /名下还有 1 个客户的货款没收回/);
+  await assert.rejects(t.as(U.manager, `select app.start_picking($1)`, [d]), /CREDIT_BLOCK/);
+  const id = await t.val(U.hotline, `select app.debt_release_request($1,$2)`, [d, J({ kind: 'other', reason: '老客户信得过' })]);
+  await t.as(U.admin, `select app.debt_release_decide($1,true,'这次放',null)`, [id]);
+  assert.equal((await t.val(U.hotline, `select app.debt_gate_state($1)`, [d])).held, false);
+  await t.as(U.manager, `select app.start_picking($1)`, [d]);
+  const d2 = await t.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [org, b, J([{ product_id: t.ids.bg6mScreen, qty_req: 1 }])]);
+  assert.deepEqual((await t.val(U.hotline, `select app.debt_gate_state($1)`, [d2])).hold.codes, ['rep'], '只放那一张');
+  await t.db.query(`update app.org_settings set value = '{"on":false}' where org_id = $1 and key = 'rep_debt_rules'`, [org]);
+  assert.equal((await t.val(U.hotline, `select app.debt_gate_state($1)`, [d2])).held, false, '规矩关了就不拦');
+});
