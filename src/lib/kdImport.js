@@ -11,7 +11,7 @@ export const day = (v) => {
 const CUR = (v) => { const s = S(v); return /人民币|RMB|CNY/i.test(s) ? 'CNY' : /美元|USD/i.test(s) ? 'USD' : 'XOF'; };
 
 export const KIND_L = { feishu: '飞书 CI 销售表', so: '金蝶 · 销售订单', outret: '金蝶 · 销售出库 / 退货', receipt: '金蝶 · 收款单', opening: '金蝶 · 期初应收', ar: '金蝶 · 财务应收单',
-  customer: '金蝶 · 客户列表', po: '金蝶 · 采购订单', grn: '金蝶 · 采购入库单', skip: '用不上（跳过）' };
+  customer: '金蝶 · 客户列表', stock: '金蝶 · 即时库存', po: '金蝶 · 采购订单', grn: '金蝶 · 采购入库单', skip: '用不上（跳过）' };
 
 export function detect(head) {
   const h = new Set(head.map(S));
@@ -22,6 +22,7 @@ export function detect(head) {
   if (has('订货客户.编码', '已出库数量')) return 'so';
   if (has('往来单位', '未核销金额')) return h.has('源单类型') ? 'ar' : 'opening';
   if (has('订货供应商', '已入库数量')) return 'po';
+  if (has('物料', '库存数量', '仓库')) return 'stock';
   if (has('供货供应商', '来源单据编号', '仓库')) return 'grn';
   if (has('客户编码', '客户名称') && !h.has('物料编码')) return 'customer';
   return 'skip';
@@ -48,7 +49,8 @@ export function normalize(kind, rows) {
   if (kind === 'outret') {
     const os = objects(rows, '单据编号', ['业务日期', '单据状态', '收货客户.编码', '收货客户', '来源单据编号', '销售员']);
     const m = (o) => ({ doc_no: S(o['单据编号']), src_no: S(o['来源单据编号']), d: day(o['业务日期']), party_code: S(o['收货客户.编码']), party_name: S(o['收货客户']),
-      code: S(o['物料编码']), wh: S(o['仓库']), qty: num(o['数量']), amount: num(o['价税合计']), currency: 'XOF', biz: S(o['业务类型']) || null });
+      code: S(o['物料编码']), wh: S(o['仓库']), qty: num(o['数量']), amount: num(o['价税合计']), currency: 'XOF', biz: S(o['业务类型']) || null,
+      extra: { name: S(o['物料名称']) || undefined, model: S(o['规格型号']) || undefined, cat: S(o['物料编码.物料编码.物料分类.名称']) || undefined, price: num(o['单价']) ?? undefined, ret_type: S(o['退货类型']) || undefined, staff: S(o['销售员']) || undefined } });
     const all = os.map(m).filter((x) => x.doc_no && x.qty);
     return [{ kind: 'out', rows: all.filter((x) => x.qty > 0) }, { kind: 'ret', rows: all.filter((x) => x.qty < 0) }];
   }
@@ -69,23 +71,40 @@ export function normalize(kind, rows) {
   }
   if (kind === 'customer') return [{ kind, rows: objects(rows).filter((o) => S(o['客户编码'])).map((o) => ({ doc_no: S(o['客户编码']), party_code: S(o['客户编码']), party_name: S(o['客户名称']) })) }];
   if (kind === 'so') {
-    const os = objects(rows, '单据编号', ['订货客户.编码', '订货客户', '订单日期', '单据状态', '销售员']);
+    const os = objects(rows, '单据编号', ['订货客户.编码', '订货客户', '订单日期', '单据状态', '销售员', '未收金额', '已收金额', '关闭状态']);
     return [{ kind, rows: os.filter((o) => S(o['单据编号'])).map((o) => ({ doc_no: S(o['单据编号']), d: day(o['订单日期']), party_code: S(o['订货客户.编码']), party_name: S(o['订货客户']),
-      code: S(o['物料编码']), qty: num(o['数量']), amount: (num(o['数量']) || 0) * (num(o['单价']) || 0), currency: 'XOF', extra: { shipped: num(o['已出库数量']), returned: num(o['已退库数量']) } })) }];
+      code: S(o['物料编码']), qty: num(o['数量']), amount: (num(o['数量']) || 0) * (num(o['单价']) || 0), currency: 'XOF', biz: S(o['业务类型.名称']) || null,
+      extra: { shipped: num(o['已出库数量']), returned: num(o['已退库数量']), unpaid: num(o['未收金额']) ?? undefined, paid: num(o['已收金额']) ?? undefined, price: num(o['单价']) ?? undefined,
+        name: S(o['物料名称']) || undefined, cat: S(o['物料分类.名称']) || undefined, closed: S(o['关闭状态']) || undefined } })) }];
   }
   if (kind === 'po') {
     const os = objects(rows, '单据编号', ['订单日期', '业务类型.名称', '备注', '订货供应商', '关闭状态', '发出日期', '物流公司', '运输方式', '交货日期']);
     return [{ kind, rows: os.filter((o) => S(o['单据编号'])).map((o) => ({ doc_no: S(o['单据编号']), d: day(o['订单日期']), party_name: S(o['订货供应商']), code: S(o['物料编码']),
       qty: num(o['数量']), amount: num(o['价税合计']), currency: 'USD', biz: S(o['业务类型.名称']),
-      extra: { model: S(o['规格型号']), price: num(o['单价']), received: num(o['已入库数量']) || 0, closed: S(o['行关闭状态']) === '已关闭', remark: S(o['备注']), mode: S(o['运输方式']), eta: day(o['交货日期']),
+      extra: { model: S(o['规格型号']), name: S(o['物料名称']) || undefined, cat: S(o['物料分类.名称']) || S(o['物料分类']) || undefined, price: num(o['单价']), received: num(o['已入库数量']) || 0, closed: S(o['行关闭状态']) === '已关闭', remark: S(o['备注']), mode: S(o['运输方式']), eta: day(o['交货日期']),
         forwarder: S(o['物流公司']), tracking: S(o['物流单号']), pieces: num(o['件数']), freight: num(o['预估物流费']), wv: S(o['货物重量与体积']), shipped: day(o['发出日期']) } })) }];
   }
   if (kind === 'grn') {
     const os = objects(rows, '单据编号', ['供货供应商', '业务日期', '来源单据编号']);
     return [{ kind, rows: os.filter((o) => S(o['单据编号'])).map((o) => ({ doc_no: S(o['单据编号']), src_no: S(o['来源单据编号']), d: day(o['业务日期']), party_name: S(o['供货供应商']),
-      code: S(o['物料编码']), wh: S(o['仓库']), qty: num(o['数量']), amount: num(o['价税合计']), currency: 'USD', extra: { price: num(o['单价']) } })) }];
+      code: S(o['物料编码']), wh: S(o['仓库']), qty: num(o['数量']), amount: num(o['价税合计']), currency: 'USD', biz: S(o['业务类型']) || null, extra: { price: num(o['单价']), name: S(o['物料名称']) || undefined, cat: S(o['物料编码.物料编码.物料分类.名称']) || undefined } })) }];
+  }
+  if (kind === 'stock') {   // 即时库存：最后一行是合计（没有物料编码），不要
+    return [{ kind, rows: objects(rows).filter((o) => S(o['物料']) && S(o['仓库']) && num(o['库存数量']) != null)
+      .map((o) => ({ code: S(o['物料']), name: S(o['物料名称']) || null, model: S(o['规格型号']) || null, cat: S(o['物料分类']) || null, wh: S(o['仓库']), qty: num(o['库存数量']) })) }];
   }
   return [];
+}
+
+// 一次别传太多行：按单号切块（同一张单不拆到两块里——后台是「这一块里出现的单号整张换掉」）
+export function chunkByDoc(rows, size = 1500) {
+  const out = []; let cur = []; let last = null;
+  for (const r of [...rows].sort((a, b) => String(a.doc_no).localeCompare(String(b.doc_no)))) {
+    if (cur.length >= size && r.doc_no !== last) { out.push(cur); cur = []; }
+    cur.push(r); last = r.doc_no;
+  }
+  if (cur.length) out.push(cur);
+  return out;
 }
 
 // 飞书 CI 销售表的 Sales Order 页 → 历史销售行
@@ -114,7 +133,7 @@ export function feishuRows(rows) {
 export function poImportRows(lines) {
   return lines.filter((l) => !/回收/.test(l.biz || '')).map((l) => {
     const e = l.extra || {}; const qty = e.closed ? e.received : l.qty;
-    return { po_no: l.doc_no, supplier: l.party_name, mode: /空/.test(e.mode || '') ? 'air' : 'sea', ordered_on: l.d, eta: e.eta, code: l.code, model: e.model, qty, qty_received: Math.min(e.received || 0, qty || 0), remark: e.remark };
+    return { po_no: l.doc_no, supplier: l.party_name, mode: /空/.test(e.mode || '') ? 'air' : 'sea', ordered_on: l.d, eta: e.eta, code: l.code, model: e.model, qty, qty_received: Math.min(e.received || 0, qty || 0), remark: e.remark, unit_price: e.price ?? null, currency: l.currency || 'USD' };
   }).filter((r) => r.qty > 0);
 }
 // 0106: 采购订单表头的物流信息（物流公司 / 物流单号 / 件数 / 预估物流费 / 重量体积 / 发出日期）→ 每张采购单一行
@@ -138,13 +157,19 @@ export function batchRows(lines) {
   return [...m.values()].map((x) => ({ code: x.code, po_no: x.po_no, ordered_on: x.ordered_on, qty: Math.round(x.qty), unit_price: x.qty ? +(x.val / x.qty).toFixed(6) : 0, currency: 'USD', source: 'kingdee', note: `金蝶入库 ${[...x.grn].join(' / ')}`.slice(0, 200) }));
 }
 
+// 金蝶报表（即时库存）表头上面还有两行标题：前 6 行里哪一行认得出来，就从那一行开始
+export function cutHead(rows) {
+  for (let i = 0; i < Math.min(6, rows.length); i += 1) if (detect(rows[i] || []) !== 'skip') return i ? rows.slice(i) : rows;
+  return rows;
+}
+
 // 读 Excel：每一页给出认出来的种类
 export async function readFiles(files) {
   const XLSX = await import('xlsx'); const out = [];
   for (const f of files) {
     const wb = XLSX.read(await f.arrayBuffer(), { cellDates: true });
     for (const name of wb.SheetNames) {
-      const rows = XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null });
+      const rows = cutHead(XLSX.utils.sheet_to_json(wb.Sheets[name], { header: 1, raw: true, defval: null }));
       if (rows.length < 2) continue;
       let kind = detect(rows[0] || []);
       if (kind === 'feishu' && name !== 'Sales Order' && wb.SheetNames.includes('Sales Order')) kind = 'skip';   // 飞书整本只用「Sales Order」这一页（FOB 页、1-22 之前那页不进）

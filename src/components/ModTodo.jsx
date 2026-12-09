@@ -32,6 +32,7 @@ export const LINES = [
   { k: 'decide_n', slot: 'decide', roles: ['admin'], hub: 'rules', to: 'decisions', sec: 'amber', text: (n) => `${n} 件事等你批（审批）` },
   { k: 'kd', slot: 'kd', roles: ['finance'], hub: 'kingdee', to: 'kingdee', sec: 'amber', text: (n) => `还没录金蝶 ${n} 张` },
   { k: 'kd_recon', slot: 'kd_recon', roles: ['finance'], hub: 'kingdee', to: 'kingdee', sec: 'amber', text: (n) => `对账查出金蝶要改 ${n} 条（金蝶同步 → 飞书 / 金蝶对账；改完把结论换成「已调平」）` },
+  { k: 'grn_cost', slot: 'po_eta', roles: ['admin'], hub: 'replenish', to: 'po', sec: 'amber', text: (n) => `${n} 张入库单还没确认成本（采购单 → 采购入库单 →「确认成本」：填汇率和运费）` },
   { k: 'grn_ready', slot: 'kd', roles: ['finance'], hub: 'kingdee', to: 'kingdee', sec: 'amber', text: (n) => `${n} 张收货单要录金蝶采购入库` },
   { k: 'kd_audit', slot: 'kd_audit', roles: ['manager', 'finance'], hub: 'kingdee', to: 'kingdee', sec: 'green', text: (n) => `${n} 张金蝶单已提交，等审核` },
 ];
@@ -73,7 +74,8 @@ function load(org, role, tick) {
       !hasAny(role, ['admin', 'finance']) ? Promise.resolve({}) : call(role, `select count(*)::int as open_items from app.ar_open_items($1) x where x.kind not like 'return%' and x.kind <> 'no_statement'`, [org]).then((r) => r[0] || {}).catch(() => ({})),
       one(`select value from app.org_settings where org_id = $1 and key = 'todo_route'`, org),
       call(role, `select count(*)::int as debt_rel from app.debt_release_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 593 放行申请 / 回复 / 人民币在路上太久
-    ]).then(([a, b, c, d, e, r, f]) => ({ n: { ...a, ...b, ...c, ...d, ...e, ...f }, route: r.value || {} })) };
+      role !== 'admin' ? Promise.resolve({}) : call(role, `select app.grn_cost_todo($1) as grn_cost`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 594 入库单还没确认成本
+    ]).then(([a, b, c, d, e, r, f, g]) => ({ n: { ...a, ...b, ...c, ...d, ...e, ...f, ...g }, route: r.value || {} })) };
   }
   return memo.p;
 }

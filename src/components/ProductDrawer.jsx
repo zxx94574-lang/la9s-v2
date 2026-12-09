@@ -42,6 +42,23 @@ export function costModel(p, ps, batches = []) {
   return { rate, usd, step, defFreight, rmb, rawXof, raw, landed, toXof, toXofNow, toXofPaid, bFreight, bRaw, bLanded, maxB, maxCost: maxB ? bLanded(maxB) : null };
 }
 
+// 594：两种成本并排 —— 在库平均（财务口径：还在库的各批按片数加权）和 所有批次平均；下面表里是每一批的明细
+function AvgCost({ batches, cm }) {
+  if (!batches.length) return null;
+  const wavg = (xs, w) => { const t = xs.reduce((a, b) => a + w(b), 0); return t > 0 ? xs.reduce((a, b) => a + cm.bRaw(b) * w(b), 0) / t : null; };
+  const known = batches.some((b) => b.in_stock != null);
+  const inQty = batches.reduce((a, b) => a + N(b.in_stock), 0);
+  const avgIn = known ? wavg(batches, (b) => N(b.in_stock)) : null; const avgAll = wavg(batches, (b) => N(b.qty));
+  const odd = batches.some((b) => b.currency === 'USD' && N(b.unit_price) > 1000);
+  return (
+    <div className="row small" style={{ gap: 14, flexWrap: 'wrap', margin: '4px 0 8px' }}>
+      {avgIn != null && <span>在库平均成本 <b>{money(Math.round(avgIn))}</b> <span className="muted">/ 片（还在库的 {qty(inQty)} 片，各批按片数加权）</span></span>}
+      {known && inQty === 0 && <span className="muted">这个编码现在没有库存</span>}
+      {avgAll != null && <span className="muted">所有批次平均 {money(Math.round(avgAll))}</span>}
+      {odd && <span className="pill red">有一批进价超过 1,000 美元，要核对</span>}
+    </div>);
+}
+
 // 自检: 红 = 肯定有问题, 黄 = 可能有问题 (Frank 11-11 208 三色)
 export function priceChecks(prices, cm, old = {}) {
   const out = [];
@@ -85,7 +102,10 @@ export default function ProductDrawer({ product, tier, onClose }) {
       seeAll ? call(role, `select * from app.archive_history($1,'product',$2)`, [org, product.id]).catch(() => []) : [],
       ['admin', 'cn_support'].includes(role) ? q(`select * from app.v_in_transit where product_id = $1 and remaining > 0 order by eta nulls last`, [product.id]).catch(() => []) : [],   // 467: 在途数量只中方 + 国内采购看
     ]);
-    return { p, recent, batches, cats, hist, transit, ps: ps || { rmb_per_xof: 0.0107, xof_per_usd: 600, round_to: 100 } };
+    // 594：每批还剩多少在库（先进先出倒推）→ 算在库平均成本
+    const layers = seeAll && batches.length ? await q(`select id, in_stock from app.v_batch_layers_cn where product_id = $1`, [product.id]).catch(() => []) : [];
+    const inStock = Object.fromEntries(layers.map((x) => [x.id, Number(x.in_stock || 0)]));
+    return { p, recent, batches: batches.map((b) => ({ ...b, in_stock: inStock[b.id] ?? null })), cats, hist, transit, ps: ps || { rmb_per_xof: 0.0107, xof_per_usd: 600, round_to: 100 } };
   }, [product?.id, org, tick]);
   const [ed, setEd] = useState(null);       // 解锁后的草稿
   const [confirm, setConfirm] = useState(null);
@@ -329,6 +349,7 @@ function CostBlocks({ p, ps, batches, tier, priceOf, lockedOf, ed, setEd, onChan
       <section className="pd-sec">
         <div className="pd-h row between"><span>⑤ 采购批次 <Info>每批单价按最新汇率折成西法（金蝶采购单是美元）；每片运费 = 这批总运费 ÷ 总片数，向上进 50</Info></span>
           {role === 'admin' && !adding && <button type="button" className="btn sm" onClick={() => setAdding({ po_no: '', ordered_on: today(), qty: '', currency: 'CNY', unit_price: '', freight_total: '', freight_pieces: '' })}>＋ 加一批</button>}</div>
+        <AvgCost batches={batches} cm={cm} />
         {adding && <div className="tscroll"><table className="t"><tbody><BatchForm p={p} f={adding} setF={setAdding} role={role} toast={toast} onDone={() => { setAdding(null); onChanged(); }} /></tbody></table></div>}
         {role === 'admin' && batches.length > 0 && <div className="row" style={{ gap: 6, margin: '6px 0' }}>
           <button type="button" className="btn sm" disabled={bsel.size !== 1} title={bsel.size === 1 ? '' : '先勾选一批'} onClick={() => { const b = batches.find((x) => bsel.has(x.id)); setAdding({ ...b, id: b.id, freight_total: b.freight_total ?? '', freight_pieces: b.freight_pieces ?? '', pay_rate: b.pay_rate ?? '', unit_price: String(b.unit_price), qty: String(b.qty) }); }}>改这批（运费 / 汇率）</button>
@@ -339,6 +360,7 @@ function CostBlocks({ p, ps, batches, tier, priceOf, lockedOf, ed, setEd, onChan
             { key: 'po_no', label: '采购单号', w: 170, value: (b) => b.po_no || '', render: (b) => <span className="mono">{b.po_no ? <button type="button" className="linkbtn" title="看这张采购单的货卖了多少、赚了多少" onClick={() => { try { localStorage.setItem('la9s.poProfit', b.po_no); } catch { /* */ } window.location.hash = '#/poprofit'; }}>{b.po_no}</button> : '—'}{b.source === 'kingdee' && <span className="muted small"> 金蝶</span>}</span> },
             { key: 'ordered_on', label: '日期', w: 110, value: (b) => dDate(b.ordered_on) || '' },
             { key: 'qty', label: '数量', w: 90, type: 'number', render: (b) => qty(b.qty) },
+            { key: 'in_stock', label: '还在库', w: 90, type: 'number', value: (b) => (b.in_stock == null ? null : N(b.in_stock)), render: (b) => (b.in_stock == null ? '' : N(b.in_stock) > 0 ? <b>{qty(b.in_stock)}</b> : <span className="muted">卖完</span>) },
             { key: 'unit_price', label: '采购单价', w: 110, value: (b) => N(b.unit_price), type: 'number', render: (b) => <>{b.currency === 'USD' ? '$' : b.currency === 'CNY' ? '¥' : ''}{+N(b.unit_price).toFixed(b.currency === 'USD' ? 4 : 2)}</> },
             { key: 'pay_rate', label: '付款汇率', w: 110, type: 'number', value: (b) => N(b.pay_rate) || null, render: (b) => (b.currency === 'XOF' ? '—' : N(b.pay_rate) > 0 ? <span title={`1 ${b.currency} = ${b.pay_rate} XOF（付这批货款时的实际汇率）`}>{+N(b.pay_rate).toFixed(2)}</span> : <span className="pill amber" title="没填就只按最新定价汇率算">没填</span>) },
             { key: 'xof', label: '折合 XOF', w: 130, type: 'number', value: (b) => Math.round(cm.toXof(b)), render: (b) => { const now = cm.toXofNow(b), paid = cm.toXofPaid(b); return <span title={`按最新汇率 ${money(Math.round(now))}${paid ? ` · 按付款汇率 ${money(Math.round(paid))}` : ''}，取贵的`}>{money(Math.round(cm.toXof(b)))}{paid > 0 && <span className="small muted"> {paid >= now ? '付款价' : '新汇率'}</span>}</span>; } },

@@ -10,6 +10,7 @@ import React, { useEffect, useState } from 'react';
 import { q, call } from '../db/client.js';
 import { useApp, useData, Pill, Modal, Info, PhotoInput, FileDrop, Drawer, Thumb, DatePicker, Choice, ConfirmBtn, usePeriod, PeriodBar } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
+import { GrnCostModal } from '../components/GrnCost.jsx';
 import { ModelLink } from '../components/Archives.jsx';
 import { can, hasAny } from '../lib/domain.js';
 import { parsePackingBook } from '../lib/packingList.js';
@@ -211,9 +212,11 @@ export default function PoPage() {
 
 // ───────────────────────── 采购单页 (抽屉) ─────────────────────────
 export function PoDrawer({ id, onClose }) {
-  const { org, role, toast, refresh, openArchive } = useApp();
+  const { org, role, toast, refresh, openArchive, tick } = useApp();
   const [sel, setSel] = useState(new Set());
   const [recv, setRecv] = useState(false);
+  const [costOf, setCostOf] = useState(null);
+  const { data: costs } = useData(async () => (role === 'admin' ? Object.fromEntries((await q(`select c.receipt_id, c.detail from app.po_receipt_costs c join app.po_receipts g on g.id = c.receipt_id where g.po_id = $1`, [id]).catch(() => [])).map((x) => [x.receipt_id, x.detail])) : {}), [id, role, tick]);
   const [gap, setGap] = useState(null);
   const [map, setMap] = useState(null);
   const [lineRecv, setLineRecv] = useState(false);
@@ -261,6 +264,9 @@ export function PoDrawer({ id, onClose }) {
     { key: 'lines', label: '入了什么', w: 280, value: (g) => (g.lines || []).map((x) => `${x.model} ${N(x.local_qty) + N(x.fob_qty)}${x.fob_qty ? '（FOB）' : ` → ${x.warehouse}`}`).join('，') },
     { key: 'photo', label: '照片', w: 60, sortable: false, render: (g) => <Thumb src={g.photo} size={26} label="入库照片" /> },
     { key: 'kd_status', label: '金蝶', w: 110, value: (g) => g.kd_status, render: (g) => <Pill tone={g.kd_status === 'synced' ? 'green' : g.kd_status === 'saved' ? 'blue' : 'amber'}>{g.kd_status === 'synced' ? '已审核' : g.kd_status === 'saved' ? `已录 ${g.kd_no || ''}` : '待录金蝶'}</Pill> },
+    ...(role === 'admin' ? [{ key: 'cost', label: '成本', w: 150, sortable: false, value: (g) => (costs?.[g.id] ? '已确认' : '待确认'),
+      render: (g) => (costs?.[g.id] ? <button type="button" className="linkbtn" title="点开能改" onClick={() => setCostOf(g)}>{money(costs[g.id].cost_xof)} ✓</button>
+        : <button type="button" className="btn sm primary" onClick={() => setCostOf(g)}>确认成本</button>) }] : []),
   ];
   return (
     <Drawer title={<span className="row" style={{ gap: 8 }}>采购单 <span className="mono">{po.po_no}</span><Pill tone={PURPOSE[po.purpose || 'unknown'][1]}>{PURPOSE[po.purpose || 'unknown'][0]}</Pill>{po.fob_no && <Pill tone="amber">{po.fob_no}</Pill>}{!po.fob_no && po.purpose === 'fob' && (po.fob_customer_codes || []).length > 0 && <Pill tone="amber">{po.fob_customer_codes.join(',')}</Pill>}{role === 'admin' && <button type="button" className="btn sm soft" onClick={() => { try { localStorage.setItem('la9s.poProfit', po.po_no); } catch { /* */ } onClose(); window.location.hash = '#/poprofit'; }}>这单赚了多少 →</button>}</span>} onClose={onClose}>
@@ -298,6 +304,7 @@ export function PoDrawer({ id, onClose }) {
         <div className="card-h"><h2>采购入库单</h2><Info>每次到货下推一张，进金蝶「采购入库」待录（金蝶同步页 → 采购入库）。</Info></div>
         <Grid id="po-grns" noTools rows={grns} columns={grnCols} empty="还没有入库" />
       </section>
+      {costOf && <GrnCostModal grn={costOf} onClose={() => setCostOf(null)} />}
       {recv && <ReceiveModal po={po} boxes={selBoxes} onClose={() => setRecv(false)} onDone={() => { setRecv(false); setSel(new Set()); refresh(); }} />}
       {gap && <GapModal line={gap} left={left(gap)} onClose={() => setGap(null)} onDone={() => { setGap(null); refresh(); }} />}
       {lineRecv && <LineReceive po={{ ...po, lines: lines.map((l) => ({ id: l.id, product_id: l.product_id, model: l.pmodel || l.descr || l.model, category: l.category, qty: N(l.qty) - N(l.closed_qty), received: N(l.qty_received), fob_qty: l.fob_qty, fob_customer: l.fob_customer })) }} onClose={() => { setLineRecv(false); refresh(); }} />}

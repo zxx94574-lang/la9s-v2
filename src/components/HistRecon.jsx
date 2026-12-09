@@ -7,7 +7,8 @@ import { q, call } from '../db/client.js';
 import { useApp, useData, FileDrop, Info, Assumed, Pill } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { RuleGear, useRuleValues, ruleNum } from './Rules.jsx';
-import { readFiles, normalize, feishuRows, poImportRows, poLogisticsRows, batchRows, KIND_L } from '../lib/kdImport.js';
+import { readFiles, normalize, feishuRows, poImportRows, poLogisticsRows, batchRows, chunkByDoc, KIND_L } from '../lib/kdImport.js';
+import KdCutover, { KdDocs } from './KdCutover.jsx';
 import { applyPoRemarks } from '../lib/poApply.js';
 import { money, dDate, friendlyError } from '../lib/format.js';
 
@@ -37,7 +38,7 @@ export default function HistRecon() {
 
   const add = async (fs) => { try { const got = await readFiles(fs); setFiles((x) => [...x, ...got]); if (!got.length) toast('这几个文件里没认出能用的表', 'err'); } catch (e) { toast(friendlyError(e), 'err'); } };
   const run = async () => {
-    setBusy(true); const out = [];
+    setBusy(true); const out = []; const later = [];
     try {
       for (const f of files.filter((x) => x.kind !== 'skip')) {
         if (f.kind === 'feishu') {
@@ -48,19 +49,38 @@ export default function HistRecon() {
         }
         for (const part of normalize(f.kind, f.rows)) {
           if (!part.rows.length) continue;
-          const [{ r }] = await call(role, `select app.kd_lines_load($1,$2,$3) as r`, [org, part.kind, JSON.stringify(part.rows)]);
-          out.push(`${KIND_L[f.kind]}${part.kind === 'ret' ? '（退货部分）' : ''}：${r.n.toLocaleString('en-US')} 行`);
-          if (part.kind === 'po' && role === 'admin') {
-            const rows = poImportRows(part.rows);
-            const [{ r: p }] = await call(role, `select app.import_purchase_orders($1,$2) as r`, [org, JSON.stringify(rows)]);
+          if (part.kind === 'stock') {
+            if (role !== 'admin') { out.push('即时库存：要中方导'); continue; }
+            const [{ r }] = await call(role, `select app.kd_stock_load($1,$2,$3) as r`, [org, new Date().toISOString().slice(0, 10), JSON.stringify(part.rows)]);
+            out.push(`金蝶即时库存：${r.n.toLocaleString('en-US')} 行，合计 ${Number(r.total).toLocaleString('en-US')} 片（存好了，还没改系统库存——在下面「金蝶切换」里点「按金蝶对齐」）`);
+            continue;
+          }
+          let n = 0;
+          for (const ch of chunkByDoc(part.rows)) { const [{ r }] = await call(role, `select app.kd_lines_load($1,$2,$3) as r`, [org, part.kind, JSON.stringify(ch)]); n += r.n; }
+          out.push(`${KIND_L[f.kind]}${part.kind === 'ret' ? '（退货部分）' : ''}：${n.toLocaleString('en-US')} 行`);
+          if (part.kind === 'po' || part.kind === 'grn') later.push(part);
+        }
+      }
+      // 594：原始行都存好以后，先把系统里没有的编码建成物料，再建采购单 / 批次（不然新编码的行对不上物料）
+      if (role === 'admin' && later.length) {
+        const [{ r: np }] = await call(role, `select app.kd_new_products($1) as r`, [org]);
+        if (np) out.push(`　→ 文件里有、系统里没有的编码：建了 ${np} 个物料（种类自动认，认不出的在「未分类」）`);
+        for (const part of later.sort((a, b) => (a.kind === 'po' ? -1 : 1) - (b.kind === 'po' ? -1 : 1))) {
+          if (part.kind === 'po') {
+            const rows = poImportRows(part.rows); let po = 0, skipped = 0;
+            for (const ch of chunkByDoc(rows.map((x) => ({ ...x, doc_no: x.po_no })), 800)) {
+              const [{ r: p }] = await call(role, `select app.import_purchase_orders($1,$2) as r`, [org, JSON.stringify(ch)]); po += p.po || 0; skipped += p.skipped || 0;
+            }
             const n = await applyPoRemarks((s, a) => call(role, s, a), org, rows);
             await call(role, `select app.set_po_logistics_bulk($1,$2)`, [org, JSON.stringify(poLogisticsRows(part.rows))]).catch(() => {});   // 0106 物流公司 / 物流单号 / 件数…进对应格子
-            out.push(`　→ 采购单 ${p.po ?? ''} 张建好 / 更新${p.skipped ? `，${p.skipped} 张系统里已经收过货的没动` : ''}${n ? `，${n} 张按备注认了本地 / FOB` : ''}`);
+            out.push(`　→ 采购单 ${po} 张建好 / 更新（带进货单价）${skipped ? `，${skipped} 张系统里已经收过货的没动` : ''}${n ? `，${n} 张按备注认了本地 / FOB` : ''}`);
           }
-          if (part.kind === 'grn' && role === 'admin') {
-            const rows = batchRows(part.rows);
-            const [{ r: b }] = await call(role, `select app.import_product_batches($1,$2) as r`, [org, JSON.stringify(rows)]);
-            out.push(`　→ 采购批次 新增 ${b.inserted}、更新 ${b.updated}${b.bad_rows?.length ? `，${b.bad_rows.length} 条编码不在物料库（没进）` : ''}`);
+          if (part.kind === 'grn') {
+            const rows = batchRows(part.rows); let ins = 0, upd = 0, bad = 0;
+            for (let i = 0; i < rows.length; i += 800) {
+              const [{ r: b }] = await call(role, `select app.import_product_batches($1,$2) as r`, [org, JSON.stringify(rows.slice(i, i + 800))]); ins += b.inserted; upd += b.updated; bad += b.bad_rows?.length || 0;
+            }
+            out.push(`　→ 采购批次 新增 ${ins}、更新 ${upd}${bad ? `，${bad} 条编码不在物料库（没进）` : ''}`);
           }
         }
       }
@@ -83,14 +103,14 @@ export default function HistRecon() {
     <div className="stack">
       <div className="card card-b">
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}><b>导入</b>
-          <Info>把金蝶里导出的「销售出库单列表、收款单列表、财务应收单列表（含期初）、客户列表、销售订单列表、采购订单列表、采购入库单列表」和飞书「CI销售表」一起拖进来，系统自己认是哪种表。同一张单再导一次会整张换掉，不会重复。飞书销售表每次整张换掉。</Info>
+          <Info>把金蝶里导出的「销售出库单列表、收款单列表、财务应收单列表（含期初）、客户列表、销售订单列表、采购订单列表、采购入库单列表、即时库存」和飞书「CI销售表」一起拖进来，系统自己认是哪种表。同一张单再导一次会整张换掉，不会重复。飞书销售表每次整张换掉。</Info>
           <RuleGear ids={['recon.ok', 'recon.warn', 'recon.po_days']} /></div>
         <FileDrop multiple accept=".xlsx,.xls" onFiles={add} label="把金蝶导出的表、飞书 CI 销售表拖到这里（可以一次拖多个）" style={{ marginTop: 8 }} />
         {files.length > 0 && <div className="stack" style={{ marginTop: 10, gap: 6 }}>
           {files.map((f, i) => <div key={i} className="row" style={{ gap: 8, flexWrap: 'wrap' }}><Pill tone={f.kind === 'skip' ? 'gray' : 'green'}>{KIND_L[f.kind]}</Pill><span className="small">{f.file}{f.sheet ? ` › ${f.sheet}` : ''}</span><span className="small muted">{(f.rows.length - 1).toLocaleString('en-US')} 行</span>
             <button type="button" className="btn sm ghost" onClick={() => setFiles((x) => x.filter((_, k) => k !== i))}>去掉</button></div>)}
           <div className="row" style={{ gap: 8 }}><button type="button" className="btn primary" disabled={busy || !files.some((f) => f.kind !== 'skip')} onClick={run}>{busy ? '导入中…' : `导入 ${files.filter((f) => f.kind !== 'skip').length} 张表`}</button>
-            {role !== 'admin' && files.some((f) => ['feishu', 'po', 'grn'].includes(f.kind)) && <span className="small red-t2">飞书销售表、采购单 / 入库单要中方导</span>}</div></div>}
+            {role !== 'admin' && files.some((f) => ['feishu', 'po', 'grn', 'stock'].includes(f.kind)) && <span className="small red-t2">飞书销售表、采购单 / 入库单要中方导</span>}</div></div>}
         {log.length > 0 && <div className="small" style={{ marginTop: 8, whiteSpace: 'pre-wrap' }}>{log.join('\n')}</div>}
         {has && <div className="small muted" style={{ marginTop: 10, display: 'flex', gap: 14, flexWrap: 'wrap' }}>
           {data.hs?.n > 0 && <span>飞书 {data.hs.n.toLocaleString('en-US')} 行（{data.hs.d0} → {data.hs.d1}）· Done {data.hs.done.toLocaleString('en-US')} · 退货调成 0 的 {data.hs.ret0} · 当初没发货标了 Done 的 {data.hs.ns}（不算）</span>}
@@ -98,6 +118,9 @@ export default function HistRecon() {
         </div>}
         {error && <div className="small red-t2" style={{ marginTop: 8 }}>读对账数据出错：{friendlyError(error)}</div>}
       </div>
+
+      <KdCutover />
+      {has && data.st.some((x) => ['so', 'out', 'po', 'grn'].includes(x.kind)) && <KdDocs />}
 
       {has && <>
         <div className="row" style={{ gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
