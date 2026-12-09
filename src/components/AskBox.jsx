@@ -221,7 +221,9 @@ function AskPanel({ onClose }) {
       q(`select d.id, d.biz_no, d.so_no, d.quote_no, d.status, d.created_at, c.name as customer from app.deals d join app.customers c on c.id = d.customer_id where d.org_id = $1 order by d.created_at desc limit 5000`, [org]),
       // 11-27 Frank: 搜几个数字也要能找到采购单 —— 采购单号 / 入仓号 / 物流单号 / 柜号 / 需求批次 / 金蝶入库单号
       q(`select p.id, p.po_no, p.batch_name, p.warehouse_nos, p.tracking_no, p.container_no, p.forwarder, p.eta, p.status,
-           (select string_agg(coalesce(r.kd_no, '') || ' ' || coalesce(r.grn_no, ''), ' ') from app.po_receipts r where r.po_id = p.id) as grn_nos
+           (select string_agg(coalesce(r.kd_no, '') || ' ' || coalesce(r.grn_no, ''), ' ') from app.po_receipts r where r.po_id = p.id) as grn_nos,
+           p.remark,
+           (select jsonb_agg(jsonb_build_array(coalesce(k.extra->>'name', ''), coalesce(k.extra->>'model', ''), k.code, k.qty)) from app.kd_lines k where k.org_id = p.org_id and k.kind = 'po' and k.doc_no = p.po_no) as items
          from app.purchase_orders p where p.org_id = $1 order by coalesce(p.shipped_on, p.ordered_on) desc nulls last limit 3000`, [org]).catch(() => []),
       // 11-29 515: 其余单号也直接打开 —— FOB / 出库单 / BL / 退货单 / 收款单 / 询单
       q(`select * from (
@@ -281,9 +283,15 @@ function AskPanel({ onClose }) {
     const poHit = (p) => {
       const F = [['入仓号', ...(p.warehouse_nos || [])], ['物流单号', p.tracking_no], ['柜号', p.container_no], ['采购单号', p.po_no], ['需求批次', p.batch_name], ['金蝶入库', ...String(p.grn_nos || '').split(' ')]];
       for (const [lab, ...vals] of F) for (const v of vals) { if (!v) continue; const n = norm(v); if (n.includes(T) || (dig && n.replace(/\D/g, '').includes(dig))) return { lab, v }; }
+      // 12-09 Frank：输文字也要能找到「这个东西在哪张采购单里」—— 采购单每一行的物料名称 / 规格型号 / 编码 + 整单备注（金蝶导进来的；只有中方 / 财务取得到）
+      if (low.length >= 2 && !dig) {
+        const it = (p.items || []).filter((x) => String(x[0]).toLowerCase().includes(low) || String(x[1]).toLowerCase().includes(low) || String(x[2] || '').toLowerCase() === low);
+        if (it.length) return { lab: '里面有', v: `${it[0][0] || it[0][1]} × ${Number(it[0][3] || 0).toLocaleString('en-US')}${it.length > 1 ? ` 等 ${it.length} 行` : ''}`, text: true };
+        if (p.remark && String(p.remark).toLowerCase().includes(low)) return { lab: '备注', v: String(p.remark).slice(0, 40), text: true };
+      }
       return null;
     };
-    const pos = T.length >= 3 && dict.pos ? dict.pos.map((p) => [p, poHit(p)]).filter(([, h]) => h).slice(0, 5).map(([p, h]) => ({ ...p, hit: h })) : [];
+    const pos = (T.length >= 3 || low.length >= 2) && dict.pos ? dict.pos.map((p) => [p, poHit(p)]).filter(([, h]) => h).sort((a, b) => (a[1].text ? 1 : 0) - (b[1].text ? 1 : 0)).slice(0, 8).map(([p, h]) => ({ ...p, hit: h })) : [];
     return { deals, docs, pos, custs, prods, emps, pages };
   }, [text, dict, role]);
   const jumps = P && rows ? jumpsOf(P, rows) : [];
