@@ -8,7 +8,7 @@ import { useApp, useData, FileDrop, Info, Assumed, Pill } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { RuleGear, useRuleValues, ruleNum } from './Rules.jsx';
 import { readFiles, normalize, feishuRows, poImportRows, poLogisticsRows, batchRows, chunkBySize, chunkSplit, KIND_L } from '../lib/kdImport.js';
-import KdCutover, { KdDocs } from './KdCutover.jsx';
+import KdCutover, { KdDocs, PriceOutliers } from './KdCutover.jsx';
 import { applyPoRemarks } from '../lib/poApply.js';
 import { money, dDate, friendlyError } from '../lib/format.js';
 
@@ -125,6 +125,7 @@ export default function HistRecon() {
       </div>
 
       <KdCutover />
+      <PriceOutliers />
       {has && data.st.some((x) => ['so', 'out', 'po', 'grn'].includes(x.kind)) && <KdDocs />}
 
       {has && <>

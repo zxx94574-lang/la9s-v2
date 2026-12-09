@@ -5,6 +5,7 @@ import { call } from '../db/client.js';
 import { useApp, useData, Info, Assumed, Pill, ConfirmBtn, Modal } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { money, dDate, dt, friendlyError } from '../lib/format.js';
+import { ModelLink } from './Archives.jsx';
 
 const N = (v) => Number(v || 0);
 const n0 = (v) => Math.round(N(v)).toLocaleString('en-US');
@@ -27,7 +28,7 @@ export default function KdCutover() {
   };
   const doApply = async () => {
     setBusy('apply');
-    try { const [{ r }] = await call(role, `select app.kd_apply($1) as r`, [org]); setRes(r); toast(`对齐好了：库存 ${n0(r.stock_total)} 片`); refresh(); }
+    try { const [{ r }] = await call(role, `select app.kd_apply2($1) as r`, [org]); setRes(r); toast(`对齐好了：库存 ${n0(r.stock_total)} 片`); refresh(); }
     catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(''); }
   };
   return (
@@ -69,7 +70,9 @@ export default function KdCutover() {
         {N(last.stock_total) === N(last.file_total) ? <Pill tone="green">对上</Pill> : <Pill tone="red">差 {n0(N(last.file_total) - N(last.stock_total))}</Pill>}
         {' '}· 新建物料 {n0(last.new_products)} · 锁汇率 {n0(last.rates_locked)} 批 · 补运费 {n0(last.freight_filled)} 批 · 期初估价 {n0(last.est_batches)} 个编码 {n0(last.est_qty)} 片
         {N(last.no_cost_codes) > 0 && <> · <span className="red-t2">{n0(last.no_cost_codes)} 个编码 {n0(last.no_cost_qty)} 片今年没进过货、没有成本</span></>}
-        {' '}· 期初欠款 {n0(last.opening_n)} 张 {money(last.opening_total)}
+        {' '}· 期初欠款 {n0(last.opening_n)} 张{last.opening_by_cur ? Object.entries(last.opening_by_cur).map(([c, v]) => ` · ${c === 'XOF' ? '西法' : c === 'CNY' ? '人民币' : c} ${n0(v)}`).join('') : ` ${money(last.opening_total)}`}
+        {N(last.cny_orders) > 0 && <>（其中 {n0(last.cny_orders)} 张 FOB 单按人民币计价，按人民币记）</>}
+        {N(last.price_fixed) > 0 && <> · 校正了 {n0(last.price_fixed)} 批单价</>}
         {res?.no_customer?.length > 0 && <div className="red-t2">{res.no_customer.length} 张订单的客户编码找不到，没进欠款：{[...new Set(res.no_customer.map((x) => `${x.code} ${x.name || ''}`))].slice(0, 12).join('、')}</div>}
         {res?.bad?.length > 0 && <div className="red-t2">{res.bad.length} 行库存没改：{res.bad.slice(0, 8).map((x) => `${x.code}（${x.why}）`).join('、')}{res.bad.length > 8 ? '…' : ''}</div>}
         <div><Assumed>我先这么定的：汇率按入库当月锁在批次上（1 月 585 → 12 月 620，按回收采购单的实际汇率填的，单批能在物料档案里改）；运费先按采购单的预估物流费 ÷ 整单片数；金蝶上线前就有的货按最近一次进价估；销售订单的「未收金额」整张记成期初欠款。</Assumed></div>
@@ -118,5 +121,26 @@ export function KdDocs() {
             { key: 'qty', label: '数量', w: 80, type: 'number', sum: true, value: (r) => N(r.qty) }, { key: 'price', label: '单价', w: 100, type: 'number', value: (r) => N(r.price), render: (r) => (r.price == null ? '' : amt(r.price)) },
             { key: 'amount', label: '金额', w: 120, type: 'number', sum: true, value: (r) => N(r.amount), render: (r) => amt(r.amount) }]} />
       </Modal>}
+    </div>);
+}
+
+// 同编码进价差很大的清单：最高价 ≥ 最低价 1.5 倍、且差 1 美元以上。系统判断不了哪一笔是真价，中方逐个看；点型号进物料档案改那一批。
+export function PriceOutliers() {
+  const { org, role, tick } = useApp();
+  const { data: rows } = useData(async () => (role === 'admin' ? call(role, `select * from app.kd_price_outliers($1)`, [org]).catch(() => []) : []), [org, role, tick]);
+  if (role !== 'admin' || !rows?.length) return null;
+  const swing = rows.reduce((a, r) => a + N(r.in_stock) * (N(r.hi) - N(r.lo)), 0);
+  return (
+    <div className="card"><div className="card-h"><h2>同编码进价差很大 <Info>同一个编码，最高进价是最低进价的 1.5 倍以上、而且差 1 美元以上。可能是金蝶录错（整包价录成单价、币种不对），也可能是同一个编码进了不同档次的货。系统不替你改：点型号进物料档案，在「采购批次」里改那一批的单价。毛利按先进先出算，录错的那批卖出去时那一单会显示亏很多。</Info></h2>
+      <span className="small muted">{rows.length} 个编码 · 在库 {n0(rows.reduce((a, r) => a + N(r.in_stock), 0))} 片 · 成本最多差 <b className="red-t2">${n0(swing)}</b></span></div>
+      <Grid id="kd-price-outliers" rows={[...rows].sort((a, b) => (N(b.hi) - N(b.lo)) * Math.max(1, N(b.in_stock)) - (N(a.hi) - N(a.lo)) * Math.max(1, N(a.in_stock)))} rowKey={(r) => r.product_id} maxHeight={520} empty="没有"
+        columns={[
+          { key: 'model', label: '型号', w: 190, value: (r) => r.model, render: (r) => <ModelLink id={r.product_id} model={r.model} /> },
+          { key: 'code', label: '编码', w: 100, mono: true }, { key: 'category', label: '种类', w: 110 },
+          { key: 'ratio', label: '差几倍', w: 85, type: 'number', value: (r) => +(N(r.hi) / N(r.lo)).toFixed(1), render: (r) => { const x = N(r.hi) / N(r.lo); return <Pill tone={x >= 3 ? 'red' : 'amber'}>{x.toFixed(1)} 倍</Pill>; } },
+          { key: 'lo', label: '最低 $', w: 85, type: 'number', value: (r) => +N(r.lo).toFixed(2) }, { key: 'mid', label: '中间 $', w: 85, type: 'number', value: (r) => +N(r.mid).toFixed(2) },
+          { key: 'hi', label: '最高 $', w: 85, type: 'number', value: (r) => +N(r.hi).toFixed(2), render: (r) => <b className="red-t2">{N(r.hi).toFixed(2)}</b> },
+          { key: 'in_stock', label: '在库', w: 80, type: 'number', sum: true, value: (r) => N(r.in_stock), render: (r) => n0(r.in_stock) },
+          { key: 'detail', label: '每一笔（日期 采购单 片数 @ 美元单价）', w: 620, fill: true, value: (r) => r.detail }]} />
     </div>);
 }

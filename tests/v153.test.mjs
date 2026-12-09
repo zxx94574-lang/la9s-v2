@@ -109,3 +109,26 @@ test('入库单确认成本：运费平摊到每片，可逐行改；每个型�
   assert.equal(Number((await t.one(`select count(*) n from app.product_batches where receipt_id = $1`, [g])).n), 1, '改成本不多记一批');
   assert.equal(await t.val(U.admin, `select app.grn_cost_todo($1)`, [org]), 0);
 });
+
+test('kd_apply2：人民币计价的订单欠款按人民币记；单价里多加的固定数减掉，再跑一次不重复减；进价差异清单', async () => {
+  const t = await setup(); const { org, code } = await load(t);
+  await t.db.query(`update app.kd_lines set currency = 'CNY' where doc_no = 'CISO260401001'`);
+  await t.val(U.admin, `select app.kd_new_products($1)`, [org]);
+  await t.val(U.admin, `select app.import_product_batches($1,$2)`, [org, J([
+    { code, po_no: 'PO-T1', ordered_on: '2026-03-20', qty: 100, unit_price: 2.5, currency: 'USD', source: 'kingdee' },
+    { code, po_no: 'PO-ODD', ordered_on: '2026-01-12', qty: 30, unit_price: 46025.95, currency: 'USD', source: 'kingdee' },
+    { code: 'NEW001', po_no: 'PO-ODD', ordered_on: '2026-01-12', qty: 10, unit_price: 46023.05, currency: 'USD', source: 'kingdee' }])]);
+  await t.val(U.admin, `select app.set_org_setting($1,'kd_price_fix',$2)`, [org, J([{ po: 'PO-ODD', minus: 46023.05 }])]);
+  const r = await t.val(U.admin, `select app.kd_apply2($1)`, [org]);
+  assert.equal(r.cny_orders, 1); assert.equal(Number(r.opening_by_cur.CNY), 30000); assert.equal(r.price_fixed, 3, '两批 + 跟着抄了价的期初估价一批');
+  assert.equal(await t.balance(t.ids.camaraAbobo, 'CNY'), 30000); assert.equal(await t.balance(t.ids.camaraAbobo, 'XOF'), 0);
+  const b = await t.one(`select unit_price, note from app.product_batches where po_no = 'PO-ODD' and product_id = $1`, [t.ids.bg6mScreen]);
+  assert.equal(Number(b.unit_price), 2.9); assert.match(b.note, /进价已校正/);
+  const r2 = await t.val(U.admin, `select app.kd_apply2($1)`, [org]);
+  assert.equal(r2.price_fixed, 0); assert.equal(await t.balance(t.ids.camaraAbobo, 'CNY'), 30000);
+  assert.equal(Number((await t.one(`select unit_price from app.product_batches where po_no = 'PO-ODD' and product_id = $1`, [t.ids.bg6mScreen])).unit_price), 2.9);
+  await t.val(U.admin, `select app.import_product_batches($1,$2)`, [org, J([{ code, po_no: 'PO-BIG', ordered_on: '2026-08-21', qty: 5, unit_price: 19, currency: 'USD', source: 'kingdee' }])]);
+  const o = await t.as(U.admin, `select * from app.kd_price_outliers($1)`, [org]);
+  assert.equal(o.length, 1); assert.equal(o[0].code, code); assert.equal(Number(o[0].hi), 19); assert.equal(Number(o[0].lo), 2.5);
+  assert.equal((await t.as(U.manager, `select * from app.kd_price_outliers($1)`, [org])).length, 0);
+});

@@ -72,8 +72,12 @@ export function normalize(kind, rows) {
   if (kind === 'customer') return [{ kind, rows: objects(rows).filter((o) => S(o['客户编码'])).map((o) => ({ doc_no: S(o['客户编码']), party_code: S(o['客户编码']), party_name: S(o['客户名称']) })) }];
   if (kind === 'so') {
     const os = objects(rows, '单据编号', ['订货客户.编码', '订货客户', '订单日期', '单据状态', '销售员', '未收金额', '已收金额', '关闭状态']);
+    // 销售订单表里没有币种列：FOB 单有的按人民币计价（屏 30 多一片）。一张单里屏 / 电池盖 / 电池 / 小板的行，六成以上单价不到 200 → 认成人民币
+    const MAIN = new Set(['屏幕', '电池盖', '电池', '小板']); const cnt = new Map();
+    for (const o of os) { const p = num(o['单价']); if (!p || !MAIN.has(S(o['物料分类.名称']))) continue; const c = cnt.get(S(o['单据编号'])) || [0, 0]; c[0] += 1; if (p < 200) c[1] += 1; cnt.set(S(o['单据编号']), c); }
+    const curOf = (no) => { const c = cnt.get(no); return c && c[1] >= c[0] * 0.6 ? 'CNY' : 'XOF'; };
     return [{ kind, rows: os.filter((o) => S(o['单据编号'])).map((o) => ({ doc_no: S(o['单据编号']), d: day(o['订单日期']), party_code: S(o['订货客户.编码']), party_name: S(o['订货客户']),
-      code: S(o['物料编码']), qty: num(o['数量']), amount: (num(o['数量']) || 0) * (num(o['单价']) || 0), currency: 'XOF', biz: S(o['业务类型.名称']) || null,
+      code: S(o['物料编码']), qty: num(o['数量']), amount: (num(o['数量']) || 0) * (num(o['单价']) || 0), currency: curOf(S(o['单据编号'])), biz: S(o['业务类型.名称']) || null,
       extra: { shipped: num(o['已出库数量']), returned: num(o['已退库数量']), unpaid: num(o['未收金额']) ?? undefined, paid: num(o['已收金额']) ?? undefined, price: num(o['单价']) ?? undefined,
         name: S(o['物料名称']) || undefined, cat: S(o['物料分类.名称']) || undefined, closed: S(o['关闭状态']) || undefined } })) }];
   }
