@@ -7,7 +7,7 @@ import { q, call } from '../db/client.js';
 import { useApp, useData, FileDrop, Info, Assumed, Pill } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { RuleGear, useRuleValues, ruleNum } from './Rules.jsx';
-import { readFiles, normalize, feishuRows, poImportRows, poLogisticsRows, batchRows, chunkByDoc, KIND_L } from '../lib/kdImport.js';
+import { readFiles, normalize, feishuRows, poImportRows, poLogisticsRows, batchRows, chunkBySize, KIND_L } from '../lib/kdImport.js';
 import KdCutover, { KdDocs } from './KdCutover.jsx';
 import { applyPoRemarks } from '../lib/poApply.js';
 import { money, dDate, friendlyError } from '../lib/format.js';
@@ -51,12 +51,13 @@ export default function HistRecon() {
           if (!part.rows.length) continue;
           if (part.kind === 'stock') {
             if (role !== 'admin') { out.push('即时库存：要中方导'); continue; }
-            const [{ r }] = await call(role, `select app.kd_stock_load($1,$2,$3) as r`, [org, new Date().toISOString().slice(0, 10), JSON.stringify(part.rows)]);
+            let r; const day0 = new Date().toISOString().slice(0, 10);
+            for (const [i, ch] of chunkBySize(part.rows).entries()) [{ r }] = await call(role, `select app.${i ? 'kd_stock_add' : 'kd_stock_load'}($1,$2,$3) as r`, [org, day0, JSON.stringify(ch)]);
             out.push(`金蝶即时库存：${r.n.toLocaleString('en-US')} 行，合计 ${Number(r.total).toLocaleString('en-US')} 片（存好了，还没改系统库存——在下面「金蝶切换」里点「按金蝶对齐」）`);
             continue;
           }
           let n = 0;
-          for (const ch of chunkByDoc(part.rows)) { const [{ r }] = await call(role, `select app.kd_lines_load($1,$2,$3) as r`, [org, part.kind, JSON.stringify(ch)]); n += r.n; }
+          for (const ch of chunkBySize(part.rows, 'doc_no')) { const [{ r }] = await call(role, `select app.kd_lines_load($1,$2,$3) as r`, [org, part.kind, JSON.stringify(ch)]); n += r.n; }
           out.push(`${KIND_L[f.kind]}${part.kind === 'ret' ? '（退货部分）' : ''}：${n.toLocaleString('en-US')} 行`);
           if (part.kind === 'po' || part.kind === 'grn') later.push(part);
         }
@@ -68,17 +69,17 @@ export default function HistRecon() {
         for (const part of later.sort((a, b) => (a.kind === 'po' ? -1 : 1) - (b.kind === 'po' ? -1 : 1))) {
           if (part.kind === 'po') {
             const rows = poImportRows(part.rows); let po = 0, skipped = 0;
-            for (const ch of chunkByDoc(rows.map((x) => ({ ...x, doc_no: x.po_no })), 800)) {
+            for (const ch of chunkBySize(rows, 'po_no')) {
               const [{ r: p }] = await call(role, `select app.import_purchase_orders($1,$2) as r`, [org, JSON.stringify(ch)]); po += p.po || 0; skipped += p.skipped || 0;
             }
             const n = await applyPoRemarks((s, a) => call(role, s, a), org, rows);
-            await call(role, `select app.set_po_logistics_bulk($1,$2)`, [org, JSON.stringify(poLogisticsRows(part.rows))]).catch(() => {});   // 0106 物流公司 / 物流单号 / 件数…进对应格子
+            for (const ch of chunkBySize(poLogisticsRows(part.rows))) await call(role, `select app.set_po_logistics_bulk($1,$2)`, [org, JSON.stringify(ch)]).catch(() => {});   // 0106 物流公司 / 物流单号 / 件数…进对应格子
             out.push(`　→ 采购单 ${po} 张建好 / 更新（带进货单价）${skipped ? `，${skipped} 张系统里已经收过货的没动` : ''}${n ? `，${n} 张按备注认了本地 / FOB` : ''}`);
           }
           if (part.kind === 'grn') {
             const rows = batchRows(part.rows); let ins = 0, upd = 0, bad = 0;
-            for (let i = 0; i < rows.length; i += 800) {
-              const [{ r: b }] = await call(role, `select app.import_product_batches($1,$2) as r`, [org, JSON.stringify(rows.slice(i, i + 800))]); ins += b.inserted; upd += b.updated; bad += b.bad_rows?.length || 0;
+            for (const ch of chunkBySize(rows)) {
+              const [{ r: b }] = await call(role, `select app.import_product_batches($1,$2) as r`, [org, JSON.stringify(ch)]); ins += b.inserted; upd += b.updated; bad += b.bad_rows?.length || 0;
             }
             out.push(`　→ 采购批次 新增 ${ins}、更新 ${upd}${bad ? `，${bad} 条编码不在物料库（没进）` : ''}`);
           }
@@ -96,7 +97,7 @@ export default function HistRecon() {
   const so = (data?.so || []).filter((r) => r.cat !== '一致');
   const soRows = so.filter((r) => (!soCat || r.cat === soCat) && (show === 'all' ? true : show === 'done' ? r.verdict : !r.verdict && (r.cat !== '金额不同' || Math.abs(N(r.diff)) >= OK)));
   const cnt = (c) => so.filter((r) => r.cat === c && !r.verdict).length;
-  const has = data && (data.st.length || data.hs?.n);
+  const has = !!(data && (data.st.length || data.hs?.n));
   const cut = ar[0]?.cutoff;
 
   return (

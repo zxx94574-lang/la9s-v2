@@ -107,6 +107,19 @@ export function chunkByDoc(rows, size = 1500) {
   return out;
 }
 
+// 服务器上一句查询最长 20 万字 → 按字数切块（留余量）；给了 key 的话同一个 key（单号）不拆到两块里
+export function chunkBySize(rows, key, max = 120000) {
+  const sorted = key ? [...rows].sort((a, b) => String(a[key]).localeCompare(String(b[key]))) : rows;
+  const out = []; let cur = []; let size = 0; let last;
+  for (const r of sorted) {
+    const n = JSON.stringify(r).length + 1;
+    if (cur.length && size + n > max && (!key || r[key] !== last)) { out.push(cur); cur = []; size = 0; }
+    cur.push(r); size += n; last = key ? r[key] : undefined;
+  }
+  if (cur.length) out.push(cur);
+  return out;
+}
+
 // 飞书 CI 销售表的 Sales Order 页 → 历史销售行
 export function feishuRows(rows) {
   const head = rows[0].map((x) => S(x).replace(/\s+/g, ' '));
