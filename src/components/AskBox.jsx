@@ -23,8 +23,8 @@ const norm = (s) => String(s || '').toUpperCase().replace(/[\s_\-·.]+/g, '');
 
 const KEY = { customer: ['c.id', 'c.name'], model: ['p.model', 'p.model'], category: ['cat.name', 'cat.name'], employee: ['e.id', "coalesce(e.short_name, '（无归属）')"], day: ['s.shipped_at::date', "to_char(s.shipped_at::date, 'MM-DD')"], deal: ['d.id', 'd.biz_no'] };
 // 11-29 515：其余单号去哪 —— FOB 开项目；出库单 / BL / 退货单开那张订单；收款单开客户总账；询单开询单页（转成订单的开订单）
-const DOC_KIND = { fob: 'FOB', ship: '出库单', ret: '退货单', rcv: '收款单', iq: '询单' };
-const docJump = (d) => (d.k === 'fob' ? { kind: 'go', to: `fob/${d.to_id}` } : d.k === 'rcv' ? { kind: 'go', to: `customer/${d.to_id}` }
+const DOC_KIND = { fob: 'FOB', ship: '出库单', ret: '退货单', rcv: '收款单', iq: '询单', kdso: '金蝶销售订单', kdout: '金蝶出库单', kdret: '金蝶退货单' };
+const docJump = (d) => (String(d.k).startsWith('kd') ? { kind: 'arch', a: { kind: 'kd', doc: d.k.slice(2), no: d.no } } : d.k === 'fob' ? { kind: 'go', to: `fob/${d.to_id}` } : d.k === 'rcv' ? { kind: 'go', to: `customer/${d.to_id}` }
   : d.k === 'iq' ? (d.to_id ? { kind: 'go', to: `deal/${d.to_id}` } : { kind: 'go', to: 'inquiry' }) : { kind: 'go', to: `deal/${d.to_id}` });
 // 11-28: 带「档位 / 付款 / 卡在哪步 / 订单状态」的问法 → 按订单列（跟订单总览同一套口径，没出库的单也算）
 export const orderMode = (P) => !P.subject && (!!(P.pay || P.step || P.light) || (!!P.tier && (P.group === 'deal' || !P.said?.metric)));
@@ -232,6 +232,7 @@ function AskPanel({ onClose }) {
            union all select 'ret', r.id, r.rt_no, null, r.deal_id, c.name, r.requested_at from app.returns r join app.customers c on c.id = r.customer_id where r.org_id = $1
            union all select 'rcv', r.id, r.rcv_no, r.kd_no, r.customer_id, c.name, r.created_at from app.receipts r join app.customers c on c.id = r.customer_id where r.org_id = $1
            union all select 'iq', i.id, i.iq_no, null, i.deal_id, c.name, i.created_at from app.inquiries i left join app.customers c on c.id = i.customer_id where i.org_id = $1
+           union all select 'kd' || k.kind, md5(k.kind || k.doc_no)::uuid, k.doc_no, null, null, max(k.party_name), min(k.d)::timestamptz from app.kd_lines k where k.org_id = $1 and k.kind in ('so', 'out', 'ret') group by k.kind, k.doc_no
          ) x order by created_at desc limit 8000`, [org]).catch(() => [])]);
     return { emps, custs, cats, prods, deals, pos, docs, models: [...new Set(prods.map((p) => p.model).filter(Boolean))] };
   }, [org]);

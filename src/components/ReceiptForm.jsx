@@ -1,6 +1,7 @@
 // One receipt form for both entries (待改 36): inside the deal (⑨ 收款, defaults to this deal) and on the finance page.
 // 3 modes only (待改 28) · receipt currency → the order currency at a locked rate written one way only (待改 30)
 // · live preview sentence + before/after (待改 31) · info bar next to the modes (待改 32) · orders open in a drawer (待改 34)
+import { OpeningName, openingText } from './KdDoc.jsx';
 import { DealLink } from './Archives.jsx';
 import { regBase } from '../lib/optRegistry.js';
 import { OptChoice, OptGear, useOptList } from './Opts.jsx';
@@ -112,7 +113,7 @@ export default function ReceiptForm({ customer, accountCurrency = 'XOF', lockDea
   if (!data) return <div className="empty">加载中…</div>;
   const before = balanceWords(data.bal?.balance, acc);
   const after = balanceWords(N(data.bal?.balance) - conv, acc);
-  const nameOf = (id) => { const d = data.open.find((x) => x.deal_id === id); return d?.kind === 'opening' ? '期初欠款' : d?.biz_no; };
+  const nameOf = (id) => { const d = data.open.find((x) => x.deal_id === id); return d?.kind === 'opening' ? openingText(d.biz_no) : d?.biz_no; };
   const hits = Object.entries(preview.out);
 
   const submit = async () => {
@@ -145,7 +146,7 @@ export default function ReceiptForm({ customer, accountCurrency = 'XOF', lockDea
   };
 
   const cols = [
-    { key: 'biz_no', label: '订单', w: 150, render: (d) => (d.kind === 'opening' ? <b>期初欠款</b> : <DealChip id={d.deal_id} no={d.biz_no} onOpen={setDrawer} />) },
+    { key: 'biz_no', label: '订单', w: 150, render: (d) => (d.kind === 'opening' ? <OpeningName no={d.biz_no} /> : <DealChip id={d.deal_id} no={d.biz_no} onOpen={setDrawer} />) },
     { key: 'first_shipped_at', label: '出库日期', w: 96, render: (d) => dDate(d.first_shipped_at) || '历史' },
     { key: 'receivable', label: `应收 ${acc}`, w: 110, value: (d) => N(d.shipped_amount) - N(d.returned_amount), render: (d) => money(N(d.shipped_amount) - N(d.returned_amount), acc) },
     { key: 'allocated_amount', label: '已付', w: 100, render: (d) => money(d.allocated_amount, acc) },

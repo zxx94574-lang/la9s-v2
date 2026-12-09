@@ -6,6 +6,7 @@ import { useApp, useData, Info, Assumed, Pill, ConfirmBtn, Modal } from './ui.js
 import Grid from './Grid.jsx';
 import { money, dDate, dt, friendlyError } from '../lib/format.js';
 import { ModelLink } from './Archives.jsx';
+import { KdDocModal } from './KdDoc.jsx';
 
 const N = (v) => Number(v || 0);
 const n0 = (v) => Math.round(N(v)).toLocaleString('en-US');
@@ -99,13 +100,9 @@ export function KdDocs() {
   const { org, role, tick } = useApp();
   const [kind, setKind] = useState('so'); const [open, setOpen] = useState(null);
   const { data: rows } = useData(async () => call(role, `select * from app.kd_docs2($1,$2)`, [org, kind]).catch(() => []), [org, kind, tick]);
-  const { data: lines } = useData(async () => (open ? call(role, `select k.code, coalesce(p.model, k.extra->>'model', k.extra->>'name') as model, k.wh, k.qty, k.amount, (k.extra->>'price')::numeric as price
-      from app.kd_lines k left join app.products p on p.org_id = k.org_id and p.code = k.code where k.org_id = $1 and k.kind = $2 and k.doc_no = $3 order by k.id`, [org, kind, open]) : []), [org, kind, open]);
   const sales = kind === 'so' || kind === 'out' || kind === 'ret'; const usd = !sales;
   const amtC = (v, cur) => (cur === 'USD' ? `$${N(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : cur === 'CNY' ? `¥${N(v).toLocaleString('en-US', { maximumFractionDigits: 2 })}` : money(v));
   const curOf = (r) => r?.currency || (usd ? 'USD' : 'XOF');
-  const openCur = curOf((rows || []).find((r) => r.doc_no === open));
-  const amt = (v) => amtC(v, openCur);
   const sumBy = (k) => { const m = {}; for (const r of rows || []) m[curOf(r)] = (m[curOf(r)] || 0) + N(r[k]); return Object.entries(m).filter(([, v]) => v).map(([c, v]) => amtC(v, c)).join(' + '); };
   return (
     <div className="card"><div className="card-h"><h2>金蝶历史单据 <Info>从金蝶导进来的原始单据，一张单一行。只是存着能查、能对账：不扣库存、不动总账。销售订单里「未收」大于 0 的，对齐时已经记成客户期初欠款。</Info></h2>
@@ -121,12 +118,7 @@ export function KdDocs() {
           { key: 'amount', label: usd ? '金额（美元）' : '金额', w: 140, type: 'number', value: (r) => N(r.amount), render: (r) => <>{amtC(r.amount, curOf(r))}{curOf(r) === 'CNY' && <> <Pill tone="amber">人民币</Pill></>}</> },
           ...(kind === 'so' ? [{ key: 'unpaid', label: '未收', w: 130, type: 'number', value: (r) => N(r.unpaid), render: (r) => (N(r.unpaid) > 0 ? <b className="red-t2">{amtC(r.unpaid, curOf(r))}</b> : <span className="muted">收清</span>) }] : []),
           ...(kind !== 'so' && kind !== 'po' ? [{ key: 'src_no', label: '来源单', w: 150, mono: true, value: (r) => r.src_no || '' }, { key: 'wh', label: '仓库', w: 100, value: (r) => r.wh || '' }] : [])]} />
-      {open && <Modal wide title={`${DOCS.find((x) => x[0] === kind)?.[1]} · ${open}`} onClose={() => setOpen(null)}>
-        <Grid id="kd-doc-lines" noTools rows={lines || []} maxHeight={480} empty="读取中…"
-          columns={[{ key: 'code', label: '编码', w: 110, mono: true }, { key: 'model', label: '型号 / 名称', w: 260, fill: true }, { key: 'wh', label: '仓库', w: 170 },
-            { key: 'qty', label: '数量', w: 80, type: 'number', sum: true, value: (r) => N(r.qty) }, { key: 'price', label: '单价', w: 100, type: 'number', value: (r) => N(r.price), render: (r) => (r.price == null ? '' : amt(r.price)) },
-            { key: 'amount', label: '金额', w: 120, type: 'number', sum: true, value: (r) => N(r.amount), render: (r) => amt(r.amount) }]} />
-      </Modal>}
+      {open && <KdDocModal kind={kind} no={open} onClose={() => setOpen(null)} />}
     </div>);
 }
 

@@ -3,6 +3,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { q } from '../db/client.js';
 import * as Q from '../db/queries.js';
+import { KdDocModal } from './KdDoc.jsx';
 import { useApp, useData, TierPill, Pill } from './ui.jsx';
 import { STATUS, seesPrice, hasAny } from '../lib/domain.js';
 import { money, qty } from '../lib/format.js';
@@ -116,5 +117,6 @@ export function ArchiveHost({ arch, onClose }) {
   if (arch.kind === 'customer') return <CustomerDrawer id={arch.id} onClose={onClose} />;
   if (arch.kind === 'employee') return <EmpArchive id={arch.id} onClose={onClose} />;
   if (arch.kind === 'po') return <PoDrawer id={arch.id} onClose={onClose} />;
+  if (arch.kind === 'kd') return <KdDocModal kind={arch.doc} no={arch.no} onClose={onClose} />;
   return null;
 }

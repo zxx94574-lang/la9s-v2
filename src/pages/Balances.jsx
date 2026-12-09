@@ -1,5 +1,6 @@
 import SumBar from '../components/SumBar.jsx';
 import { CustomerAr } from './Ar.jsx';
+import { OpeningName, KdCustOrders } from '../components/KdDoc.jsx';
 import { DocPeek } from '../components/DocPeek.jsx';
 import React, { useMemo, useState } from 'react';
 import { OptChoice, OptNote, optName, optSubmit } from '../components/Opts.jsx';
@@ -94,10 +95,11 @@ export function CustomerLedger({ id }) {
           {w.amount > 0 ? <BigNum size={26} className={`kv-num ${w.tone}-t2`}>{money(w.amount)} <small>XOF</small></BigNum> : <BigNum size={26} className="kv-num green-t2">✓</BigNum>}</div>
       </div>
       {seesPrice(role) && <CustomerAr id={id} />}
+      <KdCustOrders id={id} />
       <div className="card">
         <div className="card-h"><h2>未结清的单 <span className="muted small">收款默认按这个顺序冲（最老的先冲）</span></h2></div>
         <Grid id="cust-open" rowKey={(d) => d.deal_id} rows={open} empty="全部结清 ✓" columns={[
-          { key: 'biz_no', label: '订单', w: 150, render: (d) => (d.kind === 'opening' ? <b>期初欠款</b> : <DealChip id={d.deal_id} no={d.biz_no} onOpen={setDrawer} />) },
+          { key: 'biz_no', label: '订单', w: 150, render: (d) => (d.kind === 'opening' ? <OpeningName no={d.biz_no} /> : <DealChip id={d.deal_id} no={d.biz_no} onOpen={setDrawer} />) },
           { key: 'first_shipped_at', label: '出库日期', w: 100, render: (d) => dDate(d.first_shipped_at) || '历史' },
           { key: 'shipped_amount', label: '出库金额', w: 110, render: (d) => money(d.shipped_amount) },
           { key: 'returned_amount', label: '退货', w: 90, render: (d) => money(d.returned_amount) },

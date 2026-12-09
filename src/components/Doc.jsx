@@ -2,6 +2,7 @@
 // One header for all (待改 11): logo top-left (big) · title centred · top-right: customer name (biggest) + date, doc no in grey.
 // No address / phone / contact details anywhere. Client documents carry no 业务号 and no currency cell — the currency
 // lives only inside the amounts. Alignment: price & amount right, quantities centre, everything else left.
+import { openingText } from './KdDoc.jsx';
 import React, { createContext, useContext, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { toBlob } from 'html-to-image';
@@ -143,7 +144,7 @@ function BalanceSheet({ balance: b, deal }) {
         <div className="bsec">
           <div className="bsec-h"><span>{t('未结清订单')}</span></div>
           {top.map((o) => (
-            <div key={o.deal_id} className="brow"><span className="mono">{o.kind === 'opening' ? '期初欠款' : o.biz_no}</span><span>{dDate(o.first_shipped_at) || '历史'}</span><b>{money(o.due, cur)}</b></div>
+            <div key={o.deal_id} className="brow"><span className="mono">{o.kind === 'opening' ? openingText(o.biz_no) : o.biz_no}</span><span>{dDate(o.first_shipped_at) || '历史'}</span><b>{money(o.due, cur)}</b></div>
           ))}
           {rest.length > 0 && <div className="brow"><span>其余 {rest.length} 单合计</span><span /><b>{money(rest.reduce((a, o) => a + N(o.due), 0), cur)}</b></div>}
         </div>
@@ -205,7 +206,7 @@ export function docText({ kind, deal, lines, balance, ret }) {
     if (deal && N(deal.shipped_amount) > 0) out.push(`本单 ${deal.biz_no}：应收 ${m(N(deal.shipped_amount) - N(deal.returned_amount))} / 实收 ${m(deal.allocated_amount)} / 待付 ${N(deal.due) > 0 ? m(deal.due) : t('已付清')}`);
     out.push(`累计购买 ${m(b.total_sold)} / 累计已付 ${m(b.total_paid)} / 累计退货 ${m(b.total_returned)}`);
     out.push(`*${w.text}*`);
-    (b.open || []).slice(0, 5).forEach((o) => out.push(`· ${o.kind === 'opening' ? '期初欠款' : o.biz_no}  ${dDate(o.first_shipped_at) || ''}  未付 ${m(o.due)}`));
+    (b.open || []).slice(0, 5).forEach((o) => out.push(`· ${o.kind === 'opening' ? openingText(o.biz_no) : o.biz_no}  ${dDate(o.first_shipped_at) || ''}  未付 ${m(o.due)}`));
     return out.join('\n');
   }
   if (kind === 'return') {
@@ -321,7 +322,7 @@ function BalanceMini({ b, deal, onFull }) {
         <div className="bm-3"><div><small>应收</small><b>{money(rec, cur)}</b></div><div><small>已付</small><b>{money(deal.allocated_amount, cur)}</b></div><div><small>待付</small><b className={N(deal.due) > 0 ? 'red-t2' : 'green-t'}>{N(deal.due) > 0 ? money(deal.due, cur) : '已付清'}</b></div></div>
         <div className="bm-eq">之前 {money(N(b.balance) - N(deal.due), cur)} ＋ 本单 {money(deal.due, cur)} ＝ <b>{money(b.balance, cur)}</b></div></div>}
       <div className="bm-sec"><div className="bm-h">总账 <small>累计买 {money(b.total_sold, cur)} · 付 {money(b.total_paid, cur)}{N(b.total_returned) > 0 ? ` · 退 ${money(b.total_returned, cur)}` : ''}</small></div>
-        {open.length ? open.slice(0, 8).map((o) => <div key={o.deal_id} className="bm-row"><span className="mono">{o.kind === 'opening' ? '期初欠款' : o.biz_no}</span><span className="muted">{dDate(o.first_shipped_at) || '历史'}</span><b>{money(o.due, cur)}</b></div>)
+        {open.length ? open.slice(0, 8).map((o) => <div key={o.deal_id} className="bm-row"><span className="mono">{o.kind === 'opening' ? openingText(o.biz_no) : o.biz_no}</span><span className="muted">{dDate(o.first_shipped_at) || '历史'}</span><b>{money(o.due, cur)}</b></div>)
           : <div className="muted small">没有没结清的单</div>}
         {open.length > 8 && <div className="bm-row muted"><span>其余 {open.length - 8} 单</span><span /><b>{money(open.slice(8).reduce((a, o) => a + N(o.due), 0), cur)}</b></div>}</div>
       <button type="button" className="btn bm-full" onClick={onFull}>看完整单据（发给客户的那张图）›</button>
