@@ -1,0 +1,175 @@
+Adjamé Roxy 市场（演示）	Adjamé Roxy market (demo)	Marché Adjamé Roxy (démo)
+Awa K.（演示）	Awa K. (demo)	Awa K. (démo)
+BL 上「Type」怎么写（一行一个：种类=单据名称；BL 不出中文，没写的种类留空）	How "Type" appears on the BL (one per line: type=document name; no Chinese on the BL, blank if not set)	Libellé « Type » sur le BL (un par ligne : type=nom ; pas de chinois sur le BL, vide si non renseigné)
+BL 号	BL no.	N° BL
+BL 页脚文字（G&S 抬头，一行一段）	BL footer text (G&S header, one paragraph per line)	Pied de page BL (en-tête G&S, un paragraphe par ligne)
+FOB 国内直付	FOB paid in China	FOB payé en Chine
+FRANK（演示）	FRANK (demo)	FRANK (démo)
+G&S logo 图片	G&S logo image	Logo G&S
+Kouamé 今天没打卡	Kouamé has not clocked in today	Kouamé n’a pas pointé aujourd’hui
+LA 仓（演示）	LA warehouse (demo)	Entrepôt LA (démo)
+Mariam 共欠公司	Mariam owes the company	Mariam doit à la société
+Mariam 手里的钱	Cash held by Mariam	Argent détenu par Mariam
+Moussa（演示）	Moussa (demo)	Moussa (démo)
+Semaine日	Week	Semaine
+WhatsApp 消息	WhatsApp message	Message WhatsApp
+WhatsApp 群名	WhatsApp group	Groupe WhatsApp
+Yango 去不了	Yango can’t go	Yango impossible
+Yango 小汽车	Yango car	Yango voiture
+Yango 摩托车	Yango moto	Yango moto
+Yango 货车	Yango truck	Yango camion
+Yopougon Siporex 市场（演示）	Yopougon Siporex market (demo)	Marché Yopougon Siporex (démo)
+· FOB 测试项目	· FOB test project	· Projet FOB test
+· 个人借款	· Personal loan	· Prêt personnel
+· 出	· Out	· Sortie
+· 没有，BL 上用文字抬头	· None, text header on the BL	· Aucun, en-tête texte sur le BL
+· 种类、型号、数量填齐就自动加进上面	· Added above automatically once type, model and qty are filled	· Ajouté automatiquement dès que type, modèle et quantité sont remplis
+· 读第一个工作表；也可以在下面直接粘贴	· Reads the first sheet; you can also paste below	· Lit la première feuille ; vous pouvez aussi coller ci-dessous
+· 还没上传	· Not uploaded yet	· Pas encore téléversé
+· 进	· In	· Entrée
+⇩ 导出整库（JSON + Excel）	⇩ Export full database (JSON + Excel)	⇩ Exporter toute la base (JSON + Excel)
+⇪ 导入箱单	⇪ Import packing list	⇪ Importer la liste de colisage
+⌕ 加一行：输入型号 / 编码 / 通用型号，↑↓ 选择，Enter 添加	⌕ Add a line: type model / code / compatible model, ↑↓ to pick, Enter to add	⌕ Ajouter : modèle / code / modèle compatible, ↑↓ pour choisir, Entrée pour ajouter
+⌕ 型号 / 编码 / 库位 / 通用型号	⌕ Model / code / bin / compatible model	⌕ Modèle / code / emplacement / modèle compatible
+⌕ 搜这张表	⌕ Search this table	⌕ Rechercher dans ce tableau
+⌕ 搜选项 / 用在哪	⌕ Search options / where used	⌕ Rechercher option / utilisation
+⏸ 暂停出库（问题库存）	⏸ Hold shipping (problem stock)	⏸ Bloquer les sorties (stock à problème)
+⚙ 库位布局	⚙ Bin layout	⚙ Plan des emplacements
+⚙ 归谁	⚙ Who handles	⚙ Qui s’en charge
+⚠ Wave 收款 还没对过账 →	⚠ Wave receipts not reconciled yet →	⚠ Encaissements Wave pas encore rapprochés →
+⚠ 公户 · Mariam · Wave 还没对过账 →	⚠ Holder account · Mariam · Wave not reconciled →	⚠ Compte de passage · Mariam · Wave non rapproché →
+⚠ 公户 · Mariam 还没对过账 →	⚠ Holder account · Mariam not reconciled →	⚠ Compte de passage · Mariam non rapproché →
+⚠ 门店现金 还没对过账 →	⚠ Shop cash not reconciled →	⚠ Caisse boutique non rapprochée →
+✓ 没有掉量的老客户	✓ No regular customer is dropping	✓ Aucun client régulier en baisse
+✓ 确认发放	✓ Confirm payment	✓ Confirmer le versement
+⤒ 到顶	⤒ Top	⤒ Haut
+⤓ 到底	⤓ Bottom	⤓ Bas
+「复制图片」或「复制文字」发给客户；客户选好后点「热线确认」（不用凭证）。 · Copier l’image ou le texte et l’envoyer au client ; après son choix, « 热线确认 » (sans preuve).	Send "Copy image" or "Copy text" to the customer; once they choose, click "Hotline confirm" (no proof needed).	Copier l’image ou le texte et l’envoyer au client ; après son choix, cliquer « Confirmation hotline » (sans preuve).
+「实际供货」那一列填真找到的数；少了要选原因。 · Saisir la quantité réellement trouvée ; si moins, choisir la raison.	Enter the quantity actually found in "Supplied"; if less, choose a reason.	Saisir la quantité réellement trouvée ; si moins, choisir la raison.
+「我的待办」里打开找货单，按库位找货。货已预占，不要拿给别的单。 · Ouvrir le bon de préparation dans « 我的待办 » ; le stock est réservé, ne pas le donner à une autre commande.	Open the picking list in "My tasks" and pick by bin. Stock is reserved, don’t give it to another order.	Ouvrir le bon de préparation dans « Mes tâches » et préparer par emplacement. Le stock est réservé, ne pas le donner à une autre commande.
+「补发中」= 另开一张采购单跟踪补的货，这张关掉。	"Re-sending" = track the replacement on a new purchase order and close this one.	« Renvoi en cours » = suivre le complément sur un nouveau bon d’achat et clôturer celui-ci.
+一、销售	1. Sales	1. Ventes
+一句话	In one line	En une phrase
+一级科目	Main account	Compte principal
+一般多久（中位数）	Usual time (median)	Délai habituel (médiane)
+万	×10k	×10k
+万元	×10k	×10k
+三、回款与应收	3. Collections & receivables	3. Encaissements et créances
+上午	Morning	Matin
+上次对账	Last reconciliation	Dernier rapprochement
+上次导出整库	Last full export	Dernier export complet
+上次盘点	Last stocktake	Dernier inventaire
+下一步	Next step	Étape suivante
+下单账号	Ordering account	Compte de commande
+下推找货 → 初检完成	Send to picking → first check done	Envoyer en préparation → 1er contrôle fait
+下推找货→初检完成	Send to picking → first check done	Envoyer en préparation → 1er contrôle fait
+下次出库自动抵；客户要退就在客户页退款	Offset on next shipment; refund from the customer page if they want it back	Déduit à la prochaine sortie ; remboursement depuis la fiche client si demandé
+下班	Clock out	Départ
+下班卡后锁系统	Lock system after clock-out	Verrouiller après le pointage de départ
+下班后锁系统	Lock system after hours	Verrouiller hors horaires
+下班放行 · 原因	After-hours access · reason	Accès hors horaires · motif
+下达 → 收到	Issued → received	Émise → reçue
+不在	Away	Absent
+不在地点次数	Times off-site	Fois hors site
+不填	Leave empty	Ne pas remplir
+不带框	No frame	Sans cadre
+不是客户的钱	Not customer money	Pas l’argent d’un client
+不是现金账户	Not a cash account	Pas un compte espèces
+不暂停	Don’t hold	Ne pas bloquer
+不要重复做：系统里已经有的（申请、采购单、箱单）不要再在表格 / 微信里另记一遍。飞书箱单照旧存档，但以系统里导入的为准。	Don’t duplicate: anything already in the system (requests, POs, packing lists) must not be re-recorded in sheets / WeChat. Feishu packing lists are still archived, but the system import is the reference.	Pas de double saisie : ce qui est déjà dans le système (demandes, bons d’achat, listes de colisage) ne se note pas ailleurs. Les listes Feishu restent archivées, mais l’import système fait foi.
+不设	Not set	Non défini
+不通过	Reject	Refuser
+业务招待费	Business entertainment	Frais de réception
+业务板块	Business line	Activité
+业务类别	Business type	Type d’activité
+丢了 / 找不到	Lost / not found	Perdu / introuvable
+丢失	Lost	Perdu
+两三列复制粘进来，系统按那天比对每个客户。	Paste two or three columns; the system compares each customer on that date.	Collez deux ou trois colonnes ; le système compare chaque client à cette date.
+个
+个人奖金	Personal bonus	Prime individuelle
+中文	Chinese	Chinois
+中方 Direction	Direction	Direction
+中方说明	Direction note	Note de la direction
+中方负责人	Direction owner	Responsable direction
+中方财务	Direction finance	Finance direction
+中方（国内）	Direction (China)	Direction (Chine)
+中转慢	Slow transit	Transit lent
+为什么算	Why it counts	Pourquoi ce calcul
+主管先派人；被派的人按找货单逐行打勾（只集中放一堆，不打包），拍照提交，销售订单自动生成	Supervisor assigns; the picker ticks each line (gather in one pile, don’t pack), submits a photo, and the sales order is created automatically	Le chef désigne ; le préparateur coche chaque ligne (regrouper, sans emballer), envoie une photo, la commande est créée automatiquement
+主管出了销售订单后，发销售单给客户，拿到确认截图，填约定发货日，点「客户已确认」。 · Envoyer le bon de commande, joindre la capture de confirmation, saisir la date de livraison convenue.	After the sales order, send it to the customer, attach the confirmation screenshot, enter the agreed ship date, click "Customer confirmed".	Envoyer le bon de commande au client, joindre la capture de confirmation, saisir la date de livraison convenue, cliquer « Client a confirmé ».
+主管每日检查 · Contrôles du chef d’entrepôt	Daily supervisor checks	Contrôles quotidiens du chef d’entrepôt
+事假	Personal leave	Congé personnel
+二、毛利与净利	2. Gross & net profit	2. Marge brute et nette
+亏损 · 可以接受的原因	Loss · acceptable reason	Perte · motif acceptable
+亏损 · 结论	Loss · conclusion	Perte · conclusion
+亏钱拦截	Loss block	Blocage des pertes
+五、运营	5. Operations	5. Opérations
+交出	Handed over	Remis
+交出日期	Handover date	Date de remise
+交出的人	Handed over by	Remis par
+交出金额	Amount handed over	Montant remis
+交叉看	Cross view	Vue croisée
+交接不清不能离岗；接任人负责后续催收	No leaving until handover is clear; the successor follows up collections	Pas de départ sans passation claire ; le successeur assure les relances
+交接记录	Handover log	Journal de passation
+交款：公户 · Mariam	Hand in: holder account · Mariam	Remise : compte de passage · Mariam
+交款：点「交款」上传凭证，中方确认收到才算交了。 · Remise : « 交款 » avec preuve ; validée seulement quand la direction confirme la réception.	Hand in: click "Hand in" with proof; it counts only once Direction confirms receipt.	Remise : « Remettre » avec preuve ; validée seulement quand la direction confirme la réception.
+交通费（出租车 / Yango）	Transport (taxi / Yango)	Transport (taxi / Yango)
+产假	Maternity leave	Congé maternité
+产品质量问题	Product quality issue	Problème de qualité
+人工成本	Labour cost	Coût du personnel
+人数	Headcount	Effectif
+人民币成本	CNY cost	Coût en CNY
+人民币报价只给 S 档	CNY quotes only for S tier	Devis en CNY uniquement pour la catégorie S
+什么事	What	Objet
+今天收款	Collected today	Encaissé aujourd’hui
+今天该出库：安排发货，填出库信息和凭证	Due to ship today: arrange delivery, fill shipping info and proof	À expédier aujourd’hui : organiser la livraison, remplir infos et preuve
+今晚盘点	Stocktake tonight	Inventaire ce soir
+从入职日期算到今天	From hire date to today	De la date d’embauche à aujourd’hui
+从哪个账户	From which account	Depuis quel compte
+从哪天起	Starting from	À partir du
+从来没导过	Never exported	Jamais exporté
+从金蝶导出这几张表，直接拖进来（可以一次拖多张）：	Export these reports from Kingdee and drop them here (several at once is fine):	Exportez ces tableaux depuis Kingdee et déposez-les ici (plusieurs à la fois) :
+仓库和热线工服（演示）	Warehouse & hotline uniforms (demo)	Tenues entrepôt et hotline (démo)
+仓库控货	Warehouse-controlled	Contrôle entrepôt
+仓库提成	Warehouse commission	Commission entrepôt
+仓库提成 · 每片	Warehouse commission · per piece	Commission entrepôt · par pièce
+他们店里今天收银	Their shop’s takings today	Encaissement de la boutique aujourd’hui
+付了一部分，还差	Partly paid, still owed	Payé en partie, reste
+付款人	Payer	Payeur
+付款人（流水上）	Payer (on statement)	Payeur (sur le relevé)
+付款汇率	Payment rate	Taux de paiement
+付款编码	Payment code	Code de paiement
+付款通知	Payment notice	Avis de paiement
+付清的单	Paid orders	Commandes soldées
+代收没交的	Collected, not handed in	Encaissé non remis
+以他身份看 ›	View as this person ›	Voir en tant que ›
+以前没存过，没法比	No earlier snapshot to compare	Pas d’historique pour comparer
+以后再要	Wants it later	Plus tard
+件没了结	open items	éléments en suspens
+价	Price	Prix
+价格给低了	Priced too low	Prix trop bas
+价格要重谈	Price to renegotiate	Prix à renégocier
+价格谈不拢	Couldn’t agree on price	Désaccord sur le prix
+价格谈判	Price negotiation	Négociation du prix
+休息	Day off	Repos
+位
+位可考虑给	could be offered	à qui proposer
+位客户有出库	customers had shipments	clients livrés
+位数不对	Wrong number of digits	Nombre de chiffres incorrect
+位数不对，出库时会卡住，点一下改	Wrong digit count — shipping will be blocked, click to fix	Nombre de chiffres incorrect — la sortie sera bloquée, cliquer pour corriger
+住址	Address	Adresse
+作废出库 · 原因	Void shipment · reason	Annuler la sortie · motif
+作废收款 · 原因	Void payment · reason	Annuler l’encaissement · motif
+作废时间	Voided at	Annulé le
+作废的单不删除：恢复后回到「已报价」，需要重新下推找货单（重新预占库存）。	Voided orders aren’t deleted: restoring returns to "Quoted" and needs a new picking list (stock re-reserved).	Les commandes annulées ne sont pas supprimées : restaurées, elles reviennent à « Devis » et il faut refaire la préparation (re-réservation).
+作废订单 · 原因	Void order · reason	Annuler la commande · motif
+供应商	Supplier	Fournisseur
+侧栏	Sidebar	Menu latéral
+侧栏和手机底栏用的图标；先选一页，再点图标就换	Icons for the sidebar and mobile bar; pick a page, then click an icon	Icônes du menu et de la barre mobile ; choisir une page puis une icône
+促销 / 清仓（有特价决定）	Promotion / clearance (special price decided)	Promotion / déstockage (prix spécial décidé)
+促销价	Promo price	Prix promo
+促销名称	Promotion name	Nom de la promo
+保存后：申请自动变成「国内已下单」，这批货在本地看来就是「在途」，本地备货看板也会算进去。	After saving: the request becomes "Ordered in China"; locally the batch shows as "In transit" and counts on the stock board.	Après enregistrement : la demande passe à « Commandé en Chine » ; localement le lot apparaît « En transit » et compte dans le tableau de stock.
+信用	Credit	Crédit
+假期类型（长假）	Leave type (long leave)	Type de congé (long)
+做完一件，那一条自动从待办消失（比如导入了箱单，「没有箱单」那条就没了）。下班前待办清空 = 今天的活干完了。清不掉的写备注说明原因。	Each finished item drops off the task list (e.g. importing the packing list clears "No packing list"). An empty list before leaving = today’s work is done. Add a note for anything you can’t clear.	Chaque tâche faite disparaît de la liste (ex. importer la liste de colisage efface « Pas de liste »). Liste vide avant le départ = journée terminée. Ajouter une note pour ce qui reste.

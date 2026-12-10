@@ -1,0 +1,73 @@
+{0} 件事等处理	{0} à traiter
+{0} 张采购 / 物资申请 {1} 天内到或已过期	{0} demandes d’achat / fournitures arrivent sous {1} jours ou en retard
+{0} 张采购单快到港 / 已过预计到港，还没收完	{0} bons d’achat bientôt au port / en retard, pas entièrement reçus
+{0} 笔「客户说付了」还没对上到账	{0} « client dit payé » sans encaissement correspondant
+今天要回访 {0} 位客户	{0} clients à relancer aujourd’hui
+{0} 笔「客户说付了」还没对上到账；今天要回访 {1} 位客户	{0} « client dit payé » sans encaissement ; {1} clients à relancer aujourd’hui
+↩ 切回我自己	↩ Revenir à mon compte
+下班打卡	Pointer le départ
+不在地点	Hors site
+今天的卡打完了	Pointages du jour terminés
+他现在被下班锁着，你照样能看	Il est verrouillé hors horaires, vous pouvez quand même voir
+全部指标	Indicateurs
+加载中…	Chargement…
+即将到货	Arrivage imminent
+可用机型	Modèles compatibles
+哪天忘了打卡、迟到有原因，写清楚理由；中方批准后那天算出勤。	Pointage oublié ou retard justifié : écrire le motif ; après validation de la direction, la journée compte.
+在地点	Sur site
+少量	Peu
+已经出库的	Déjà sortis
+开着的想要 {0} 个 · {1} 家；按每家以前真要了几成折算	{0} souhaits ouverts · {1} clients ; pondérés par le taux réel de chaque client
+我的长假 / 产假	Mes congés longs / maternité
+我的：Awa	Moi : Awa
+我的：Directeur pays	Moi : Directeur pays
+我的：Finance	Moi : Finance
+我的：Koffi	Moi : Koffi
+我的：Mariam	Moi : Mariam
+我的：Roland	Moi : Roland
+我的：Yao	Moi : Yao
+打卡地点不对（{0}）	Mauvais lieu de pointage ({0})
+改好后由中方点「确认发放」	Après correction, la direction clique « Confirmer le versement »
+新地点 {0} {1} {2} 米	Nouveau lieu {0} {1} {2} m
+无货	Rupture
+有没有货	Disponibilité
+有货	En stock
+本周指标	Indicateurs de la semaine
+本季度指标	Indicateurs du trimestre
+本年度指标	Indicateurs de l’année
+本日指标	Indicateurs du jour
+本月指标	Indicateurs du mois
+全部指标 · 按人看	Indicateurs · par personne
+本月指标 · 按人看	Indicateurs du mois · par personne
+查看	Voir
+正在以	Vous voyez en tant que
+没打卡 · 申诉中	Non pointé · réclamation en cours
+没有指标	Aucun indicateur
+没有申诉记录	Aucune réclamation
+没有进行中的长假。	Aucun congé long en cours.
+现在指标	Indicateurs actuels
+现在有货	En stock maintenant
+现在没有在进行的盘点。中方开始盘点、给你派了货架后，这里会出现你的任务。	Aucun inventaire en cours. Quand la direction lance l’inventaire et vous attribue des étagères, vos tâches apparaîtront ici.
+现在没有，在路上	Pas en stock, en route
+的身份查看 ·	· lecture seule
+还没到下班时间（{0}）。现在打下班卡要写原因，会记一次早退。	Pas encore l’heure de départ ({0}). Pointer maintenant exige un motif et compte un départ anticipé.
+还没录金蝶 {0} 张	{0} pas encore dans Kingdee
+迟到 {0} 分钟，按缺勤	Retard de {0} min, compté absent
+＋ 申请长假	+ Demander un congé long
+👉 主管先派人；被派的人按找货单逐行打勾（只集中放一堆，不打包），拍照提交，销售订单自动生成	👉 Le chef désigne ; le préparateur coche chaque ligne (regrouper, sans emballer), envoie une photo, la commande est créée automatiquement
+👉 报价建好已经 {0} 分钟，热线还没点开（规定 {1} 分钟内）：马上联系客户确认	👉 Devis créé il y a {0} min, pas encore ouvert par la hotline (règle : {1} min) : contacter le client maintenant
+🔓 解锁修改	🔓 Déverrouiller
+手机提醒	Notifications
+这台设备已开	Activées sur cet appareil
+试一下	Tester
+关掉	Désactiver
+开启	Activer
+开启手机提醒	Activer les notifications
+以后再说	Plus tard
+有指令、要你批的事、新报价时，手机会弹提醒，不用一直开着网页。	Consignes, validations et nouveaux devis s’affichent sur le téléphone, sans garder la page ouverte.
+发给客户的单据用什么语言（默认法语）	Langue des documents clients (français par défaut)
+最久	Max
+最长	Max
+还没有改过设置	Aucune modification de réglage
+不是同一种	Pas le même article
+今天要回访	À relancer aujourd’hui

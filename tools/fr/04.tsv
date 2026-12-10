@@ -1,0 +1,104 @@
+判定	Statut
+利信达	Lixinda
+利息	Intérêts
+利息 XOF	Intérêts XOF
+利润表	Compte de résultat
+到「催账」页签给他发对账消息	Envoyer le relevé depuis l’onglet « Relances »
+到「收款与冲账」确认这笔钱到没到	Vérifier dans « Encaissements » si l’argent est arrivé
+到岸成本 XOF	Coût rendu XOF
+到店	Arrivé en boutique
+到港前几天提醒	Rappel X jours avant l’arrivée au port
+到港没入库	Au port, pas réceptionné
+到现在	Jusqu’à présent
+到表格最上面	Haut du tableau
+到账	Reçu
+到账金额	Montant reçu
+到货差异 · 结论	Écart de réception · conclusion
+制单	Saisie
+前十客户	Top 10 clients
+办公用品	Fournitures de bureau
+办公费	Frais de bureau
+加入新员工	Ajouter un employé
+加错了	Ajouté par erreur
+区	Commune
+区 / 市场	Commune / marché
+区域	Zone
+协议 · 只提醒	Accord · rappel seulement
+协议客户	Client sous accord
+卖	Vente
+卖价低于成本，中方还没批	Prix sous le coût, pas encore validé par la direction
+占利润	Part du bénéfice
+历史记录	Historique
+压了几天	Jours bloqués
+压款规则	Règle de rétention
+原装	Original
+去批 ›	Valider ›
+去这一页 ›	Aller à la page ›
+双击改名	Double-clic pour renommer
+双击改名 · 点圆点改颜色 · 拖 ⋮⋮ 排序 · 改完自动保存	Double-clic pour renommer · point pour la couleur · glisser ⋮⋮ pour trier · enregistré automatiquement
+发出去的消息	Messages envoyés
+发票	Facture
+发货	Livraison
+发货失败或退回：点「发货失败 / 退回」，货回库并重新预占。 · Échec de livraison : « 发货失败 / 退回 », le stock revient réservé.	Échec ou retour de livraison : « Échec / retour », le stock revient et est re-réservé.
+发货文件（BL + 海关文件）	Documents d’expédition (BL + douane)
+发货方式	Mode de livraison
+发错型号	Mauvais modèle envoyé
+发错编码，已做编码更正	Mauvais code envoyé, code corrigé
+取消追加 · 原因	Annuler l’ajout · motif
+变更记录、我的订单	Journal des modifications, mes commandes
+变更通知	Avis de modification
+古月	Guyue
+只提醒不拦	Rappeler sans bloquer
+只用来核对；正式应收以系统里的出库和收款为准	Pour contrôle seulement ; les créances officielles se basent sur les sorties et encaissements du système
+只看我跟的	Seulement les miens
+只看没发过的	Seulement non envoyés
+只算超出 HQ 批的额度 / 账期的那部分；只有中方看得到	Seulement la part au-delà du plafond / délai validé par HQ ; visible par la direction uniquement
+只要 Excel	Excel seulement
+只要 JSON	JSON seulement
+可以按额度 / 账期赊账	Crédit possible selon plafond / délai
+可卖月数 · 危机线	Mois de vente · seuil critique
+可卖月数 · 积压线	Mois de vente · seuil de surstock
+可用设备	Appareils autorisés
+台	appareils
+各步快捷原因	Motifs rapides par étape
+合同底薪	Salaire de base contractuel
+合计要扣	Total à déduire
+同一批货箱单改了：再导一次就覆盖（还没到货的才行；到了一部分就不能覆盖了，找中方）。	Liste de colisage modifiée pour le même lot : réimporter pour remplacer (seulement si rien n’est arrivé ; sinon voir la direction).
+同型号多编码	Plusieurs codes pour un modèle
+名称	Nom
+否（只提醒）	Non (rappel seulement)
+启用	Activé
+员工代收	Encaissé par un employé
+员工代收 · 几天没交算紧急	Encaissé par employé · urgent après X jours sans remise
+员工借款 / 还款	Prêt / remboursement employé
+员工建单	Créée par un employé
+员工档案	Fiche employé
+员工送货	Livraison par employé
+和金蝶对毛利	Comparer la marge avec Kingdee
+和金蝶对账	Rapprocher avec Kingdee
+品牌前缀	Préfixe de marque
+响应	Réaction
+哪些客户要	Quels clients demandent
+售价、特价、赊账只有中方能定。 · Prix, remises et crédit : uniquement la direction.	Prix, remises et crédit : uniquement la direction.
+商企	Entreprise
+四、库存	4. Stock
+回到上一页（档案、滚到哪都照原样）	Retour à la page précédente (même fiche, même position)
+回到刚才那一页	Retour à la page précédente
+回到哪个账户	Vers quel compte
+回收 Recycling	Recyclage
+回收 Recycling · recycle_wh_manager	Recyclage · chef entrepôt recyclage
+回收 Recycling · 回收主管	Recyclage · chef recyclage
+回收 Recycling · 回收员	Recyclage · agent de recyclage
+回收主管	Chef recyclage
+回收仓库主管	Chef entrepôt recyclage
+回收员	Agent de recyclage
+回收客户	Client recyclage
+回收：店里忙，明天再打	Recyclage : boutique occupée, rappeler demain
+回款公司	Société de remise
+回款几天没到 · 提醒	Remise non reçue depuis X jours · rappel
+回款到账差 · 标红	Écart de remise · en rouge
+回款单号	N° de remise
+回款日期	Date de remise
+回款状态	Statut de remise
+回款率 · 红线	Taux d’encaissement · seuil rouge
+回款率 · 绿线	Taux d’encaissement · seuil vert

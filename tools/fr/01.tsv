@@ -1,0 +1,51 @@
+像飞书表格一样：点表头的漏斗按客户、单号、BL 号、机型、状态筛；点一行进订单，BL 打印和签收照片在订单的「出库记录」里。	Like a Feishu sheet: filter by customer, order no., BL no., model or status from the column header; click a row to open the order — BL printing and signed photos are in its "Shipments".	Comme un tableau Feishu : filtrez par client, n°, BL, modèle ou statut depuis l’en-tête ; cliquez une ligne pour ouvrir la commande — impression BL et photos signées dans « Sorties ».
+元（用那个月的汇率）	(at that month’s rate)	(au taux du mois)
+先勾选要填单号的行	Tick the rows to fill numbers for first	Cochez d’abord les lignes à numéroter
+先勾选要标已阅的（表头可以全选）	Tick the ones to mark as read first (header selects all)	Cochez d’abord ceux à marquer lus (l’en-tête sélectionne tout)
+先发一部分	Ship part first	Livrer une partie d’abord
+先在下面勾选一行	Tick a row below first	Cochez d’abord une ligne ci-dessous
+先在下面勾选客户	Tick customers below first	Cochez d’abord des clients ci-dessous
+先选交出的人和接任的人	Choose who hands over and who takes over first	Choisissez d’abord le cédant et le successeur
+先选客户：下面会列出这个客户未结清 / 已结清的订单，直接在这里收款冲账。	Pick a customer first: their open / settled orders are listed below — collect and apply payments right here.	Choisissez d’abord un client : ses commandes ouvertes / soldées s’affichent, encaissez et imputez ici.
+入库后会生成一张「采购入库单」，财务按它录金蝶采购入库。 · Un bon de réception est créé ; la finance le saisit dans Kingdee.	Receiving creates a goods receipt; finance enters it in Kingdee.	Un bon de réception est créé ; la finance le saisit dans Kingdee.
+入职日期	Hire date	Date d’embauche
+全名	Full name	Nom complet
+全按	All by	Tout selon
+全表按打卡重算；手改过的行不覆盖。想只算某几个人：先点行号选中他们	Recalculates the whole table from clock-ins; hand-edited rows are kept. For just a few people, select their row numbers first	Recalcule tout le tableau à partir des pointages ; les lignes modifiées à la main sont conservées. Pour quelques personnes, sélectionnez d’abord leurs lignes
+全部 pcs	All pcs	Toutes pcs
+全部 万元	All ×10k	Tout ×10k
+全部用途	All uses	Tous usages
+全部类型	All types	Tous types
+全部销售员	All sales reps	Tous les commerciaux
+公司成本	Company cost	Coût société
+公司自有账户	Company account	Compte de la société
+公户 · Mariam	Holder account · Mariam	Compte de passage · Mariam
+公户 · Mariam · Wave	Holder account · Mariam · Wave	Compte de passage · Mariam · Wave
+公户与交款 · Compte et remises	Holder accounts & hand-ins	Comptes de passage et remises
+公户到账：在「资金账户」登记到账或导入银行流水，等中方认领，财务不自己认领。 · Virement sur le compte : enregistrer ou importer le relevé ; l’affectation au client est faite par la direction.	Transfers to holder accounts: record them or import the statement in "Accounts"; Direction assigns them to customers, not finance.	Virement sur le compte : enregistrer ou importer le relevé dans « Comptes » ; l’affectation au client est faite par la direction.
+六、走势	6. Trends	6. Tendances
+关	Off	Non
+其中屏幕	of which screens	dont écrans
+其他 · A 货	Other · Grade A	Autre · Qualité A
+其他 · 普通	Other · Standard	Autre · Standard
+其他出入库 / 调拨 / 退货	Other in/out / transfer / return	Autres entrées/sorties / transfert / retour
+再观察	Keep watching	À surveiller
+几单	Orders	Commandes
+几天了	Days	Jours
+几家客户要	Customers asking	Clients demandeurs
+凭证不能拿旧图冒充，系统会提示同一张图用过。 · Ne jamais réutiliser une ancienne photo comme preuve ; le système le détecte.	Never reuse an old picture as proof; the system flags duplicates.	Ne jamais réutiliser une ancienne photo comme preuve ; le système le détecte.
+出	Out	Sortie
+出勤天数	Days worked	Jours travaillés
+出单达标	Order on time	Commande dans les délais
+出库 · 签收	Ship · sign	Sortie · signature
+出库→客户签收	Ship → customer signs	Sortie → signature client
+出库单录金蝶	Shipments to Kingdee	Sorties vers Kingdee
+出库单数	Shipments	Sorties
+出库必填：方式（Yango 摩托 / 小车 / 货车、自取、员工送）、电话、收货人、凭证截图。可以分批。 · Sortie : mode, téléphone, destinataire, capture obligatoire. Livraison partielle possible.	Shipping requires: method (Yango moto / car / truck, pickup, staff delivery), phone, recipient, proof screenshot. Partial shipments allowed.	Sortie : mode (Yango moto / voiture / camion, retrait, livraison employé), téléphone, destinataire, capture obligatoires. Livraison partielle possible.
+出库明细	Shipment lines	Détail des sorties
+出库锁定	Shipping locked	Sorties bloquées
+出货	Ship	Livrer
+分摊手续费	Share the fee	Répartir les frais
+分钟	min	min
+列表	List	Liste
+初检完→出销售单（定价）	First check done → sales order (pricing)	1er contrôle → bon de commande (prix)

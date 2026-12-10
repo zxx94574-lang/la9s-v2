@@ -1,0 +1,41 @@
+需求	Requested	Demandé
+实际供货数量	Qty supplied	Quantité livrée
+实际供货	Supplied	Livré
+本次未供	Not supplied this time	Non livré cette fois
+未建档	No code	Sans code
+照片已上传	Photo uploaded	Photo envoyée
+主管复核	Supervisor check	Contrôle du chef
+预付抵扣	Paid from advance	Payé sur avance
+收货差异调整：已从本单扣除	Receiving adjustment: deducted from this order	Ajustement de réception : déduit de cette commande
+已从预付款扣除	deducted from advance	déduit de l’avance
+本次另付	paid now in addition	payé en plus maintenant
+预付款还剩	Advance remaining	Avance restante
+累计购买数量	Total quantity bought	Quantité totale achetée
+之前的老账	Previous balance	Ancien solde
+本单新账	This order	Cette commande
+最新余额	New balance	Nouveau solde
+以上总账已包含本单	The balance above includes this order	Le solde ci-dessus inclut cette commande
+其中抹零 / 收货差异调整	of which rounding / receiving adjustments	dont arrondis / ajustements de réception
+历史	History	Historique
+原订单	Original order	Commande d’origine
+退货数量	Returned qty	Quantité retournée
+退货前	Before return	Avant retour
+退货后	After return	Après retour
+收到退货	Return received	Retour reçu
+对账完成	Reconciled	Rapproché
+退货前应收	Due before return	Dû avant retour
+本次退货	This return	Ce retour
+退货后应收	Due after return	Dû après retour
+欠	Owes	Doit
+预付	Advance	Avance
+业务号	Ref.	Réf.
+要	asked	demandé
+其余	Other	Autres
+单合计	orders total	commandes au total
+未付	Unpaid	Impayé
+当前欠款 {0} XOF	Current debt {0} XOF	Dette actuelle {0} XOF
+当前客户无欠款，此为预付 {0} XOF	No debt — advance of {0} XOF	Aucune dette — avance de {0} XOF
+当前欠款 {0} CNY	Current debt {0} CNY	Dette actuelle {0} CNY
+当前客户无欠款，此为预付 {0} CNY	No debt — advance of {0} CNY	Aucune dette — avance de {0} CNY
+当前欠款 {0} USD	Current debt {0} USD	Dette actuelle {0} USD
+当前客户无欠款，此为预付 {0} USD	No debt — advance of {0} USD	Aucune dette — avance de {0} USD

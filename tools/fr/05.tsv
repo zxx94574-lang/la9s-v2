@@ -1,0 +1,359 @@
+回款规则	Règles de remise
+回款记录（跟国内对）	Remises (rapprochement Chine)
+回款金额 (RMB)	Montant remis (RMB)
+回访人	Agent de relance
+回访完成（约好的日子有再联系）	Relance faite (recontacté à la date prévue)
+团队奖金	Prime d’équipe
+国	Pays
+国内到账日期	Date de réception en Chine
+国内取消	Annulé en Chine
+国内商务	Commercial Chine
+国内备注	Note Chine
+国内待发	En attente d’envoi (Chine)
+国内晚发	Envoi tardif (Chine)
+国内每月给的销售预算（人民币）；每个月单独填，没填用规则参数里的默认值	Budget de ventes mensuel fixé par la Chine (RMB) ; à saisir par mois, sinon valeur par défaut des règles
+国内确认到账	Réception confirmée en Chine
+国内采购（演示）	Achats Chine (démo)
+国家	Pays
+国际物流费	Fret international
+图标库	Icônes
+在	En
+在 Abowa 手上	Chez Abowa
+在 Awa 手上	Chez Awa
+在不在	Présence
+在地图上看	Voir sur la carte
+在客户那里	Chez le client
+在用	Utilisé
+在职	En poste
+在职天数	Jours en poste
+在路上	En route
+在这里粘贴（⌘V）	Coller ici (⌘V)
+在途 · 海运	En transit · mer
+在途 · 空运	En transit · air
+在途件数	Pièces en transit
+在途超期天数	Jours de retard en transit
+在途采购（金蝶采购订单）	Achats en transit (bons d’achat Kingdee)
+在金蝶里录完，回来勾选 → 填单号。搜索框里输金蝶单号可以反查是系统哪张单。	Après saisie dans Kingdee, revenir cocher → saisir le n°. Taper un n° Kingdee dans la recherche retrouve la commande du système.
+地图 ↗	Carte ↗
+坐标	Coordonnées
+型号 / 通用型号 / 未建档写法	Modèle / compatible / libellé non référencé
+型号不匹配	Modèle non concordant
+型号不对	Mauvais modèle
+型号拿错	Mauvais modèle pris
+培训	Formation
+填天数；空着 = 没设账期	Nombre de jours ; vide = pas de délai
+填错了	Erreur de saisie
+声明的手续费	Frais déclarés
+备件 Spare parts	Pièces détachées
+备件 Spare parts · 销售主管	Pièces détachées · chef des ventes
+备案日期	Date de dossier
+备注（可不填）	Note (facultatif)
+备货	Approvisionnement
+备货天数	Jours de stock
+复制文字版	Copier le texte
+复制模板	Copier le modèle
+复检不一致 · 原因	Écart au contrôle · motif
+复检出库达标	Contrôle et sortie dans les délais
+复检少了货会退回「待客户确认」，只有变动的行标出来，只确认变动部分。 · Si le contrôle trouve moins, seules les lignes modifiées reviennent pour reconfirmation.	Si le contrôle trouve moins, la commande revient à « Confirmation client » ; seules les lignes modifiées sont à reconfirmer.
+复检打包与出库 · Contrôle, emballage, sortie	Contrôle, emballage, sortie
+外观破损	Dommage visible
+多了	En trop
+够卖 — mois	Couverture — mois
+大单建议打印 BL · 件数 ≥	Grosse commande, BL conseillé · pièces ≥
+大单建议打印 BL · 金额 ≥	Grosse commande, BL conseillé · montant ≥
+大板块和板块里小卡片的顺序、宽度、显示不显示（全员一样）	Ordre, largeur et affichage des blocs et cartes (identique pour tous)
+天（平均）	jours (moyenne)
+存成本月快照	Enregistrer l’instantané du mois
+定价	Prix
+定价规则	Règles de prix
+定位精度	Précision GPS
+定期任务类型	Type de tâche récurrente
+实到工作日	Jours travaillés
+实发合计	Total net versé
+实发工资	Salaire net
+实存 − 预占	Physique − réservé
+实物不足	Stock physique insuffisant
+实物出 A、金蝶扣 B	Sorti A physiquement, B déduit dans Kingdee
+实物出的编码	Code sorti physiquement
+实际	Réel
+实际到账	Réellement reçu
+实际在手 · 账面	En main · comptable
+客户 / 付款人	Client / payeur
+客户 / 供应商	Client / fournisseur
+客户 / 物料	Client / article
+客户 / 订单选错	Mauvais client / commande
+客户 WhatsApp / 电话要货：选客户 → 先选种类再选型号 → 填数量，保存报价单。没编码的型号点「补录需求」。 · Choisir le client, la catégorie puis le modèle, saisir la quantité et enregistrer le devis. Modèle inconnu : « 补录需求 ».	Commande par WhatsApp / téléphone : choisir le client, la catégorie puis le modèle, saisir la quantité et enregistrer le devis. Modèle sans code : « Besoin non référencé ».
+客户 WhatsApp 发来转账截图	Capture de virement envoyée par le client sur WhatsApp
+客户 · 门店	Client · boutique
+客户下单端	Espace client
+客户不想要了	Le client ne veut plus
+客户不要了	Le client ne veut plus
+客户临时减少	Le client réduit
+客户出	Payé par le client
+客户只问价，暂不要货	Le client demande juste le prix
+客户多付的钱挂着	Trop-perçu client en attente
+客户总账 Balance、月报、我的对账	Balance client, rapport mensuel, mes relevés
+客户把现金给了员工：客户账已经冲掉，钱算员工欠公司。员工存进 Wave 转给公司（或当面交现金）后点「已交」，钱才进公司账户。	Le client a payé en espèces à un employé : le compte client est soldé, l’employé doit l’argent à la société. Une fois versé (Wave ou espèces), cliquer « Remis » pour créditer la société.
+客户拜访 · 结果	Visite client · résultat
+客户拿货量变化	Évolution des achats client
+客户损坏	Endommagé par le client
+客户改型号	Le client change de modèle
+客户改数量	Le client change la quantité
+客户改期	Le client reporte
+客户明天再确认	Le client confirmera demain
+客户没付成功	Paiement client échoué
+客户确认→复检打包完	Accord client → contrôle et emballage
+客户确认后主管复检：抽查，有问题的行写实际数和说明；拍打包照片。 · Après accord client, contrôle par le chef : quantités réelles, photo de l’emballage.	Après accord client, contrôle par le chef : vérifier, noter quantités réelles et explications, photographier l’emballage.
+客户确认数量	Quantités confirmées par le client
+客户确认方式	Mode de confirmation client
+客户答应某天付清	Le client promet de payer le
+客户签收	Signature client
+客户签收后，在「金蝶同步」保存（填金蝶单号）→ 提交；审核由另一个人做。 · Après réception client : saisie Kingdee (numéro) → soumission ; l’approbation par une autre personne.	Après signature client : enregistrer dans « Sync Kingdee » (n° Kingdee) → soumettre ; l’approbation est faite par une autre personne.
+客户编码、余额（、币别）	Code client, solde (, devise)
+客户自取	Retrait par le client
+客户要下单：直接去新建报价。 · Le client commande : créer un devis directement.	Le client commande : créer un devis directement.
+客户要求改数量	Le client demande un changement de quantité
+客户要的型号	Modèle demandé
+客户说付了：在「资金账户」点「客户说付了」，上传付款截图。不要自己冲账。 · Client dit avoir payé : « 客户说付了 » avec la capture ; ne pas affecter le paiement soi-même.	Le client dit avoir payé : « Client dit payé » dans « Comptes » avec la capture ; ne pas imputer soi-même.
+客户说数量不对	Le client conteste la quantité
+客户门店、我的门店	Boutiques clients, mes boutiques
+客户（备件 / 回收）	Clients (pièces / recyclage)
+对一次就记住：以后同样的写法自动对上，不用再对。	Associé une fois, retenu : le même libellé sera reconnu automatiquement.
+对着箱号勾选到了的箱（一箱装几种货的，勾一次全部一起收）→「到了选中的 N 箱 → 下推入库」。 · Cocher les cartons arrivés → « 下推入库 ».	Cocher les cartons arrivés (un carton multi-articles se reçoit en une fois) → « Réceptionner les N cartons ».
+对账	Rapprochement
+对账 · 对上的差额	Rapprochement · écart accepté
+对账 · 标黄的差额	Rapprochement · écart en jaune
+对账与盘点	Rapprochement et inventaire
+对账事项	Points de rapprochement
+导入	Importer
+导入 / 档案 / 其他	Import / fiches / autres
+导入后打开那张采购单，把「预计到货」填上（问货代）。没填预计到货，待办会一直提醒。	Après import, ouvrir le bon d’achat et saisir « Arrivée prévue » (demander au transitaire). Sinon, rappel permanent.
+导入整库	Importer la base
+导出 CSV	Exporter CSV
+导出整库	Exporter la base
+小数点输错	Erreur de virgule
+小时	h
+少了	Manquant
+少了货：系统退回热线，只让客户重确认变动的行；多出来的货放回货架。 · Si moins : retour à la hotline pour les lignes modifiées ; remettre le surplus en rayon.	S’il manque : retour à la hotline, le client reconfirme seulement les lignes modifiées ; remettre le surplus en rayon.
+少发	Envoi incomplet
+尾差抹零	Arrondi de l’écart
+屏幕 pcs	Écrans pcs
+屏幕 万元	Écrans ×10k
+屏幕不显示	Écran n’affiche rien
+工资 / 补贴	Salaire / indemnités
+工资月份	Mois de paie
+差旅费	Frais de déplacement
+差额	Écart
+已上架	Rangé
+已付 CNY	Payé CNY
+已保存，等提交	Enregistré, à soumettre
+已保存：汇率提醒 · 比哪个，立即生效	Enregistré : alerte de taux · référence, effet immédiat
+已入库	Réceptionné
+已出货毛利	Marge livrée
+已到	Arrivé
+已卖出的收入	Chiffre d’affaires réalisé
+已发货	Expédié
+已开通	Activé
+已成交	Conclu
+已盘点调整	Ajusté par inventaire
+已签收	Signé
+已赚	Gagné
+已阅记录	Historique de lecture
+带框	Avec cadre
+年假	Congé annuel
+广州供应商（演示）	Fournisseur Guangzhou (démo)
+库位与盘点、nav	Emplacements et inventaire, nav
+库存 + 库龄	Stock + ancienneté
+库存 + 库龄（金蝶即时库存 / 库存账龄）	Stock + ancienneté (stock instantané / âge Kingdee)
+库存 · 价格 · 询单	Stock · prix · demandes
+库存快照	Instantané du stock
+库存成本	Coût du stock
+库存日期	Date du stock
+库存毛利	Marge du stock
+库存流水	Mouvements de stock
+库存片数	Pièces en stock
+库存看板的规则	Règles du tableau de stock
+库存金额（万元，每周一个点）	Valeur du stock (×10k, un point par semaine)
+库存（实存/预占/可售）、店里库存	Stock (physique / réservé / disponible), stock boutique
+库龄 · 标红天数	Ancienneté · jours en rouge
+库龄 · 标黄天数	Ancienneté · jours en jaune
+应到	Attendu
+应收期初	Créances d’ouverture
+应收期初差异	Écart des créances d’ouverture
+应收期初（按单据，才有账龄）	Créances d’ouverture (par document, pour l’ancienneté)
+应收账龄	Ancienneté des créances
+店里今天收	Encaissé en boutique aujourd’hui
+店里库存（片）	Stock boutique (pcs)
+店长	Gérant
+建单 → 出库（中位数）	Création → sortie (médiane)
+建报价→联系上客户确认	Devis → client joint et confirmé
+开	Oui
+开了账号的客户	Clients avec compte
+开始盘点	Commencer l’inventaire
+开支 = 系统里记的所有花销（工资、运费、水电、手续费、盘亏报废…）	Dépenses = toutes les charges enregistrées (salaires, transport, électricité, frais, pertes d’inventaire…)
+引用	Référence
+张 · 出库单	· bons de sortie
+张出库	sorties
+张待录	à saisir
+归属	Rattachement
+归属按出库当时的单据归属算（激励口径），后来把客户划给别人不影响历史。	Le rattachement suit la commande au moment de la sortie (pour les primes) ; réaffecter le client ensuite ne change pas l’historique.
+归属销售	Commercial rattaché
+当周	Cette semaine
+当天联系上客户确认	Client joint et confirmé le jour même
+当月工作日（周一至周六）	Jours ouvrés du mois (lundi–samedi)
+录入并保存	Saisir et enregistrer
+录错了	Erreur de saisie
+往来（钱在个人手里）	Comptes courants (argent chez une personne)
+待中方处理	À traiter par la direction
+待中方确认	À confirmer par la direction
+待办与指令	Tâches et consignes
+待办没做完	Tâches non terminées
+待办里「箱都到了还差 N 片」：打开采购单 → 选中那一行 →「关差额」。必须选结果（破损 / 少发 / 国内取消 / 丢失 / 补发中 / 其他）+ 传凭证，不手填数字。	Tâche « Cartons arrivés, il manque N pcs » : ouvrir le bon d’achat → sélectionner la ligne → « Clore l’écart ». Choisir le résultat (casse / envoi incomplet / annulé en Chine / perdu / renvoi / autre) + preuve, sans saisir de chiffre.
+待办里出现「预计 X 到，过了还没到」：问货代真实到港 / 到仓时间 → 打开采购单 →「改预计到货 / 备注」，写上新日期和原因。	Tâche « Prévu le X, toujours pas arrivé » : demander au transitaire la vraie date → ouvrir le bon d’achat → « Modifier l’arrivée prévue », avec nouvelle date et motif.
+待录金蝶	À saisir dans Kingdee
+待录金蝶（总表）	À saisir dans Kingdee (global)
+待收	À encaisser
+待检仓	Entrepôt à contrôler
+待检区	Zone à contrôler
+待签收	À signer
+待老板处理	À traiter par le patron
+待认领	À affecter
+待认领到账	Encaissements à affecter
+待说明	À expliquer
+待起名	À nommer
+必抽检 · 一行总价 >	Contrôle obligatoire · total ligne >
+必抽检 · 一行数量 >	Contrôle obligatoire · quantité ligne >
+必抽检 · 单价 >	Contrôle obligatoire · prix unitaire >
+必须批准	Validation obligatoire
+必须有的列：单据编号、采购数量	Colonnes requises : n° de document, quantité achetée
+必须有的列：客户名称	Colonne requise : nom du client
+必须有的列：客户编码、未收金额、单据日期	Colonnes requises : code client, montant dû, date
+必须有的列：物料编码、仓库、库存数量	Colonnes requises : code article, entrepôt, quantité
+必须有的列：物料编码、数量、单价	Colonnes requises : code article, quantité, prix
+必须有的列：物料编码、月份、出库数量	Colonnes requises : code article, mois, quantité sortie
+必须有的列：编码、种类、型号	Colonnes requises : code, type, modèle
+忙 / 改天	Occupé / un autre jour
+快照还不够两天，过几天这里就有线了（系统每天记一次）。	Moins de deux jours d’historique ; la courbe apparaîtra dans quelques jours (un relevé par jour).
+怎么来的	Origine
+急单要出	Commande urgente
+总览	Vue d’ensemble
+恶意刷单	Commande abusive
+想要几天失效	Expire après X jours
+成交客户数	Clients ayant acheté
+成本 = 现在的到岸成本；售价 = 物料定价里各档的价。待检 / 报废 / 回收仓不算。	Coût = coût rendu actuel ; prix = prix par catégorie. Entrepôts à contrôler / rebut / recyclage exclus.
+成本录错 / 成本没更新	Coût erroné / non mis à jour
+成本录错了（实际不亏）	Coût erroné (pas de perte réelle)
+成本来源	Source du coût
+我下达的指令	Mes consignes émises
+我们出	À notre charge
+我们出一段（到交通站）	À notre charge jusqu’à la gare
+我们出的运费记哪个账户	Compte pour le transport à notre charge
+我们这边取	Retrait chez nous
+我方安排隔天发	Envoi le lendemain par nous
+我的待办、count、审批	Mes tâches, inventaire, validations
+我的：Frank	Moi : Frank
+截图	Capture
+房租	Loyer
+所有人	Tout le monde
+所有等批	Tout en attente
+手动	Manuel
+打包完→出库	Emballé → sortie
+打卡情况	Pointages
+打卡自动	Pointage auto
+打卡规则	Règles de pointage
+打印 / 存 PDF	Imprimer / PDF
+打完点「记结果」：选结果，没接 / 忙 / 以后再要一定选下次跟进日期。 · Après l’appel : choisir le résultat et la date de relance si pas de réponse / occupé / plus tard.	Après l’appel : « Noter le résultat » ; si pas de réponse / occupé / plus tard, choisir une date de relance.
+打开	Ouvrir
+打开员工档案	Ouvrir la fiche employé
+打开完整档案	Ouvrir la fiche complète
+打开客户档案	Ouvrir la fiche client
+打开系统 → 「我的待办」→「采购与到货」那一块。今天要做的每一件都列在这里，每条写了做什么、哪张单；红色「紧急」先做。	Ouvrir « Mes tâches » → bloc « Achats et arrivages ». Tout ce qu’il faut faire aujourd’hui y est listé ; commencer par le rouge « Urgent ».
+扣借款	Retenue prêt
+扣掉开支后	Après dépenses
+扣本金	Retenue capital
+扣款	Retenue
+批了以后客户欠	Dette client après validation
+批准 / 知会	Validation / information
+批发	Gros
+批发店	Grossiste
+批零兼营	Gros et détail
+找不到 = 系统里还没有这个料号：先在金蝶建，再请中方在「数据导入」导进系统，然后回来对上。	Introuvable = code absent du système : le créer dans Kingdee, demander à la direction de l’importer, puis revenir l’associer.
+找不到货	Article introuvable
+找货人	Préparateur
+找货准确 · 奖	Préparation exacte · prime
+找货准确 · 差的线	Préparation exacte · seuil bas
+找货准确 · 扣	Préparation exacte · pénalité
+找货出错率	Taux d’erreur de préparation
+找货少了 · 原因	Préparation incomplète · motif
+找货达标	Préparation dans les délais
+把 Excel / CSV 文件拖到这里，或点击从电脑选	Déposer un fichier Excel / CSV ici ou cliquer pour choisir
+把 logo 图片拖到这里，或点击选择	Déposer le logo ici ou cliquer pour choisir
+把导出整库的 JSON 拖到这里，或点击选择	Déposer le JSON d’export ici ou cliquer pour choisir
+把海关 PDF 拖到这里，或点击选择	Déposer le PDF douane ici ou cliquer pour choisir
+把金蝶导出的 Excel 拖到这里，或点这里选（可多个）	Déposer les Excel Kingdee ici ou cliquer (plusieurs possibles)
+把金蝶导出的表、飞书 CI 销售表拖到这里（可以一次拖多个）	Déposer les tableaux Kingdee et ventes Feishu CI ici (plusieurs à la fois)
+把飞书表格内容粘贴到这里	Coller ici le contenu du tableau Feishu
+折算零头	Arrondi de conversion
+报告月份	Mois du rapport
+报备的迟到 · 每月免扣几次	Retards signalés · exonérés par mois
+抹零 / 核销 · 原因	Arrondi / passage en perte · motif
+抹零 · 一张单最多	Arrondi · maximum par commande
+拖动调宽度	Glisser pour la largeur
+拜访 · 平时怎么拿货	Visite · mode d’approvisionnement
+拜访 · 店铺做什么	Visite · activité de la boutique
+拜访新店 · Visite de nouveaux magasins	Visite de nouveaux magasins
+拜访目标	Objectif de visites
+拨通率目标	Objectif de taux de réponse
+挂了	Raccroché
+挂得最久的排最前	Les plus anciens en premier
+指令 · 几分钟内点「收到」	Consigne · « Reçu » sous X minutes
+指令 · 每天几点提醒	Consigne · heure du rappel quotidien
+指令类型	Type de consigne
+按「时效与准确率」同一套算法重算这个月每人的时效 / 找货准确奖扣（规则参数里调线和金额）；手改过的不覆盖	Recalcule les primes/pénalités délais et préparation du mois avec le même calcul que « Délais et exactitude » (seuils et montants dans les règles) ; les valeurs manuelles sont conservées
+按下单日（没有就按发货日）	Selon la date de commande (sinon d’envoi)
+按人看	Par personne
+按住 ⋮⋮ 上下拖。保存后全公司看到的顺序都一样，员工自己改不了。	Maintenir ⋮⋮ et glisser. Après enregistrement, l’ordre est le même pour tous et non modifiable par les employés.
+按出库日期算	Selon la date de sortie
+按出货比例	Au prorata des sorties
+按周达成	Atteinte par semaine
+按型号汇总	Total par modèle
+按打卡重算（全部）	Recalculer depuis les pointages (tous)
+按清单批量导入	Import en lot depuis une liste
+按现结	Au comptant
+按账龄档	Par tranche d’ancienneté
+按金蝶「销售订单」导入模板生成 Excel：单据编号 = 系统订单号，状态 = 暂存。在金蝶「销售订单列表 → 更多 → 导入数据」里导入	Génère l’Excel au format d’import « Commandes clients » Kingdee : n° = n° système, statut = brouillon. Importer via « Liste des commandes → Plus → Importer »
+挑客户	Choisir le client
+捷道	Jiedao
+排班	Planning
+接任	Successeur
+接任的人	Successeur
+接单到客户确认 · Prise de commande	Prise de commande
+控货	Contrôle marchandise
+提单 / 电放	B/L / télex
+提成 XOF	Commission XOF
+提货单	Bon d’enlèvement
+提货量变化	Évolution des enlèvements
+搜型号 / 种类 / 编码	Rechercher modèle / type / code
+撤回下推必须选原因；作废的单可以恢复。 · Tout retour en arrière exige une raison ; une commande annulée peut être restaurée.	Tout retour en arrière exige une raison ; une commande annulée peut être restaurée.
+支出	Dépense
+支出的收支大类	Catégorie de dépense
+支出：交通费（出租车 / Yango） 送货 Yango	Dépense : transport (taxi / Yango) livraison Yango
+支出：选科目、上传凭证；超过审批线要中方批。 · Dépense : catégorie + preuve ; au-delà du seuil, validation de la direction.	Dépense : catégorie + preuve ; au-delà du seuil, validation de la direction.
+收到 → 完成	Reçu → fait
+收到几条	Reçus
+收支大类	Catégorie
+收款与冲账 · Encaissements	Encaissements
+收款人	Bénéficiaire
+收款人电话	Téléphone du bénéficiaire
+收款地区	Zone d’encaissement
+收款没确认到账	Encaissement non confirmé
+收货差异 / 损坏 · 几小时内	Écart / dommage à la réception · sous X heures
+收货差异 · 类型	Écart à la réception · type
+收货差异 · 货在哪	Écart à la réception · où est la marchandise
+收起	Réduire
+收起全部指标 ‹	Réduire les indicateurs ‹
+收起本周指标 ‹	Réduire les indicateurs ‹
+收起本季度指标 ‹	Réduire les indicateurs ‹
+收起本年度指标 ‹	Réduire les indicateurs ‹
+收起本日指标 ‹	Réduire les indicateurs ‹
+收起本月指标 ‹	Réduire les indicateurs ‹
