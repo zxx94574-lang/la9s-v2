@@ -29,7 +29,7 @@ export default function ScopeChip({ kind = 'deal', style }) {
   const name = preview ? t(ROLES[role].label) : meName(me, role);
   const pos = preview ? '岗位预览' : (me?.position || t(ROLES[role].label));
   return (
-    <span className={`scope-chip ${lvl} ${preview ? 'pv' : ''}`} style={style}>
+    <span className={`scope-chip sc-${lvl} ${preview ? 'pv' : ''}`} style={style}>
       <Avatar uid={uid} name={name} size={22} />
       <span className="sc-who">{name}</span>{pos && pos !== name && <span className="sc-what">{pos}</span>}
       <Info>{preview

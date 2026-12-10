@@ -2862,7 +2862,8 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .scope-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 10px 3px 4px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--ink, #0b1220); vertical-align: middle; flex-wrap: wrap; }
 .scope-chip .sc-who { font-weight: 700; color: var(--brand); white-space: nowrap; }
 .scope-chip .sc-what { color: var(--muted); min-width: 0; }
-.scope-chip.me { border-color: var(--brand); background: var(--brand-soft); }
+.scope-chip.sc-me { border-color: var(--brand); background: var(--brand-soft); }
+.scope-chip { flex-direction: row; }   /* 601：别的类名（.me）不许把它改成竖排 */
 .scope-chip.pv { border-color: #e7c66a; background: #fff8e6; }
 .pagehead h1 .scope-chip { margin-left: 8px; font-family: inherit; letter-spacing: 0; flex-wrap: nowrap; max-width: none; white-space: nowrap; }   /* 12-07：Safari 里标题很短时小块被挤成竖排 */
 .light-bar .scope-chip { margin-left: auto; }
@@ -2952,3 +2953,8 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .light-wrap > .scope-chip { align-self: center; margin-top: 0; }
 @media (max-width: 760px) { .light-wrap > .scope-chip { align-self: flex-start; margin: 10px 12px 0; } }
 @media (max-width: 640px) { .light-bar .scope-chip { flex: 0 0 auto; } }
+
+/* 0161（12-10）：没编码的货「填齐自动加」的小字、下拉里的「＋ 添加」 */
+.free-item .free-auto { color: var(--muted); font-size: 12px; }
+.choice-pop .opt.opt-add { color: var(--brand); font-weight: 600; border-top: 1px dashed var(--line); border-radius: 0 0 8px 8px; }
+.pagehead .btn.primary .icon { margin-right: 4px; vertical-align: -3px; }

@@ -93,28 +93,29 @@ export function CallModal({ customer, onClose, onDone }) {
 export function ProspectModal({ onClose, onDone, kind = 'spare' }) {
   const { org, role, toast, refresh } = useApp();
   const [f, setF] = useState({ name: '', phone: '', city: '', zone: '', market: '', shop_type: '', kind });
+  const ok = f.name.trim() && f.city && f.zone && f.market && f.shop_type;   // 598：城市、区、市场必填；604：档位必选
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target ? e.target.value : e }));
   const save = async () => {
     try {
       const [{ id }] = await call(role, `select app.create_prospect($1,$2,$3,$4,$5) as id`, [org, f.name, f.phone || '', f.city,
-        JSON.stringify({ market: f.market || null, zone: f.zone || null, shop_type: f.shop_type || null, shop_photo: f.shop_photo || null, kind: f.kind, source: 'hotline' })]);
+        JSON.stringify({ market: f.market || null, zone: f.zone || null, shop_type: f.shop_type || null, tier: f.shop_type || null, shop_photo: f.shop_photo || null, kind: f.kind, source: 'hotline' })]);
       const [c] = await q(`select id, code, temp_code, name, city, phone, kind, tier, status from app.customers where id = $1`, [id]);
       toast(`已建潜客 ${c.temp_code} ${c.name}`); refresh(); onDone?.(c); onClose();
     } catch (e) { toast(friendlyError(e), 'err'); }
   };
   return (
     <Modal title="新潜客" onClose={onClose}
-      footer={<><span className="small muted">保存后自动给临时编码 T-…，转正式编码和定档位归中方</span><span className="grow" />
+      footer={<><span className="small muted">保存后自动给临时编码 T-…，转正式编码归中方</span><span className="grow" />
         <button type="button" className="btn" onClick={onClose}>取消</button>
-        <button type="button" className="btn primary" disabled={!f.name.trim()} onClick={save}>建档</button></>}>
+        <button type="button" className="btn primary" disabled={!ok} title={ok ? '' : `还差：${[!f.name.trim() && '客户名', !f.city && '城市', !f.zone && '区', !f.market && '市场', !f.shop_type && '档位'].filter(Boolean).join('、')}`} onClick={save}>建档</button></>}>
       <div className="grid2">
         <div className="field req"><label>客户名（人名 / 店名）</label><input className="in" autoFocus value={f.name} onChange={set('name')} /></div>
         <div className="field"><label>电话（可以先不填）</label><PhoneInput value={f.phone} onChange={(v) => setF((x) => ({ ...x, phone: v }))} /></div>
-        <LocPick value={f} onChange={(x) => setF((o) => ({ ...o, city: x.city || '', zone: x.zone || '', market: x.market || '' }))} />
+        <LocPick need addMarket value={f} onChange={(x) => setF((o) => ({ ...o, city: x.city || '', zone: x.zone || '', market: x.market || '' }))} />
         <div className="field"><label>客户类型</label><div className="seg">{Object.entries(KIND).map(([v, l]) => <button type="button" key={v} className={f.kind === v ? 'on' : ''} onClick={() => set('kind')(v)}>{l}</button>)}</div></div>
-        <div className="field"><label>店铺类型（给中方参考）</label><div className="chips">{[['WHOLESALE', '批发店'], ['RETAIL', '零售店'], ['REPAIR', '维修店']].map(([v, l]) =>
-          <button type="button" key={v} className={`chip ${f.shop_type === v ? 'on' : ''}`} onClick={() => set('shop_type')(f.shop_type === v ? '' : v)}>{l}</button>)}</div>
-          <span className="hint">档位只有中方能定。新客户先按最贵一档（Repair）报价，中方看提货量和店铺照片后定档。</span></div>
+        <div className="field req"><label>档位（店铺类型）</label><div className="chips">{[['REPAIR', 'Repair shop'], ['RETAIL', 'Retail shop'], ['WHOLESALE', 'Wholesale shop'], ...(role === 'admin' ? [['S', 'S']] : [])].map(([v, l]) =>
+          <button type="button" key={v} className={`chip ${f.shop_type === v ? 'on' : ''}`} onClick={() => set('shop_type')(v)}>{l}</button>)}</div>
+          <span className="hint">Repair / Retail 选了直接生效，询单能直接下推成报价（新客户第一次出货要批）。Wholesale 要审批，批之前按 Repair 价。S 档只有中方能给。</span></div>
         <div className="field"><label>店铺照片（中方定档位要看，有就传）</label><PhotoInput value={f.shop_photo || ''} onChange={set('shop_photo')} label="拍店面" /></div>
       </div>
     </Modal>

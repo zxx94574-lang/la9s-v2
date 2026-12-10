@@ -857,13 +857,13 @@ export function RateInput({ a, b = 'XOF', value, onChange, placeholder, invalid,
 // 平铺和下拉同高同圆角. options: ['a', 'b'] 或 [[值, 显示名, 右侧小字?]]. empty = 「不选」那一项的名字 (给了才有).
 const sv = (x) => (x == null ? '' : String(x));
 const normOpts = (options) => (options || []).filter((o) => o != null).map((o) => (Array.isArray(o) ? { v: o[0], l: String(o[1] ?? o[0]), hint: o[2] } : (typeof o === 'object' ? { v: o.v ?? o.value ?? o.id, l: String(o.l ?? o.label ?? o.name ?? ''), hint: o.hint } : { v: o, l: String(o) })));
-export function Choice({ value, onChange, options, empty, placeholder = '请选择', err, disabled, flat, width, style, className = '', size, renderOpt }) {
+export function Choice({ value, onChange, options, empty, placeholder = '请选择', err, disabled, flat, width, style, className = '', size, renderOpt, onCreate }) {   // onCreate(文字) → 新值：搜不到时列表里出「＋ 添加「…」」（599）
   const show = (o) => (renderOpt && !o.empty ? renderOpt(o) : o.l);
   const opts = normOpts(options);
   // 11-26 Frank：手机屏幕窄，一排放不下就变成下拉（只占一格）；放得下（最多 3 个、字加起来不长）才平铺
   const phone = typeof window !== 'undefined' && window.innerWidth < 640;
   const totalLen = opts.reduce((n, o) => n + String(o.l || '').length, 0) + (empty ? String(empty).length : 0);
-  const asFlat = flat ?? (opts.length + (empty ? 1 : 0) <= 3 && opts.every((o) => o.l.length <= 12) && (!phone || totalLen <= 12));
+  const asFlat = onCreate ? false : flat ?? (opts.length + (empty ? 1 : 0) <= 3 && opts.every((o) => o.l.length <= 12) && (!phone || totalLen <= 12));
   const [open, setOpen] = useState(false); const [kw, setKw] = useState(''); const [hi, setHi] = useState(0); const [pos, setPos] = useState(null);
   const btn = useRef(null); const pop = useRef(null); const qin = useRef(null);
   usePopBus(open, () => setOpen(false));
@@ -890,10 +890,12 @@ export function Choice({ value, onChange, options, empty, placeholder = '请选�
   }, [open, place]);
   useEffect(() => { pop.current?.querySelector('.opt.hi')?.scrollIntoView({ block: 'nearest' }); }, [hi, open]);
   const pick = (o) => { onChange(o.v); setOpen(false); btn.current?.focus(); };
+  const canAdd = !!onCreate && !!kw.trim() && !all.some((o) => !o.empty && String(o.l).toLowerCase() === k);
+  const create = async () => { const v = await onCreate(kw.trim()); if (v != null) { onChange(v); setOpen(false); btn.current?.focus(); } };
   const key = (e) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setHi((i) => Math.min(list.length - 1, i + 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setHi((i) => Math.max(0, i - 1)); }
-    else if (e.key === 'Enter') { e.preventDefault(); if (list[hi]) pick(list[hi]); }
+    else if (e.key === 'Enter') { e.preventDefault(); if (list[hi]) pick(list[hi]); else if (canAdd) create(); }
     else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); setOpen(false); btn.current?.focus(); }
   };
   if (asFlat) return (
@@ -915,7 +917,8 @@ export function Choice({ value, onChange, options, empty, placeholder = '请选�
               <button type="button" key={sv(o.v)} role="option" aria-selected={on} className={`opt ${i === hi ? 'hi' : ''} ${on ? 'on' : ''} ${o.empty ? 'muted' : ''}`} onMouseEnter={() => setHi(i)} onClick={() => pick(o)}>
                 <span className="opt-l">{show(o)}</span>{o.hint ? <span className="opt-h">{o.hint}</span> : null}{on ? <span className="tick">✓</span> : null}
               </button>); })}
-            {!list.length && <div className="small muted" style={{ padding: 10 }}>没有匹配的选项</div>}
+            {canAdd && <button type="button" className="opt opt-add" onClick={create}><span className="opt-l">＋ 添加「{kw.trim()}」</span></button>}
+            {!list.length && !canAdd && <div className="small muted" style={{ padding: 10 }}>没有匹配的选项</div>}
           </div>
         </div>, document.body)}
     </>);

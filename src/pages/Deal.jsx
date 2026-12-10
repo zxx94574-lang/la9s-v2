@@ -13,6 +13,7 @@ import { useDealMargin, DealMarginChip, DealMarginCard } from '../components/Mar
 import { DealLastPrice } from '../components/LastPrice.jsx';
 import { usePromos, useDealPromos } from '../components/LineEntry.jsx';
 import { ShipGates } from '../components/ShipGates.jsx';
+import { FirstShipBanner } from '../components/NewCustGate.jsx';
 import { dealLight, stuckOf, hasAny } from '../lib/domain.js';
 import { useAddons, AddonBranch, AddonPanel, AddonStartModal, canStartAddon, addonOpen, ADDON_STATUS } from '../components/Addons.jsx';
 import React, { useEffect, useRef, useState } from 'react';
@@ -226,6 +227,7 @@ export default function Deal({ id }) {
       <DealTasks deal={deal} />
       {!cancelled && <LossGate deal={deal} margin={margin} />}
       {!cancelled && !['shipped'].includes(deal.status) && <ShipGates deal={deal} />}
+      {!cancelled && !['shipped'].includes(deal.status) && <FirstShipBanner deal={deal} />}
       {!cancelled && <LossReview deal={deal} margin={margin} />}
       {!cancelled && dealPriceVisible(role, deal) && ['quote', 'so'].includes(curKey) && <DealLastPrice deal={deal} lines={data.lines} />}
       {(deal.split_from || deal.split_children?.length > 0) && (

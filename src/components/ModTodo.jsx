@@ -9,10 +9,14 @@ import { DealLink } from './Archives.jsx';
 import { hasAny, roleSet } from '../lib/domain.js';
 import { dt, dDate, today } from '../lib/format.js';
 import { DebtRelTodo } from './DebtGate.jsx';
+import { NewCustTodo } from './NewCustGate.jsx';
 
 const L3 = ['admin', 'manager', 'sales_manager'];
 // k = 查询里的名字；slot = 「⚙ 归谁」里的名字（中方改了归谁，这里跟着变）；hub = 侧栏哪个入口；to = 点了去哪页；sec = 待办里放哪一段
 export const LINES = [
+  // 0161：新客户两道关（等我批的 + 我提交了有结果的；函数里已经按人筛过）
+  { k: 'nc_inq', slot: 'nc_inq', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales', 'recycler', 'recycle_manager'], hub: 'inquiry', to: 'inquiry', sec: 'red', own: true, text: (n) => `${n} 张询单等批 / 有结果（新客户定档）` },
+  { k: 'nc_ship', slot: 'nc_ship', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales', 'finance', 'picker'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 张新客户首次出货等批 / 有结果` },
   { k: 'debt_rel', slot: 'debt_rel', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'sales', 'finance'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 条放行申请 / 回复` },
   { k: 'returns', slot: 'returns', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'finance'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张退货没走完（等对清 / 等中方确认 / 等检验）` },
   { k: 'approvals', slot: 'approvals', roles: ['admin'], hub: 'orders', to: 'todo', sec: 'red', text: (n) => `${n} 张订单等中方批` },
@@ -75,7 +79,8 @@ function load(org, role, tick) {
       one(`select value from app.org_settings where org_id = $1 and key = 'todo_route'`, org),
       call(role, `select count(*)::int as debt_rel from app.debt_release_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 593 放行申请 / 回复 / 人民币在路上太久
       role !== 'admin' ? Promise.resolve({}) : call(role, `select app.grn_cost_todo($1) as grn_cost`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 594 入库单还没确认成本
-    ]).then(([a, b, c, d, e, r, f, g]) => ({ n: { ...a, ...b, ...c, ...d, ...e, ...f, ...g }, route: r.value || {} })) };
+      call(role, `select (count(*) filter (where kind like 'inq%'))::int as nc_inq, (count(*) filter (where kind like 'ship%'))::int as nc_ship from app.newcust_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 0161
+    ]).then(([a, b, c, d, e, r, f, g, h]) => ({ n: { ...a, ...b, ...c, ...d, ...e, ...f, ...g, ...h }, route: r.value || {} })) };
   }
   return memo.p;
 }
@@ -135,7 +140,9 @@ export function ModTodo({ hub, page, go }) {
   if (!rows.length) return null;
   return (
     <div className="xmod">
-      {rows.map((l) => (l.k === 'returns' ? <OpenReturns key={l.k} /> : l.k === 'debt_rel' ? <DebtRelTodo key={l.k} go={go} /> : <ModLine key={l.k} l={l} go={go} here={l.to === page && l.k !== 'open_items'} tag />))}
+      {rows.map((l) => (l.k === 'returns' ? <OpenReturns key={l.k} /> : l.k === 'debt_rel' ? <DebtRelTodo key={l.k} go={go} />
+        : l.k === 'nc_inq' ? <NewCustTodo key={l.k} kinds={['inq_push', 'inq_back']} /> : l.k === 'nc_ship' ? <NewCustTodo key={l.k} kinds={['ship_ask', 'ship_back']} />
+        : <ModLine key={l.k} l={l} go={go} here={l.to === page && l.k !== 'open_items'} tag />))}
     </div>);
 }
 

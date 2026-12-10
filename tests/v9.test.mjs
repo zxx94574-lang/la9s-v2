@@ -174,7 +174,7 @@ test('0027 建单页: 潜客快速建档 (电话可空, 店铺类型给估价档
   const t = await setup();
   const pid = await t.val(U.hotline, `select app.create_prospect($1,'DRAMANE KOUMASSI','','Koumassi',$2)`, [t.ids.org, JSON.stringify({ shop_type: 'RETAIL', market: 'Koumassi' })]);
   const c = await t.one(`select tier, status, phone from app.customers where id=$1`, [pid]);
-  assert.equal(c.tier, 'REPAIR'); assert.equal(c.status, 'prospect'); assert.equal(c.phone, null);   // 0039: 员工建的客户先按最贵档, 档位只中方定
+  assert.equal(c.tier, 'RETAIL'); assert.equal(c.status, 'prospect'); assert.equal(c.phone, null);   // 0161（12-10 Frank）：员工选 Repair / Retail 直接生效，Wholesale / S 才要批
   // 热线能给潜客改估价档位; 正式客户的档位只中方
   await rejects(t.as(U.hotline, `select app.edit_customer_info($1,'{"tier":"WHOLESALE"}')`, [pid]), /PERMISSION_DENIED/);   // 0039: 潜客的档位热线也不能改了
   await rejects(t.as(U.hotline, `select app.edit_customer_info($1,'{"tier":"S"}')`, [t.ids.camaraAbobo]), /PERMISSION_DENIED/);

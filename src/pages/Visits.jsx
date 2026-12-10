@@ -9,6 +9,7 @@ import { takeWorkCust } from '../lib/dirWork.js';
 import { OptChoice } from '../components/Opts.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
+import { fmtPhone } from '../lib/phone.js';
 import { useApp, useData, Modal, PhotoInput, Thumb, PhoneInput, MoneyIn, usePeriod, PeriodBar, Choice } from '../components/ui.jsx';
 import { useWip, WipBar } from '../components/Wip.jsx';
 import { WantLines, useInqCatalog, hasWant, linesForSubmit, inqText, CopyInq } from '../components/WantLines.jsx';
@@ -80,6 +81,8 @@ export function VisitModal({ onClose, initCust, linkInq }) {
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const [done, setDone] = useState(null);
+  // 600（12-10 Frank）：这次填的地区 / 电话和档案对不上 → 先逐项核实是档案错了还是这次填错了，核实完才保存，档案以核实后的为准
+  const [diffs, setDiffs] = useState(null); const [pick, setPick] = useState({});
   const { data: customers } = useData(() => q(Q.customers, [org]), [org]);
   const { data: me } = useData(() => call(role, `select (select coalesce(short_name, full_name) from app.employees where id = app.current_employee($1)) as name`, [org]).then((r) => r[0] || {}).catch(() => ({})), [org, role]);
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e?.target ? e.target.value : e }));
@@ -88,9 +91,27 @@ export function VisitModal({ onClose, initCust, linkInq }) {
     (pos) => setF((x) => ({ ...x, location: `${pos.coords.latitude.toFixed(5)},${pos.coords.longitude.toFixed(5)}` })),
     () => toast('拿不到定位，可以手写地标', 'err'), { timeout: 8000 });
   const okCust = mode === 'old' ? !!cust : p.name.trim() && p.phone.trim();
+  const FIX = [['city', '城市'], ['zone', '区'], ['market', '市场'], ['phone', '电话']];
+  const normV = (k, x) => (k === 'phone' ? String(x || '').replace(/\D/g, '') : String(x || '').trim().toLowerCase());
   const save = async () => {
     setTried(true);
     if (!okCust || !f.photo || !f.result) { toast(`还差：${[!okCust && (mode === 'old' ? '客户' : '店名和电话'), !f.photo && '门店照片', !f.result && '结果'].filter(Boolean).join('、')}`, 'err'); return; }
+    let loc = { city: p.city || null, zone: p.zone || null, market: p.market || null }; let phoneFix = null; const fixed = {};
+    if (mode === 'old') {
+      const c = (customers || []).find((x) => x.id === cust) || {};
+      const d = FIX.filter(([k]) => normV(k, p[k]) && normV(k, c[k]) && normV(k, p[k]) !== normV(k, c[k])).map(([k, l]) => ({ k, l, old: c[k], now: p[k] }));
+      if (d.length && !diffs) { setDiffs(d); setPick({}); toast(`有 ${d.length} 项和客户档案对不上，先核实哪个对`, 'err'); setTimeout(() => document.querySelector('.visit-diff')?.scrollIntoView({ block: 'center', behavior: 'smooth' }), 50); return; }
+      if (normV('phone', p.phone) && !normV('phone', c.phone)) { phoneFix = p.phone; fixed.phone = [null, p.phone]; }   // 档案里没电话：这次填的直接补上
+      if (diffs) {
+        const miss = diffs.filter((x) => !pick[x.k]);
+        if (miss.length) { toast(`还差核实：${miss.map((x) => x.l).join('、')}`, 'err'); return; }
+        for (const x of diffs) {
+          const val = pick[x.k] === 'now' ? x.now : x.old;
+          if (x.k === 'phone') { if (pick.phone === 'now') phoneFix = x.now; } else loc = { ...loc, [x.k]: val };
+          if (pick[x.k] === 'now') fixed[x.k] = [x.old, x.now];
+        }
+      }
+    }
     setBusy(true);
     try {
       let id = cust;
@@ -98,7 +119,7 @@ export function VisitModal({ onClose, initCust, linkInq }) {
         [{ id }] = await call(role, `select app.create_prospect($1,$2,$3,$4,$5) as id`, [org, p.name, p.phone, p.city,
           JSON.stringify({ market: p.market || null, zone: p.zone || null, shop_type: p.shop_type || null, source: 'visit', location: f.location || null })]);
       }
-      await call(role, `select app.log_visit($1,$2,$3)`, [id, f.result, JSON.stringify({ ...f, city: p.city || null, zone: p.zone || null, market: p.market || null })]);
+      await call(role, `select app.log_visit($1,$2,$3)`, [id, f.result, JSON.stringify({ ...f, ...loc, phone_fix: phoneFix, fixed })]);
       if (linkInq) await call(role, `select app.inquiry_link($1,'visit')`, [linkInq]).catch(() => {});
       let inq = null;
       if (!linkInq && hasWant(lines)) {   // 客户当场要货 → 同时生成询单，挂在这次拜访上
@@ -130,8 +151,15 @@ export function VisitModal({ onClose, initCust, linkInq }) {
         {mode === 'old' ? (
           <div className="grid2">
             <div className="field req" style={{ gridColumn: '1 / -1' }}><label>客户 <span className="muted small">（{hasAnyRole(role, ['sales', 'recycler']) && !hasAnyRole(role, ['manager', 'sales_manager', 'hotline', 'recycle_manager']) ? '只列你名下的客户，可以搜名字 / 电话 / 编码' : '可以搜名字 / 电话 / 编码'}）</span></label>{customers && <CustomerSelect onlyActive={false} customers={customers.map((c) => ({ ...c, code: c.code || c.temp_code }))} value={cust}
-              onChange={(id) => { setCust(id); const c = customers.find((x) => x.id === id); if (c) setP((o) => ({ ...o, city: c.city || '', zone: c.zone || '', market: c.market || '' })); }} />}</div>
-            {cust && <LocPick value={p} onChange={(x) => setP((o) => ({ ...o, city: x.city || '', zone: x.zone || '', market: x.market || '' }))} />}
+              onChange={(id) => { setCust(id); setDiffs(null); const c = customers.find((x) => x.id === id); if (c) setP((o) => ({ ...o, city: c.city || '', zone: c.zone || '', market: c.market || '', phone: c.phone || '' })); }} />}</div>
+            {cust && <LocPick value={p} onChange={(x) => { setDiffs(null); setP((o) => ({ ...o, city: x.city || '', zone: x.zone || '', market: x.market || '' })); }} />}
+            {cust && <div className="field"><label>电话 <span className="muted small">（和档案不一样会让你核实）</span></label><PhoneInput value={p.phone} onChange={(v) => { setDiffs(null); setP((x) => ({ ...x, phone: v })); }} /></div>}
+            {diffs && <div className="banner info visit-diff" style={{ gridColumn: '1 / -1' }}>
+              <div><b>这次填的和客户档案对不上，核实一下哪个对：</b>选「这次填的」= 改档案；选「档案里的」= 档案不动、这次按档案记。</div>
+              {diffs.map((x) => <div key={x.k} className="row" style={{ gap: 8, flexWrap: 'wrap', marginTop: 6 }}><b style={{ minWidth: 40 }}>{x.l}</b>
+                <button type="button" className={`chip ${pick[x.k] === 'old' ? 'on' : ''}`} onClick={() => setPick({ ...pick, [x.k]: 'old' })}>档案里的：{x.k === 'phone' ? fmtPhone(x.old) : x.old}</button>
+                <button type="button" className={`chip ${pick[x.k] === 'now' ? 'on' : ''}`} onClick={() => setPick({ ...pick, [x.k]: 'now' })}>这次填的：{x.k === 'phone' ? fmtPhone(x.now) : x.now}</button></div>)}
+            </div>}
           </div>
         ) : (
           <div className="grid2">
