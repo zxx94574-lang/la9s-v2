@@ -2968,3 +2968,6 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .mt-hide { display: block; margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 12px; cursor: pointer; padding: 2px 4px; }
 .mt-people { margin-bottom: 4px; }
 .mt-people .linkbtn.on { font-weight: 700; text-decoration: underline; }
+/* 0163 手机推送提示 */
+.push-nudge { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #eef4ff; border: 1px solid #c7d7f7; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
+.push-nudge b { color: var(--brand); }

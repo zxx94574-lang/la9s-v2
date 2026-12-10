@@ -5,6 +5,7 @@ let LANG = (() => { try { return JSON.parse(localStorage.getItem('la9s.lang')) |
 export const getLang = () => LANG;
 export function setLang(l) { LANG = l; try { localStorage.setItem('la9s.lang', JSON.stringify(l)); } catch { /* ignore */ } }
 export const LANGS = [['zh', '中文'], ['en', 'English'], ['fr', 'Français']];
+import { FR, FRT } from './i18n-fr.js';
 
 const D = {
   // 拜访表 (11-27: 去掉了中法双写的标签, 改走语言开关)
@@ -144,11 +145,31 @@ const D = {
   '① 已收货': ['① Received', '① Reçu'], '② 客户对清': ['② Client settled', '② Client réglé'], '③ 中方确认': ['③ CN confirm', '③ Confirm. CN'], '④ 检货': ['④ Inspect', '④ Contrôle'],
   '② 中方确认': ['② CN confirm', '② Confirm. CN'], '③ 客户对清': ['③ Client settled', '③ Client réglé'], '退货等中方确认': ['Return awaiting CN confirm', 'Retour : attente confirm. CN'],
 };
+// 12-10：全站扫出来的整批法语（i18n-fr.js）并进来；D 里原来就有的不覆盖
+for (const [k, v] of Object.entries(FR)) if (!D[k]) D[k] = v;
+const pick = (e, zh) => { const v = e[LANG === 'en' ? 0 : 1]; return v || zh; };
+// 带数字的整句：数字换成 {0} {1}… 查 FRT，再把数字填回去
+const NUMRE = /\d[\d,.:/\-]*\d|\d/g;
+function trTpl(k) {
+  const nums = k.match(NUMRE); if (!nums) return null;
+  let i = 0; const key = k.replace(NUMRE, () => `{${i++}}`);
+  const e = FRT[key]; if (!e) return null;
+  const v = e[LANG === 'en' ? 0 : 1]; if (!v) return null;
+  return v.replace(/\{(\d+)\}/g, (m, n) => nums[Number(n)] ?? m);
+}
 export function t(zh) {
   if (LANG === 'zh' || zh == null) return zh;
   const e = D[zh];
-  return e ? e[LANG === 'en' ? 0 : 1] : zh;
+  return e ? pick(e, zh) : (trTpl(zh) ?? zh);
 }
+// 指定语言翻（客户单据：复制 / 打印时单独选语言，默认法语，不跟界面走）
+export function tIn(zh, lang) {
+  if (!lang || lang === 'zh' || zh == null) return zh;
+  const e = D[zh]; if (e && e[lang === 'en' ? 0 : 1]) return e[lang === 'en' ? 0 : 1];
+  const save = LANG; LANG = lang; try { return trTpl(zh) ?? zh; } finally { LANG = save; }
+}
+export const getDocLang = () => { try { return JSON.parse(localStorage.getItem('la9s.doclang')) || 'fr'; } catch { return 'fr'; } };
+export const setDocLang = (l) => { try { localStorage.setItem('la9s.doclang', JSON.stringify(l)); } catch { /* */ } if (typeof window !== 'undefined') window.dispatchEvent(new Event('la9s:doclang')); };
 // 中文词的英 / 法写法（智能搜索按英法页面名找用）
 export const tAll = (zh) => D[zh] || [];
 // 12-04：中方改的列名（lib/colLabels.js）登记进来，切英 / 法时自动换
@@ -160,6 +181,19 @@ export const coverage = () => Object.keys(D).length;
 // 句子 / 带数字的文字不动 —— 那些要页面自己用 t()。
 // 带数字的整句（待办 / 收款 / 订单里最常见的几种）
 const RX = [
+  [/^删掉「(.+)」（用过它的老记录照样显示原来的名字）$/, 'Delete "$1" (old records keep the name)', 'Supprimer « $1 » (les anciens enregistrements gardent le nom)'],
+  [/^调整「(.+)」：新增、改名、删除、隐藏、排序、颜色$/, 'Edit "$1": add, rename, delete, sort, colour', 'Modifier « $1 » : ajouter, renommer, supprimer, trier, couleur'],
+  [/^用在：(.+)$/, 'Used in: $1', 'Utilisé : $1'],
+  [/^打开采购单 (.+)$/, 'Open PO $1', 'Ouvrir le bon d’achat $1'],
+  [/^打开 ([A-Z0-9][\w-]*)$/, 'Open $1', 'Ouvrir $1'],
+  [/^我的：(.+)$/, 'Me: $1', 'Moi : $1'],
+  [/^([\d,]+) ?型号$/, '$1 models', '$1 modèles'],
+  [/^([\d,]+) ?型号 · ([\d,]+) pcs$/, '$1 models · $2 pcs', '$1 modèles · $2 pcs'],
+  [/^最[久长] (.+)$/, 'Max $1', 'Max $1'],
+  [/^调「(.+)」里几页的顺序$/, 'Page order: $1', 'Ordre des pages : $1'],
+  [/^(\d+) 张订单等中方批$/, '$1 orders awaiting approval', '$1 commandes à valider'],
+  [/^利润 ([\d,.]+) · ([\d,]+) pcs$/, 'Profit $1 · $2 pcs', 'Bénéfice $1 · $2 pcs'],
+  [/^收起(.*)指标 ‹$/, 'Hide indicators ‹', 'Réduire les indicateurs ‹'],
   [/^(\d+) 月第 (\d+) 周$/, 'Wk $2 · month $1', 'Sem. $2 · mois $1'],
   [/^(\d{4}) 年 (\d+) 月第 (\d+) 周$/, 'Wk $3 · $2/$1', 'Sem. $3 · $2/$1'],
   [/^第 (\d+) 周$/, 'Wk $1', 'Sem. $1'],
@@ -235,11 +269,13 @@ function fix(node) {
 function trText(k) {
   if (!k || !HAN.test(k)) return null;
   const L = LANG === 'en' ? 0 : 1;
-  if (D[k]) return D[k][L];
+  const k0 = k.replace(/\s+/g, ' ');
+  if (D[k0] && D[k0][L]) return D[k0][L];
   for (const [re, en, fr] of RX) if (re.test(k)) return unitTr(k.replace(re, L ? fr : en));
-  if (k.includes(' / ')) { const parts = k.split(' / '); if (parts.every((x) => D[x.trim()])) return parts.map((x) => D[x.trim()][L]).join(' / '); }
+  const tp = trTpl(k0); if (tp != null) return tp;
+  if (k.includes(' / ')) { const parts = k.split(' / '); if (parts.every((x) => D[x.trim()]?.[L])) return parts.map((x) => D[x.trim()][L]).join(' / '); }
   const m = k.match(/^([^\u4e00-\u9fff]*?)([\u4e00-\u9fff][^]*?)([\s\d.,·:：%→←›…]*)$/);
-  if (m && D[m[2].trim()]) return m[1] + D[m[2].trim()][L] + m[3];
+  if (m && D[m[2].trim()]?.[L]) return m[1] + D[m[2].trim()][L] + m[3];
   return null;
 }
 // React 把「在途 {n} 单 · 订金已收 {m} ›」拆成好几个文字节点：同一个元素下全是文字节点时，拼起来整段翻，译文放第一个节点、其余清空
@@ -258,17 +294,20 @@ function fixEl(el) {
   ns.forEach((n, i) => { ORIG.set(n, orig[i]); const nv = i === 0 ? out : ''; OUT.set(n, nv); if (n.nodeValue !== nv) n.nodeValue = nv; });
   JOINED.add(el);
 }
+function attrEl(el) {
+  for (const a of ['placeholder', 'title']) {
+    const key = 'data-zh-' + a; const cur = el.getAttribute(a); if (cur == null) continue;
+    if (LANG === 'zh') { const zh = el.getAttribute(key); if (zh != null && cur !== zh && !HAN.test(cur)) el.setAttribute(a, zh); continue; }
+    const zh = HAN.test(cur) ? cur : el.getAttribute(key); if (!zh) continue;
+    const k = zh.trim(); const tr = trText(k); if (tr == null) continue;
+    if (el.getAttribute(key) !== zh) el.setAttribute(key, zh);
+    const v = zh.replace(k, tr); if (cur !== v) el.setAttribute(a, v);
+  }
+}
 function attrs(root) {
   if (!root.querySelectorAll) return;
-  for (const el of root.querySelectorAll('[placeholder],[title]')) {
-    for (const a of ['placeholder', 'title']) {
-      const key = 'data-zh-' + a; const cur = el.getAttribute(a); if (cur == null) continue;
-      const zh = el.getAttribute(key) ?? cur;
-      if (LANG === 'zh') { if (el.hasAttribute(key) && cur !== zh) el.setAttribute(a, zh); continue; }
-      const k = zh.trim().replace(/^[^\u4e00-\u9fff]+/, ''); const e = D[k]; if (!e) continue;
-      el.setAttribute(key, zh); const v = zh.replace(k, e[LANG === 'en' ? 0 : 1]); if (cur !== v) el.setAttribute(a, v);
-    }
-  }
+  if (root.hasAttribute?.('title') || root.hasAttribute?.('placeholder')) attrEl(root);
+  for (const el of root.querySelectorAll('[placeholder],[title]')) attrEl(el);
 }
 function walk(root) {
   attrs(root); const w = document.createTreeWalker(root, NodeFilter.SHOW_TEXT); let n; const parents = new Set();
@@ -279,6 +318,6 @@ export function domTranslate() {
   if (typeof document === 'undefined') return;
   walk(document.body);
   if (obs) return;
-  obs = new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') { const n = m.target; if (OUT.get(n) === n.nodeValue) continue; if (!n.parentElement?.closest('input,textarea,.no-tr,.lang-switch,.doc')) { ORIG.delete(n); OUT.delete(n); if (JOINED.has(n.parentElement)) fixEl(n.parentElement); else { fix(n); if (n.parentElement?.childNodes.length > 1) fixEl(n.parentElement); } } } else m.addedNodes.forEach((x) => (x.nodeType === 3 ? (!x.parentElement?.closest('input,textarea,.no-tr,.lang-switch,.doc') && fix(x)) : x.nodeType === 1 && walk(x))); } });
-  obs.observe(document.body, { childList: true, subtree: true, characterData: true });
+  obs = new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') { const n = m.target; if (OUT.get(n) === n.nodeValue) continue; if (!n.parentElement?.closest('input,textarea,.no-tr,.lang-switch,.doc')) { ORIG.delete(n); OUT.delete(n); if (JOINED.has(n.parentElement)) fixEl(n.parentElement); else { fix(n); if (n.parentElement?.childNodes.length > 1) fixEl(n.parentElement); } } } else if (m.type === 'attributes') { if (m.target.nodeType === 1) attrEl(m.target); } else m.addedNodes.forEach((x) => (x.nodeType === 3 ? (!x.parentElement?.closest('input,textarea,.no-tr,.lang-switch,.doc') && fix(x)) : x.nodeType === 1 && walk(x))); } });
+  obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder'] });
 }

@@ -261,7 +261,7 @@ export default function App() {
     if (!quiet) toast(`已切换为「${ROLES[r].label}」岗位`);
     setTick((x) => x + 1);
   }, [toast]);
-  const changeLang = (l) => { setLangStore(l); setLangState(l); toast(t('语言') + ' · ' + LANGS.find((x) => x[0] === l)[1]); };
+  const changeLang = (l) => { setLangStore(l); setLangState(l); if (SERVER) call(role, `select app.push_set_lang($1)`, [l]).catch(() => {}); toast(t('语言') + ' · ' + LANGS.find((x) => x[0] === l)[1]); };
   const [arch, setArch] = useState(null);   // 点名字出档案 (全站一个宿主)
   const openArchive = useCallback((a) => setArch(a), []);
   useEffect(() => { archRef.current = arch; }, [arch]);

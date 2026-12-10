@@ -1,4 +1,5 @@
 import { PurchaseTodo } from './Po.jsx';
+import { PushNudge } from '../components/Push.jsx';
 import { FobTodo } from '../components/FobPort.jsx';
 import { CreditTodo } from '../components/CreditReview.jsx';
 import { CountTodo } from './Count.jsx';
@@ -191,6 +192,7 @@ export default function Todo() {
     <>
       <div className="pagehead"><div><div className="eyebrow">Mes tâches</div><h1 tabIndex={0}>我的待办 <Info>当前岗位：{ROLES[role].label}。只有三段：紧急 / 进行中 / 待跟进。下推一步，单子自动出现在下一个人的待办里；做完的自动消失。</Info></h1></div>
         {admin && <div className="row"><button type="button" className="btn sm" onClick={() => setRouteOpen(true)}>⚙ 归谁</button></div>}</div>
+      <PushNudge />
       {!data ? <div className="card"><div className="empty">加载中…</div></div> : <div className="stack" style={{ gap: 12 }}>
         {SEC.map(([k, label, tip]) => (
           <div key={k} className={`card todo-sec todo-${k}`}>

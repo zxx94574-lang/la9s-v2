@@ -8,7 +8,7 @@ import { createPortal } from 'react-dom';
 import { toBlob } from 'html-to-image';
 import { money, qty, dDate, dt, today } from '../lib/format.js';
 import { balanceWords } from '../lib/domain.js';
-import { t } from '../lib/i18n.js';
+import { tIn, getDocLang, setDocLang } from '../lib/i18n.js';
 import { useApp, useData, Info, Assumed } from './ui.jsx';
 import { q } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -21,6 +21,18 @@ const TITLES = { quote: '报价单', pick: '找货单', so: '销售订单', bala
 
 // 122 抬头方案：默认 LA&9S；也可以选 G&S ENT（发货 / 本地税务用途）。G&S 也只放名字 / logo —— 给客户的单据不出现地址、电话
 const BrandCtx = createContext({ brand: 'la9s' });
+// 12-10（Q5 / 321）：客户单据单独选语言（中 / EN / FR，默认法语），不跟界面语言走；预览和复制出来的一样
+const DocLangCtx = createContext(null);
+export function useDocLang() {
+  const [l, setL] = useState(getDocLang);
+  useEffect(() => { const f = () => setL(getDocLang()); window.addEventListener('la9s:doclang', f); return () => window.removeEventListener('la9s:doclang', f); }, []);
+  return l;
+}
+function useT() { const l = useContext(DocLangCtx) || 'fr'; return (zh) => tIn(zh, l); }
+export function DocLangSeg() {
+  const l = useDocLang();
+  return <span className="seg sm" title="发给客户的单据用什么语言（默认法语）">{[['fr', 'FR'], ['en', 'EN'], ['zh', '中']].map(([k, x]) => <button type="button" key={k} className={l === k ? 'on' : ''} onClick={() => setDocLang(k)}>{x}</button>)}</span>;
+}
 function GsMark() {
   const { org } = useApp() || {};
   const { data } = useData(async () => {
@@ -32,6 +44,7 @@ function GsMark() {
   return data.src ? <img src={data.src} alt={data.name} /> : <div className="dh-gs">{data.name}{data.tagline && <small>{data.tagline}</small>}</div>;
 }
 function Head({ kind, name, date, no, biz }) {
+  const t = useT();
   const { brand } = useContext(BrandCtx);
   return (
     <div className="doc-head2">
@@ -41,13 +54,18 @@ function Head({ kind, name, date, no, biz }) {
         <div className="dh-name">{name}</div>
         <div className="dh-date">{date}</div>
         {no && <div className="dh-no">{no}</div>}
-        {biz && <div className="dh-no">业务号 {biz}</div>}
+        {biz && <div className="dh-no">{t('业务号')} {biz}</div>}
       </div>
     </div>
   );
 }
 
-export function DocSheet({ kind, deal, lines, balance, ret }) {
+export function DocSheet(props) {
+  const l = useDocLang();
+  return <DocLangCtx.Provider value={props.lang || l}><DocSheetIn {...props} /></DocLangCtx.Provider>;
+}
+function DocSheetIn({ kind, deal, lines, balance, ret }) {
+  const t = useT();
   if (kind === 'balance') return <BalanceSheet balance={balance} deal={deal} />;
   if (kind === 'return') return <ReturnSheet deal={deal} ret={ret} />;
   const no = { quote: deal.quote_no, pick: deal.pick_no, so: deal.so_no }[kind];
@@ -70,12 +88,12 @@ export function DocSheet({ kind, deal, lines, balance, ret }) {
           <th style={C}>#</th><th>{t('编码')}</th><th>{t('种类')}</th><th>{t('型号')}</th><th>{t('通用性')}</th>
           {kind === 'pick' && <><th>{t('仓库')}</th><th>{t('库位')}</th></>}
           {so && <th style={G}>{t('需求数量')}</th>}
-          <th style={HC}>{kind === 'pick' ? '需求' : so ? t('实际供货数量') : t('数量')}</th>
+          <th style={HC}>{kind === 'pick' ? t('需求') : so ? t('实际供货数量') : t('数量')}</th>
           {kind === 'pick' ? <><th style={C}>{t('预占')}</th><th style={C}>{t('实际供货')}</th></> : <><th style={HR}>{t('单价')} {cur}</th><th style={HR}>{t('金额')} {cur}</th></>}
         </tr></thead>
         <tbody>{rows.map((l, i) => (
           <tr key={l.id}>
-            <td style={C}>{i + 1}</td><td>{l.code || '未建档'}</td><td>{l.category}</td><td><b>{l.model}</b></td><td>{sharedShort(l.shared_models)}</td>
+            <td style={C}>{i + 1}</td><td>{l.code || t('未建档')}</td><td>{t(l.category)}</td><td><b>{l.model}</b></td><td>{sharedShort(l.shared_models)}</td>
             {kind === 'pick' && <><td>{l.warehouse}</td><td><b>{l.bin}</b></td></>}
             {so && <td style={G}>{qty(l.qty_req)}{N(l.qty_req) > N(l.qty_supply) && <div style={{ fontSize: 11, lineHeight: 1.2 }}>{t('本次未供')} {qty(N(l.qty_req) - N(l.qty_supply))}</div>}</td>}
             <td style={HC}>{qty(qf(l))}</td>
@@ -88,13 +106,14 @@ export function DocSheet({ kind, deal, lines, balance, ret }) {
           {kind === 'pick' ? <><td style={C}>{qty(rows.reduce((a, l) => a + N(l.qty_supply), 0))}</td><td /></> : <><td style={H} /><td style={HR}><b>{money(totA, cur)} {cur}</b></td></>}
         </tr></tfoot>
       </table>
-      {kind === 'pick' && <div className="foot">找货人：__________　　照片已上传：□　　主管复核：__________</div>}
+      {kind === 'pick' && <div className="foot">{t('找货人')}：__________　　{t('照片已上传')}：□　　{t('主管复核')}：__________</div>}
     </div>
   );
 }
 
 // 对账单 Balance — portrait for phones (待改 27 / 37): 本单 block, 总账（含本单） block with 当前欠款 the biggest, open orders
 function BalanceSheet({ balance: b, deal }) {
+  const t = useT();
   const cur = b.currency || 'XOF';
   const w = balanceWords(b.balance, cur);
   const open = (b.open || []).filter((o) => !deal || o.deal_id !== deal.id || true);
@@ -107,7 +126,7 @@ function BalanceSheet({ balance: b, deal }) {
       <Head kind="balance" name={b.name} date={today()} />
       {has && (
         <div className="bsec">
-          <div className="bsec-h"><span>{t('本单')}</span><span className="mono">{deal.biz_no}</span><span>出库 {dDate(deal.first_shipped_at || deal.updated_at)}</span></div>
+          <div className="bsec-h"><span>{t('本单')}</span><span className="mono">{deal.biz_no}</span><span>{t('出库')} {dDate(deal.first_shipped_at || deal.updated_at)}</span></div>
           <div className="b3">
             <div><div className="k">{t('应收')}</div><div className="v">{money(rec, cur)}</div></div>
             <div><div className="k">{t(pre > 0 && pre >= N(deal.allocated_amount) ? '预付抵扣' : '实收')}</div><div className="v">{money(deal.allocated_amount, cur)}</div></div>
@@ -115,8 +134,8 @@ function BalanceSheet({ balance: b, deal }) {
           </div>
           <div className="bunit">{t('金额单位')} {cur}</div>
           {/* 242 (Frank 11-11): 从预付款里扣的要写清楚, 不然客户以为这次又付了一笔 */}
-          {N(deal.disc_credit) > 0 && <div className="bpre" style={{ background: '#fff4e0', color: '#7a4b00' }}>收货差异调整：已从本单扣除 <b>{money(deal.disc_credit, cur)} {cur}</b></div>}
-          {pre > 0 && <div className="bpre">本单 <b>{money(pre, cur)}</b> 已从预付款扣除{N(deal.allocated_amount) - pre > 0 ? <>，本次另付 <b>{money(N(deal.allocated_amount) - pre, cur)}</b></> : ''}{w.label === '预付' && w.amount > 0 ? <> · 预付款还剩 <b>{money(w.amount, cur)} {cur}</b></> : ''}</div>}
+          {N(deal.disc_credit) > 0 && <div className="bpre" style={{ background: '#fff4e0', color: '#7a4b00' }}>{t('收货差异调整：已从本单扣除')} <b>{money(deal.disc_credit, cur)} {cur}</b></div>}
+          {pre > 0 && <div className="bpre">{t('本单')} <b>{money(pre, cur)}</b> {t('已从预付款扣除')}{N(deal.allocated_amount) - pre > 0 ? <>，{t('本次另付')} <b>{money(N(deal.allocated_amount) - pre, cur)}</b></> : ''}{w.label === '预付' && w.amount > 0 ? <> · {t('预付款还剩')} <b>{money(w.amount, cur)} {cur}</b></> : ''}</div>}
         </div>
       )}
       <div className="bsec">
@@ -137,16 +156,16 @@ function BalanceSheet({ balance: b, deal }) {
           <div className="k">{t(w.label === '预付' ? '当前客户无欠款，此为预付' : w.label)}</div>
           {w.amount > 0 && <div className="v">{money(w.amount, cur)} <small>{cur}</small></div>}
         </div>
-        {has && <div className="bnote">以上总账已包含本单 {deal.biz_no}（{money(rec, cur)} {cur}）</div>}
-        {N(b.total_writeoff) > 0 && <div className="bnote">其中抹零 / 收货差异调整 {money(b.total_writeoff, cur)} {cur}</div>}
+        {has && <div className="bnote">{t('以上总账已包含本单')} {deal.biz_no}（{money(rec, cur)} {cur}）</div>}
+        {N(b.total_writeoff) > 0 && <div className="bnote">{t('其中抹零 / 收货差异调整')} {money(b.total_writeoff, cur)} {cur}</div>}
       </div>
       {open.length > 0 && (
         <div className="bsec">
           <div className="bsec-h"><span>{t('未结清订单')}</span></div>
           {top.map((o) => (
-            <div key={o.deal_id} className="brow"><span className="mono">{o.kind === 'opening' ? openingText(o.biz_no) : o.biz_no}</span><span>{dDate(o.first_shipped_at) || '历史'}</span><b>{money(o.due, cur)}</b></div>
+            <div key={o.deal_id} className="brow"><span className="mono">{o.kind === 'opening' ? openingText(o.biz_no) : o.biz_no}</span><span>{dDate(o.first_shipped_at) || t('历史')}</span><b>{money(o.due, cur)}</b></div>
           ))}
-          {rest.length > 0 && <div className="brow"><span>其余 {rest.length} 单合计</span><span /><b>{money(rest.reduce((a, o) => a + N(o.due), 0), cur)}</b></div>}
+          {rest.length > 0 && <div className="brow"><span>{t('其余')} {rest.length} {t('单合计')}</span><span /><b>{money(rest.reduce((a, o) => a + N(o.due), 0), cur)}</b></div>}
         </div>
       )}
       <div className="bgen">{t('生成时间')} {dt(new Date())} · LA&9S</div>
@@ -155,17 +174,18 @@ function BalanceSheet({ balance: b, deal }) {
 }
 
 function ReturnSheet({ deal, ret }) {
+  const t = useT();
   const cur = deal.currency;
   return (
     <div className="doc">
       <Head kind="return" name={deal.customer_name} date={dDate(ret.decided_at || ret.requested_at)} no={ret.rt_no} />
-      <div className="rs-sub">原订单 <b className="mono">{deal.so_no || deal.biz_no}</b>{ret.batch_no && <> · 批次 {ret.batch_no}</>} · {ret.statusText}</div>
+      <div className="rs-sub">{t('原订单')} <b className="mono">{deal.so_no || deal.biz_no}</b>{ret.batch_no && <> · {t('批次')} {ret.batch_no}</>} · {t(ret.statusText)}</div>
       <table>
         <thead><tr><th style={C}>#</th><th>{t('编码')}</th><th>{t('种类')}</th><th>{t('型号')}</th><th style={C}>{t('退货数量')}</th><th style={R}>{t('单价')} {cur}</th><th style={R}>{t('金额')} {cur}</th></tr></thead>
         <tbody>{ret.lines.map((x, i) => (
-          <tr key={x.id}><td style={C}>{i + 1}</td><td>{x.code}</td><td>{x.category}</td><td><b>{x.model}</b></td><td style={C}>{qty(x.qty)}</td>
+          <tr key={x.id}><td style={C}>{i + 1}</td><td>{x.code}</td><td>{t(x.category)}</td><td><b>{x.model}</b></td><td style={C}>{qty(x.qty)}</td>
             <td style={R}>{money(x.unit_price, cur)}</td><td style={R}>{money(N(x.qty) * N(x.unit_price), cur)}</td></tr>))}</tbody>
-        <tfoot><tr><td colSpan={4}>合计</td><td style={C}>{qty(ret.lines.reduce((a, x) => a + N(x.qty), 0))} 件</td><td /><td style={R}>{money(ret.amount, cur)} {cur}</td></tr></tfoot>
+        <tfoot><tr><td colSpan={4}>{t('合计')}</td><td style={C}>{qty(ret.lines.reduce((a, x) => a + N(x.qty), 0))} {t('件')}</td><td /><td style={R}>{money(ret.amount, cur)} {cur}</td></tr></tfoot>
       </table>
       {/* 11-09 Frank 第 21 条: 图表化 —— 本单 应收 → 退货 → 新应收; 总账 退货前 → 退货后 (最终对的是总欠款) */}
       <div className="rs-charts">
@@ -176,7 +196,7 @@ function ReturnSheet({ deal, ret }) {
         <div className="rs-chart">
           <div className="k">{t('客户总账')}（{t('退货前')} → {t('退货后')}）</div>
           <Bars cur={cur} rows={[['退货前', ret.balBefore, 'g'], ['本次退货', -ret.amount, 'r'], ['退货后', ret.balAfter, 'b']]} words />
-          <div className="rs-final">{balanceWords(ret.balAfter, cur).text}</div>
+          <div className="rs-final">{t(balanceWords(ret.balAfter, cur).text)}</div>
         </div>
       </div>
       {ret.received_at && <div className="rs-sub" style={{ marginTop: 8 }}>{t('收到退货')} {dt(ret.received_at)}{ret.reconciled_at ? ` · ${t('对账完成')} ${dt(ret.reconciled_at)}` : ''}</div>}
@@ -185,43 +205,45 @@ function ReturnSheet({ deal, ret }) {
 }
 // 简单横条: 按绝对值比例画, 负数 (退货) 画红
 function Bars({ rows, cur, words }) {
+  const t = useT();
   const max = Math.max(1, ...rows.map(([, v]) => Math.abs(N(v))));
   return (
     <div className="bars">{rows.map(([l, v, c]) => (
       <div key={l} className="bar-row">
-        <span className="bar-l">{l}</span>
+        <span className="bar-l">{t(l)}</span>
         <span className="bar-t"><span className={`bar ${c}`} style={{ width: `${Math.max(2, Math.abs(N(v)) / max * 100)}%` }} /></span>
-        <span className="bar-v">{v < 0 ? '−' : ''}{words && v >= 0 && Math.abs(N(v)) > 0 && l !== '本次退货' ? (N(v) > 0 ? '欠 ' : '预付 ') : ''}{money(Math.abs(N(v)), cur)}</span>
+        <span className="bar-v">{v < 0 ? '−' : ''}{words && v >= 0 && Math.abs(N(v)) > 0 && l !== '本次退货' ? (N(v) > 0 ? t('欠') + ' ' : t('预付') + ' ') : ''}{money(Math.abs(N(v)), cur)}</span>
       </div>))}</div>
   );
 }
 
 // plain text version for WhatsApp: paste and send, no screenshot (Frank 10-29)
-export function docText({ kind, deal, lines, balance, ret }) {
+export function docText({ kind, deal, lines, balance, ret }, lang = getDocLang()) {
+  const t = (zh) => tIn(zh, lang);
   const cur = deal?.currency || balance?.currency || 'XOF';
   const m = (v) => `${money(v, cur)} ${cur}`;
   if (kind === 'balance') {
     const b = balance, w = balanceWords(b.balance, cur);
-    const out = [`*${TITLES.balance}* · ${b.name} · ${today()}`];
-    if (deal && N(deal.shipped_amount) > 0) out.push(`本单 ${deal.biz_no}：应收 ${m(N(deal.shipped_amount) - N(deal.returned_amount))} / 实收 ${m(deal.allocated_amount)} / 待付 ${N(deal.due) > 0 ? m(deal.due) : t('已付清')}`);
-    out.push(`累计购买 ${m(b.total_sold)} / 累计已付 ${m(b.total_paid)} / 累计退货 ${m(b.total_returned)}`);
-    out.push(`*${w.text}*`);
-    (b.open || []).slice(0, 5).forEach((o) => out.push(`· ${o.kind === 'opening' ? openingText(o.biz_no) : o.biz_no}  ${dDate(o.first_shipped_at) || ''}  未付 ${m(o.due)}`));
+    const out = [`*${t(TITLES.balance)}* · ${b.name} · ${today()}`];
+    if (deal && N(deal.shipped_amount) > 0) out.push(`${t('本单')} ${deal.biz_no} : ${t('应收')} ${m(N(deal.shipped_amount) - N(deal.returned_amount))} / ${t('实收')} ${m(deal.allocated_amount)} / ${t('待付')} ${N(deal.due) > 0 ? m(deal.due) : t('已付清')}`);
+    out.push(`${t('累计购买')} ${m(b.total_sold)} / ${t('累计已付')} ${m(b.total_paid)} / ${t('累计退货')} ${m(b.total_returned)}`);
+    out.push(`*${t(w.text)}*`);
+    (b.open || []).slice(0, 5).forEach((o) => out.push(`· ${o.kind === 'opening' ? openingText(o.biz_no) : o.biz_no}  ${dDate(o.first_shipped_at) || ''}  ${t('未付')} ${m(o.due)}`));
     return out.join('\n');
   }
   if (kind === 'return') {
-    return [`*${TITLES.return}* ${ret.rt_no} · ${deal.customer_name}`, ...ret.lines.map((x, i) => `${i + 1}. ${x.model} ${x.category} × ${x.qty} @ ${money(x.unit_price, cur)} = ${money(N(x.qty) * N(x.unit_price), cur)}`),
-      `合计 ${m(ret.amount)}`, `客户总账：${balanceWords(ret.balAfter, cur).text}`].join('\n');
+    return [`*${t(TITLES.return)}* ${ret.rt_no} · ${deal.customer_name}`, ...ret.lines.map((x, i) => `${i + 1}. ${x.model} ${t(x.category)} × ${x.qty} @ ${money(x.unit_price, cur)} = ${money(N(x.qty) * N(x.unit_price), cur)}`),
+      `${t('合计')} ${m(ret.amount)}`, `${t('客户总账')} : ${t(balanceWords(ret.balAfter, cur).text)}`].join('\n');
   }
   const qf = (l) => (kind === 'so' ? l.qty_supply : l.qty_req);
   const rows = lines.filter((l) => (kind === 'so' ? N(l.qty_supply) > 0 : true));
   const no = { quote: deal.quote_no, pick: deal.pick_no, so: deal.so_no }[kind];
-  const out = [`*${TITLES[kind]}* ${no || ''} · ${deal.customer_name} · ${dDate(deal.updated_at || deal.created_at)}`];
+  const out = [`*${t(TITLES[kind])}* ${no || ''} · ${deal.customer_name} · ${dDate(deal.updated_at || deal.created_at)}`];
   rows.forEach((l, i) => out.push(kind === 'pick'
-    ? `${i + 1}. ${l.code || ''} ${l.model} ${l.category} × ${qty(qf(l))}  [${l.warehouse || ''} ${l.bin || ''}]`
-    : `${i + 1}. ${l.model} ${l.category} × ${qty(qf(l))} @ ${money(l.unit_price, cur)} = ${money(N(qf(l)) * N(l.unit_price), cur)}${kind === 'so' && N(l.qty_req) > N(l.qty_supply) ? `（要 ${qty(l.qty_req)}，本次未供 ${qty(N(l.qty_req) - N(l.qty_supply))}）` : ''}`));
+    ? `${i + 1}. ${l.code || ''} ${l.model} ${t(l.category)} × ${qty(qf(l))}  [${l.warehouse || ''} ${l.bin || ''}]`
+    : `${i + 1}. ${l.model} ${t(l.category)} × ${qty(qf(l))} @ ${money(l.unit_price, cur)} = ${money(N(qf(l)) * N(l.unit_price), cur)}${kind === 'so' && N(l.qty_req) > N(l.qty_supply) ? `（${t('要')} ${qty(l.qty_req)}，${t('本次未供')} ${qty(N(l.qty_req) - N(l.qty_supply))}）` : ''}`));
   const totQ = rows.reduce((a, l) => a + N(qf(l)), 0), totA = rows.reduce((a, l) => a + N(qf(l)) * N(l.unit_price), 0);
-  out.push(kind === 'pick' ? `合计 ${qty(totQ)} 件` : `*合计 ${qty(totQ)} 件 · ${m(totA)}*`);
+  out.push(kind === 'pick' ? `${t('合计')} ${qty(totQ)} ${t('件')}` : `*${t('合计')} ${qty(totQ)} ${t('件')} · ${m(totA)}*`);
   return out.join('\n');
 }
 export async function copyText(text) {
@@ -253,6 +275,7 @@ export function DocActions({ kind, deal, lines, balance, ret, printLabel = '打�
   return (
     <>
       {staff && <span className="seg sm" title="单据抬头：默认 LA&9S；发货 / 本地税务用途选 G&S（只放名字和 logo，不放地址电话）">{[['la9s', 'LA&9S'], ['gs', 'G&S']].map(([k, l]) => <button type="button" key={k} className={brand === k ? 'on' : ''} onClick={() => setBrand(k)}>{l}</button>)}</span>}
+      {staff && <DocLangSeg />}
       {!hideCopy && <button type="button" className="btn primary" onClick={copy}>⧉ {copyLabel}</button>}
       {!hideText && <button type="button" className="btn" title="复制成一段文字，在 WhatsApp 直接粘贴发送" onClick={async () => toast((await copyText(docText({ kind, deal, lines, balance, ret }))) ? '文字已复制，到 WhatsApp 直接粘贴' : '浏览器不允许复制', 'ok')}>✎ 复制文字</button>}
       {!hidePrint && <button type="button" className={`btn ${primary === 'print' ? 'dark' : ''}`} onClick={print}>🖨 {printLabel}</button>}

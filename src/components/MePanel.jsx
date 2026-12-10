@@ -7,6 +7,7 @@ import { HolderExpenseModal } from './HolderLedger.jsx';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { DevicesPanel } from './Devices.jsx';
+import { PushLine } from './Push.jsx';
 import { q, call, SERVER, serverMe, customerSession, setCustomerSession, myUid } from '../db/client.js';
 import { USERS } from '../db/bootstrap.js';
 import { useApp, useData, Drawer, Modal, Choice } from './ui.jsx';
@@ -225,6 +226,7 @@ export default function MePanel({ onClose, onSystem, lang, changeLang, homeOpts,
             <div className="me-line"><span>语言</span><div className="seg sm">{LANGS.map(([k, l]) => <button type="button" key={k} className={lang === k ? 'on' : ''} onClick={() => changeLang(k)}>{l}</button>)}</div></div>
             {homeOpts.length > 1 && <div className="me-line"><span>首页先看</span><Choice flat={false} size="sm" value={homePref} options={homeOpts} onChange={setHomePref} /></div>}
             <div className="me-line"><span>提醒声音</span><div className="seg sm">{[[true, '开'], [false, '关']].map(([v, l]) => <button type="button" key={l} className={sound === v ? 'on' : ''} onClick={() => { setSound(v); try { localStorage.setItem('la9s.sound', v ? 'on' : 'off'); } catch { /* */ } }}>{l}</button>)}</div></div>
+            <PushLine />
           </div>
           {myRoles.length > 1 && <div className="me-card me-wide"><div className="me-card-h">我的岗位 <span className="muted small">你这个账号有几个岗位</span></div>
             <Choice flat={false} value={role} options={[...myRoles].sort((a, b) => rankOf(a) - rankOf(b)).map((r) => [r, t(ROLES[r].label)])} onChange={(r) => { setRole(r); onClose(); }} /></div>}
