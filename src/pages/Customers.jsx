@@ -61,6 +61,15 @@ export default function Customers() {
   // 格子里直接改 (Frank 11-07): 中方 / 主管改名称、负责人、电话、城市、地址、归属; 档位只中方
   const canEdit = hasAny(role, ['admin', 'manager', 'sales_manager']);
   const saveCell = async (c, k, v, meta) => { try { await call(role, `select app.edit_customer_info($1,$2)`, [c.id, JSON.stringify({ [k]: v })]); if (!meta?.batch || meta.last) { toast(meta?.batch ? `已保存 ${meta.total} 格` : '已保存'); refresh(); } } catch (e) { toast(friendlyError(e), 'err'); } };
+  // 账期 / 欠款上限在格子里改：只中方；另一个值、协议、归属照原样带回去（set_customer_terms 是整组写）
+  const saveTerms = async (c, ch, meta) => {
+    const num = (x) => { const t = String(x ?? '').replace(/[,\s]/g, ''); if (t === '') return null; const n = Number(t); return Number.isFinite(n) && n >= 0 ? Math.round(n) : NaN; };
+    const days = 'days' in ch ? num(ch.days) : (c.credit_days ?? null); const limit = 'limit' in ch ? num(ch.limit) : (c.credit_limit != null ? Number(c.credit_limit) : null);
+    if (Number.isNaN(days) || Number.isNaN(limit)) return toast('只能填数字', 'err');
+    try { await call(role, `select app.set_customer_terms($1,$2,$3,$4,$5)`, [c.id, limit, days === 0 ? null : days, !!c.has_agreement, c.owner_employee_id || null]);
+      if (!meta?.batch || meta.last) { toast(meta?.batch ? `已保存 ${meta.total} 格` : `${c.name}：${days ? `账期 ${days} 天` : '没设账期'} · ${limit != null ? `上限 ${money(limit)}` : '没设上限'}${!days && limit == null ? '（现金客户）' : ''}`); refresh(); } }
+    catch (e) { toast(friendlyError(e), 'err'); }
+  };
   const txt = (k) => (c) => (canEdit ? { type: 'text', value: c[k] || '', onChange: (v, m) => saveCell(c, k, v, m) } : null);
   // 单选列: 选项来自「选项设置」; 现值不在列表里也保留显示
   const sel = (k, list) => (c) => (canEdit ? { type: 'select', value: c[k] || '', options: selOpts(list, c[k]), onChange: (v, m) => saveCell(c, k, v, m) } : null);
@@ -107,6 +116,17 @@ export default function Customers() {
     { key: 'tier', label: '档位', w: 130, value: (c) => (c.status === 'prospect' ? '潜客' : TIERS[c.tier]),
       edit: (c) => (role === 'admin' && c.status === 'active' ? { type: 'select', value: c.tier || '', options: Object.entries(TIERS), onChange: (v, m) => saveCell(c, 'tier', v, m) } : null),
       render: (c) => (c.status === 'prospect' ? <Pill tone="gray">潜客</Pill> : <TierPill tier={c.tier} />) },
+    // 12-10 Frank：档位后面紧跟 账期 / 欠款上限 / 欠款 / 账龄，他自己按列筛（例：账期 = 现金 且 欠款 > 0）、直接在格子里设
+    ...(price ? [
+      { key: 'credit_days', label: '账期', w: 100, value: (c) => (Number(c.credit_days) > 0 ? `${c.credit_days} 天` : isCashCust(c) ? '现金' : '没设账期'),
+        render: (c) => (Number(c.credit_days) > 0 ? `${c.credit_days} 天` : isCashCust(c) ? <Pill tone="gray">现金</Pill> : <span className="muted">没设账期</span>),
+        edit: (c) => (role === 'admin' && c.status === 'active' ? { type: 'number', value: Number(c.credit_days) > 0 ? String(c.credit_days) : '', display: Number(c.credit_days) > 0 ? `${c.credit_days} 天` : undefined, placeholder: isCashCust(c) ? '现金' : '没设账期', title: '填天数；空着 = 没设账期', onChange: (v, m) => saveTerms(c, { days: v }, m) } : null) },
+      { key: 'credit_limit', label: '欠款上限 XOF', w: 120, type: 'money', value: (c) => (c.credit_limit != null ? Number(c.credit_limit) : null), render: (c) => (c.credit_limit != null ? money(c.credit_limit) : ''),
+        edit: (c) => (role === 'admin' && c.status === 'active' ? { type: 'number', value: c.credit_limit != null ? String(Number(c.credit_limit)) : '', placeholder: '没设', title: '空着 = 没设上限', onChange: (v, m) => saveTerms(c, { limit: v }, m) } : null) },
+      { key: 'balance', label: '欠款 XOF', w: 110, type: 'money', value: (c) => Number(c.balance || 0), render: (c) => (Number(c.balance) ? money(c.balance) : '—') },
+      { key: 'oldest_days', label: '账龄（最老 天）', w: 120, type: 'number', value: (c) => (Number(c.balance) > 0 && c.oldest_days != null ? Number(c.oldest_days) : null),
+        render: (c) => (!(Number(c.balance) > 0) || c.oldest_days == null ? '' : creditWarn(c).length && (c.over_days || isCashCust(c)) ? <Pill tone="red">{c.oldest_days} 天</Pill> : `${c.oldest_days} 天`) },
+    ] : []),
     { key: 'owner', label: '归属', w: 120, value: (c) => c.owner || (c.former_owner ? '待认领' : ''), render: (c) => (c.owner || (c.former_owner ? <span title={`原来归 ${c.former_owner}`}><Pill tone="amber">待认领</Pill></span> : <span className="muted">（无归属）</span>)),
       edit: (c) => (canEdit ? { type: 'select', value: c.owner_employee_id || '', options: [['', '（无归属）'], ...data.emps.map((e) => [e.id, e.short_name])], onChange: (v, m) => saveCell(c, 'owner_employee_id', v, m) } : null) },
     ...(role === 'admin' ? [{ key: 'acc', label: '下单账号', w: 150, value: (c) => (c.acc ? `${ACC[c.acc.status][0]} ${c.acc.login}` : '没开账号'),
@@ -118,8 +138,7 @@ export default function Customers() {
       } }) }] : []),
     ...(price ? [{ key: 'share_amt', label: `订单占比（${SHARE_RANGES.find((x) => x[0] === shareK)[1]}）`, w: 130, type: 'number', value: (c) => (share[c.id] ? Number(share[c.id].amt_share) * 100 : null), render: (c) => (share[c.id] ? <b>{(Number(share[c.id].amt_share) * 100).toFixed(1)}%</b> : '') },
       { key: 'share_qty', label: '片数占比', w: 90, type: 'number', value: (c) => (share[c.id] ? Number(share[c.id].qty_share) * 100 : null), render: (c) => (share[c.id] ? `${(Number(share[c.id].qty_share) * 100).toFixed(1)}%` : '') }] : []),
-    ...(price ? [{ key: 'balance', label: '欠款 XOF', w: 110, value: (c) => Number(c.balance || 0), render: (c) => (Number(c.balance) ? money(c.balance) : '—') },
-      { key: 'warn', label: '预警', w: 170, value: (c) => creditWarn(c).join(' / '),
+    ...(price ? [{ key: 'warn', label: '预警', w: 170, value: (c) => creditWarn(c).join(' / '),
         render: (c) => { const w = creditWarn(c); return w.length ? <span className="row" style={{ gap: 4 }}>{w.map((x) => <Pill key={x} tone="red">{x}</Pill>)}{c.has_agreement && <Pill tone="gray">有协议</Pill>}</span> : c.has_agreement ? <Pill tone="gray">有协议</Pill> : ''; } }] : []),
     ...(price ? [{ key: 'block_on_debt', label: '有欠款不出货', type: 'text', w: 110, value: (c) => (c.block_on_debt ? '是' : ''),
       edit: (c) => (role === 'admin' ? { type: 'select', value: c.block_on_debt ? '1' : '', options: [['', '否（只提醒）'], ['1', '是（报价审批 + 出库拦）']],
@@ -138,8 +157,7 @@ export default function Customers() {
       </div>
       <div className="card">
         <div className="tabs">{tabs.filter(([k]) => (price || !['warn', 'byowner'].includes(k)) && k !== 'opts').map(([k, l]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => { if (tab === 'opts') window.dispatchEvent(new CustomEvent('la9s:hubopt', { detail: { page: 'customers', on: false } })); setTab(k); }}>{l} {!['byowner', 'opts'].includes(k) && <span className="muted small">{n(k)}</span>}</button>)}<TabOrderGear k="customers" items={tabs} title="调客户档案的页签顺序" /></div>
-        {tab === 'byowner' ? <ByOwner /> : tab === 'opts' ? <div className="card-b"><OptionBoard home="customers" /><div className="small muted" style={{ marginTop: 8 }}>城市、联系人身份几块都用，放在「选项设置 → 通用」。</div></div> : <Grid id="customers2" table="customers" pin="name" columns={cols} rows={rows} onRowClick={(c) => setOpen(c.id)} empty="这一类没有客户" tools={seesPrice(role) ? <><span className="small muted">订单占比看</span><Choice size="sm" flat={false} width={120} value={shareK} onChange={setShareK} options={SHARE_RANGES} /><ShareNote /></> : null}
-          tools={canEdit ? <Info>点一下选格子，再点一下改，改完自动保存；行号旁 ↗ 打开客户抽屉。城市 / 店铺类型 / 跟进状态等选项在「选项设置」里加，表头漏斗按它筛。</Info> : null} />}
+        {tab === 'byowner' ? <ByOwner /> : tab === 'opts' ? <div className="card-b"><OptionBoard home="customers" /><div className="small muted" style={{ marginTop: 8 }}>城市、联系人身份几块都用，放在「选项设置 → 通用」。</div></div> : <Grid id="customers2" table="customers" pin="name" columns={cols} rows={rows} onRowClick={(c) => setOpen(c.id)} empty="这一类没有客户" tools={<>{seesPrice(role) && <><span className="small muted">订单占比看</span><Choice size="sm" flat={false} width={120} value={shareK} onChange={setShareK} options={SHARE_RANGES} /><ShareNote /></>}{canEdit && <Info>点一下选格子，再点一下改，改完自动保存；行号旁 ↗ 打开客户抽屉。城市 / 店铺类型 / 跟进状态等选项在「选项设置」里加，表头漏斗按它筛。账期 / 欠款上限只有中方能改：填数字就是设了，清空 = 没设；两个都空 = 现金客户。</Info>}</>} />}
       </div>
       {open && <CustomerDrawer id={open} onClose={() => setOpen(null)} />}
       {newP && <ProspectModal onClose={() => setNewP(false)} onDone={(c) => setOpen(c.id)} />}
