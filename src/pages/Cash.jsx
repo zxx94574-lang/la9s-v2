@@ -154,7 +154,7 @@ export default function Cash() {
         <MoreMenu size="" label="更多 ▾" items={[reg && notice && ['客户说付了', () => setModal({ t: 'notice' })], reg && ['导入流水', () => setModal({ t: 'import' })],
           role === 'admin' && ['退款给客户', () => setModal({ t: 'refund' })], dec && ['账户设置', () => setModal({ t: 'account' })]]} />
       </div>}
-      <MetricStrip ids={['cash.pending', 'pay.days']} from={P.from} to={P.to} />
+      <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['cash.pending', 'pay.days']} from={P.from} to={P.to} />
       {data.acc.length === 0 && <div className="card card-b muted">还没有账户。中方点「账户设置」先建。</div>}
       {/* 414 (Frank 11-18): 自有账户 / 公户分两块; 卡片可以拖动换位置 (只中方, 顺序全公司一样); 待核对的收款在卡片上看得见 */}
       <div className="acc-blocks">

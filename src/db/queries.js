@@ -374,7 +374,7 @@ order by at desc`;
 
 export const hotlineCalls = `
 select h.id, h.at, h.line, h.channel, h.result, h.note, h.next_follow_on, h.customer_id, c.code, c.temp_code, c.name, c.city, c.phone,
-  e.short_name as staff
+  e.short_name as staff, h.staff_employee_id as staff_id
 from app.hotline_calls h join app.customers c on c.id = h.customer_id left join app.employees e on e.id = h.staff_employee_id
 where h.org_id = $1 and h.at::date between $2::date and $3::date
 order by h.at desc`;

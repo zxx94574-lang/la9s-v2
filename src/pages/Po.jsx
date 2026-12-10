@@ -195,7 +195,7 @@ export default function PoPage() {
         {purp && <span className="ask-chip">{purp === 'fob' ? 'FOB' : '本地备货'}<button type="button" aria-label="去掉" onClick={() => setPurp('')}>×</button></span>}
         <span className="small muted">{rows.length} 张</span><span className="grow" />
         <button type="button" className="btn sm" onClick={() => { P.setPeriod('all'); setF('all'); setPurp(''); setFromAsk(false); }}>清除全部筛选</button></div>}
-      <MetricStrip tag="本月" ids={['po.late']} from={periodRange('month')[0]} to={periodRange('month')[1]} />
+      <MetricStrip tag="现在" ids={['po.late']} from={periodRange('month')[0]} to={periodRange('month')[1]} />
       <div className="card">
         <div className="card-h" style={{ justifyContent: 'flex-end' }}><div className="seg"><button type="button" className={view === 'po' ? 'on' : ''} onClick={() => setView('po')}>按订单看</button><button type="button" className={view === 'line' ? 'on' : ''} onClick={() => setView('line')}>按明细看</button></div></div>
         {view === 'line' ? <Grid id="po-lines" columns={lineCols} rows={(detail || []).filter((l) => ids.has(l.po_id))} empty={detail ? '没有明细' : '加载中…'}

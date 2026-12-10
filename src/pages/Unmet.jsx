@@ -1,7 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { q } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Info } from '../components/ui.jsx';
+import { useApp, useData, Info, usePeriod, PeriodBar } from '../components/ui.jsx';
 import { can } from '../lib/domain.js';
 import Grid from '../components/Grid.jsx';
 import { qty, dDate } from '../lib/format.js';
@@ -12,7 +12,10 @@ export default function Unmet() {
   const { org, go, role } = useApp();
   const { data } = useData(() => q(Q.unmet, [org]), [org]);
   const [kind, setKind] = useState('wants');
-  const rows = (data || []).filter((r) => r.kind === kind);
+  // 607（Frank 12-10）：能看某个月缺了什么（默认全部，按记下来的日期筛）
+  const P = usePeriod('unmet', 'all');
+  const inP = (r) => { const t = new Date(r.created_at); const d = Number.isNaN(+t) ? '' : `${t.getFullYear()}-${String(t.getMonth() + 1).padStart(2, '0')}-${String(t.getDate()).padStart(2, '0')}`; return P.period === 'all' || (d >= P.from && d <= P.to); };
+  const rows = (data || []).filter((r) => r.kind === kind && inP(r));
   // 汇总：同种类+型号合并，作为备货依据
   const summary = useMemo(() => {
     const m = new Map();
@@ -38,11 +41,12 @@ export default function Unmet() {
         <div className="sub">两类分开统计：客户要了但我们没建档的型号；有货但不够（要 100 给 60 的 40）。每一条都留底：哪天、哪个客户（游客也记）、哪个销售员、从哪里来的，是备货的依据。</div></div>
         <div className="seg">
           <button type="button" className={kind === 'wants' ? 'on' : ''} onClick={() => setKind('wants')}>想要 · 到货分配</button>
-          <button type="button" className={kind === 'no_code' ? 'on' : ''} onClick={() => setKind('no_code')}>没建档的型号 {data && `(${data.filter((r) => r.kind === 'no_code').length})`}</button>
-          <button type="button" className={kind === 'short' ? 'on' : ''} onClick={() => setKind('short')}>有货但不够 {data && `(${data.filter((r) => r.kind === 'short').length})`}</button>
+          <button type="button" className={kind === 'no_code' ? 'on' : ''} onClick={() => setKind('no_code')}>没建档的型号 {data && `(${data.filter((r) => r.kind === 'no_code' && inP(r)).length})`}</button>
+          <button type="button" className={kind === 'short' ? 'on' : ''} onClick={() => setKind('short')}>有货但不够 {data && `(${data.filter((r) => r.kind === 'short' && inP(r)).length})`}</button>
         </div>
       </div>
       {kind === 'wants' ? <WantsBoard /> : <>
+      <PeriodBar p={P} all />
       <div className="card">
         <div className="card-h"><h2>按型号汇总 {canPr && <Info>要补货：点右边「全部带进备货申请」，或在某一行上点「带进备货申请」。会打开一张新的备货申请，数量先填缺口数，你核对、改数量、删掉不要的，再提交。提交前什么都不会发生。</Info>}</h2>
           {canPr && summary.length > 0 && <button type="button" className="btn sm primary" onClick={() => toPr(summary)}>全部带进备货申请（{summary.length} 个型号）</button>}</div>

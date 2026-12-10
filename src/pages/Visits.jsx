@@ -21,6 +21,17 @@ import { can } from '../lib/domain.js';
 import { dDate, dt, friendlyError } from '../lib/format.js';
 import { MetricStrip } from '../components/Metric.jsx';
 
+// 607（Frank 12-10）：按人看 —— 每个销售这段时间拜访几次、几次下单 / 要报价、转化率；点名字只看他的
+function peopleOf(data, pick, onPick) {
+  const m = new Map();
+  for (const r of data) { const id = r.employee_id || ''; const x = m.get(id) || { id, name: r.staff || '没挂人', n: 0, order: 0, quote: 0, cust: new Set(), inq: 0 }; x.n++; if (r.result === 'order') x.order++; if (r.result === 'quote') x.quote++; if (r.inquiry_id) x.inq++; x.cust.add(r.customer_id); m.set(id, x); }
+  const rows = [...m.values()].map((x) => ({ ...x, cust: x.cust.size, rate: x.n ? `${Math.round(((x.order + x.quote) / x.n) * 100)}%` : '—' })).sort((a, b) => b.n - a.n);
+  const T = { n: data.length, order: data.filter((r) => r.result === 'order').length, quote: data.filter((r) => r.result === 'quote').length, inq: data.filter((r) => r.inquiry_id).length };
+  return { title: '按人看', pick, onPick, rows,
+    cols: [{ key: 'name', label: '谁', w: 140 }, { key: 'n', label: '拜访', w: 70, type: 'number' }, { key: 'cust', label: '见了几家', w: 80, type: 'number' }, { key: 'order', label: '下单', w: 70, type: 'number' }, { key: 'quote', label: '要报价', w: 70, type: 'number' }, { key: 'inq', label: '建了询单', w: 80, type: 'number' }, { key: 'rate', label: '转化率', w: 80 }],
+    foot: { name: `${rows.length} 人合计`, n: T.n, order: T.order, quote: T.quote, inq: T.inq, rate: T.n ? `${Math.round(((T.order + T.quote) / T.n) * 100)}%` : '—' } };
+}
+
 export default function Visits() {
   const { org, role } = useApp();
   const P = usePeriod('visits'); const range = [P.from, P.to];
@@ -53,7 +64,7 @@ export default function Visits() {
         <div className="sub">每次上门填一张：门店照片必拍，客户要货就当场填型号数量，同时建询单。每个人只看到自己的拜访，主管看手下的。</div></div>
         <PeriodBar p={P}>{can(role, 'prospect') && <button type="button" className="btn primary" onClick={() => setForm(true)}>＋ 记一次拜访</button>}</PeriodBar>
       </div>
-      <MetricStrip ids={['visit.conv', 'visit.n']} from={P.from} to={P.to} emp={emp || null} />
+      <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['visit.conv', 'visit.n']} from={P.from} to={P.to} emp={emp || null} people={staffs.length > 1 ? peopleOf(data, emp, setEmp) : null} />
       <div className="card">
         <Grid id="visits" table="visits" columns={cols} rows={rows} onRowClick={(r) => setOpen(r.customer_id)} empty="这段时间没有拜访记录"
           tools={<>{staffs.length > 1 && <Choice size="sm" flat={false} width={150} value={emp} onChange={setEmp} options={[['', '所有人'], ...staffs]} />}<span className="small muted">{rows.length} 次拜访 · {new Set(rows.map((r) => r.customer_id)).size} 家店</span></>} />

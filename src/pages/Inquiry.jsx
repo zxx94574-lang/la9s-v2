@@ -13,7 +13,7 @@ import { RuleGear } from '../components/Rules.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Pill, Modal, Info, Assumed, DatePicker, Shared, TierPill, Choice, copyToClipboard } from '../components/ui.jsx';
+import { useApp, useData, Pill, Modal, Info, Assumed, DatePicker, Shared, TierPill, Choice, copyToClipboard, usePeriod, PeriodBar } from '../components/ui.jsx';
 import { AvailPill } from '../components/DocPeek.jsx';
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';
@@ -29,7 +29,7 @@ import { MetricStrip } from '../components/Metric.jsx';
 import { useWip, WipBar } from '../components/Wip.jsx';
 import { WantLines, inqText, CopyInq } from '../components/WantLines.jsx';
 import { VisitModal } from './Visits.jsx';
-import { periodRange } from '../lib/format.js';
+import { workMinutes } from '../lib/worktime.js';
 
 export const INQ_STATUS = { new: ['新询单', 'red'], contacted: ['已联系', 'amber'], quoted: ['已报价', 'blue'], converted: ['已转订单', 'green'], lost: ['没成交', 'gray'], invalid: ['无效', 'gray'] };
 export const INQ_SOURCE = { guest: ['游客', 'amber'], customer: ['客户账号', 'blue'], staff: ['员工', 'gray'] };
@@ -42,7 +42,8 @@ export const inqListSql = `
 select i.*, c.name as customer_name, c.code, c.temp_code, c.tier, c.tier_confirmed_at, c.tier_wanted, c.status as cust_status, e.short_name as owner_name, d.biz_no, d.status as deal_status,
   (select coalesce(m.employee_id::text, '') from app.members m where m.user_id = i.created_by and m.org_id = i.org_id limit 1) as creator_emp
 from app.inquiries i left join app.customers c on c.id = i.customer_id left join app.employees e on e.id = i.owner_employee_id left join app.deals d on d.id = i.deal_id
-where i.org_id = $1 order by i.created_at desc limit 500`;
+where i.org_id = $1 and ((i.created_at >= $2::date and i.created_at < ($3::date + 1)) or i.status in ('new', 'contacted') or (i.push_req_at is not null and i.push_dec_at is null))
+order by i.created_at desc`;   // 607：按时间段取（没处理的不管哪天都带上，页签上的数要它们），不再只取最近 500 张
 const whoOf = (i) => (i.customer_id ? i.customer_name : `${i.guest_info?.contact || ''}${i.guest_info?.shop ? ` · ${i.guest_info.shop}` : ''}`);
 const pendingOf = (i) => !!i.push_req_at && !i.push_dec_at;   // 0161：在等审批（Wholesale / S 新客户）
 // 客户档位定了没（老客户 / 员工选的 Repair、Retail / 批过）
@@ -85,12 +86,18 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
   const [inv, setInv] = useState(null); const [visitFor, setVisitFor] = useState(null);
   const [newP, setNewP] = useState(false); const [done, setDone] = useState(null);
   const [conv, setConv] = useState(null); const [lost, setLost] = useState(null); const [mineOnly, setMineOnly] = useState(role === 'sales');
-  const { data } = useData(async () => {
-    const [customers, cat, categories, list, [me]] = await Promise.all([q(Q.customers, [org]), call(role, `select * from app.inquiry_catalog($1) order by cat_sort, model`, [org]), q(Q.categories, [org]),
-      q(inqListSql, [org]), call(role, `select app.current_employee($1) as id, (select coalesce(short_name, full_name) from app.employees where id = app.current_employee($1)) as name, app.gate_can($1, 'quote') as can_q`, [org]).catch(() => [{}])]);
+  // 607（Frank 12-10）：单独打开也有日期条（默认本月）；嵌在订单总览里跟那边的时间段
+  const P = usePeriod('inquiry');
+  const f0 = embedded ? from : P.from; const t0 = embedded ? to : P.to;
+  const [who, setWho] = useState('');   // 按人看：点了人名只看他的
+  const { data: list } = useData(() => q(inqListSql, [org, f0 || '2000-01-01', t0 || '2999-12-31']), [org, f0, t0, tick]);
+  const { data: base } = useData(async () => {
+    const [customers, cat, categories, [me]] = await Promise.all([q(Q.customers, [org]), call(role, `select * from app.inquiry_catalog($1) order by cat_sort, model`, [org]), q(Q.categories, [org]),
+      call(role, `select app.current_employee($1) as id, (select coalesce(short_name, full_name) from app.employees where id = app.current_employee($1)) as name, app.gate_can($1, 'quote') as can_q`, [org]).catch(() => [{}])]);
     const catalog = cat.map((p) => ({ ...p, stock: [{ on_hand: N(p.avail), reserved: 0 }], prices: {}, shared_models: p.shared_models || [] }));
-    return { customers: customers.map((c) => ({ ...c, code: c.code || c.temp_code })), catalog, categories, list, me: me?.id || null, myName: me?.name || '', canQ: !!me?.can_q };
+    return { customers: customers.map((c) => ({ ...c, code: c.code || c.temp_code })), catalog, categories, me: me?.id || null, myName: me?.name || '', canQ: !!me?.can_q };
   }, [org, role, tick]);
+  const data = useMemo(() => (base && list ? { ...base, list } : null), [base, list]);
   // 别的页面点了询单号（InqLink）→ 跳过来打开那一张
   useEffect(() => {
     if (!data) return;
@@ -127,8 +134,29 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
     const ok = await copyToClipboard(inqText({ iq_no: i.iq_no, code: c?.code || i.code || i.temp_code, name: c?.name || whoOf(i), city: c?.city, zone: c?.zone, market: c?.market, staff: i.owner_name, from: i.visit_id ? 'visit' : i.hotline_call_id ? 'call' : '', lines: ls, note: i.note, want_on: i.want_on }));
     toast(ok ? '已复制，去 WhatsApp 群里粘贴' : '复制不了，换个浏览器试试', ok ? undefined : 'err');
   };
-  const inRange = (i) => { if (!from) return true; const d = new Date(i.created_at); const s = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return s >= from && s <= to; };
-  const rows = data.list.filter((i) => inRange(i) && (!mineOnly || !data.me || i.owner_employee_id === data.me || i.creator_emp === data.me));
+  const inRange = (i) => { const from = f0, to = t0; if (!from) return true; const d = new Date(i.created_at); const s = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return s >= from && s <= to; };
+  const personOf = (i) => i.owner_employee_id || i.creator_emp || '';
+  const inPer = data.list.filter((i) => inRange(i));
+  const rows = inPer.filter((i) => (!mineOnly || !data.me || i.owner_employee_id === data.me || i.creator_emp === data.me) && (!who || personOf(i) === who));
+  // 607 按人看：按建询单的日期归时间段；人 = 跟单销售，没有就算建单的人；无效的不算
+  const people = (() => {
+    const m = new Map(); const nm = Object.fromEntries((data.list || []).filter((i) => i.owner_employee_id).map((i) => [i.owner_employee_id, i.owner_name]));
+    for (const i of inPer) {
+      if (i.status === 'invalid') continue;
+      const id = personOf(i); const x = m.get(id) || { id, name: nm[id] || (id ? (id === data.me ? data.myName : '?') : '没挂人（游客 / 客户自己）'), n: 0, won: 0, lost: 0, open: 0, q: 0, fast: 0 };
+      x.n++; if (i.status === 'converted' || i.deal_id) x.won++; else if (i.status === 'lost') x.lost++; else x.open++;
+      if (i.quoted_at) { x.q++; if (workMinutes(i.created_at, i.quoted_at) <= 30) x.fast++; }
+      m.set(id, x);
+    }
+    return [...m.values()].sort((a, b) => b.n - a.n);
+  })();
+  const pc = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '—');
+  const T = people.reduce((a, x) => ({ n: a.n + x.n, won: a.won + x.won, lost: a.lost + x.lost, open: a.open + x.open, q: a.q + x.q, fast: a.fast + x.fast }), { n: 0, won: 0, lost: 0, open: 0, q: 0, fast: 0 });
+  const tag = embedded ? '' : (P.period === 'all' ? '全部' : P.period === 'month' ? '本月' : P.label);
+  const peopleCfg = people.length > 1 || (people.length === 1 && people[0].id !== data.me) ? { title: '按人看', pick: who, onPick: (id) => { setWho(id); setTab('list'); }, rows: people.map((x) => ({ ...x, rate: pc(x.won, x.n), frate: pc(x.fast, x.q) })),
+    cols: [{ key: 'name', label: '谁', w: 150 }, { key: 'n', label: '询单', w: 70, type: 'number' }, { key: 'won', label: '成单', w: 70, type: 'number' }, { key: 'lost', label: '没成交', w: 70, type: 'number' }, { key: 'open', label: '还在跟', w: 70, type: 'number' },
+      { key: 'rate', label: '成交率', w: 80 }, { key: 'frate', label: '30 分钟内出价', w: 110 }],
+    foot: { name: `${people.length} 人合计`, n: T.n, won: T.won, lost: T.lost, open: T.open, rate: pc(T.won, T.n), frate: pc(T.fast, T.q) } } : null;
   const cols = [
     { key: 'iq_no', label: '询单号', w: 130, mono: true, value: (i) => i.iq_no, render: (i) => <InqLink id={i.id} no={i.iq_no} onOpen={() => setConv(i)} /> },
     { key: 'status', label: '状态', w: 110, value: (i) => (pendingOf(i) ? '等审批' : INQ_STATUS[i.status][0]),
@@ -150,8 +178,8 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
     <>
       {!embedded && <div className="pagehead"><div><div className="eyebrow">Demandes</div>
         <h1>询单 <Info>询单 = 客户想要什么、还没成报价。游客、开了账号的大客户、外跑销售、热线、主管都从这里进。建了之后在「询单列表」点这张的「下推成报价」：客户档位定了（老客户、Repair / Retail）直接成报价，价格按档位自动带；新客户要定 Wholesale 的交审批。改价、特价还是中方定。</Info> <RuleGear anchor="inquiry-rules" title="询单规则" ids={['guest.low']} /> <ScopeChip kind="own" /></h1></div>
-        <span className="grow" /><button type="button" className="btn primary" onClick={() => setNewP(true)}><Icon name="userplus" size={16} /> 新客户（潜客）</button></div>}
-      {!embedded && <MetricStrip tag="本月" ids={['inq.win', 'inq.fast']} from={periodRange('month')[0]} to={periodRange('month')[1]} />}
+        <PeriodBar p={P} all><button type="button" className="btn primary" onClick={() => setNewP(true)}><Icon name="userplus" size={16} /> 新客户（潜客）</button></PeriodBar></div>}
+      {!embedded && <MetricStrip tag={tag} ids={['inq.win', 'inq.fast']} from={P.from} to={P.to} people={peopleCfg} />}
       <div className="tabs"><button type="button" className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}>＋ 建询单</button>
         <button type="button" className={tab === 'list' ? 'on' : ''} onClick={() => setTab('list')}>询单列表 <b>{data.list.filter((i) => ['new', 'contacted'].includes(i.status)).length}</b></button></div>
       {tab === 'new' && <div className="card">

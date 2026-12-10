@@ -77,7 +77,7 @@ export default function Receipts({ preset }) {
     <>
       <div className="pagehead"><div><div className="eyebrow">Encaissements</div><h1>收款与冲账</h1>
         <div className="sub">隔天付款、一次付多单在这里收；客户当场付款直接在订单的「⑨ 收款」里收。两边是同一个收款功能。下面「收款记录」按右边选的时间段列。</div></div><PeriodBar p={P} /></div>
-      <MetricStrip ids={['pay.days', 'cash.pending']} from={from} to={to} />
+      <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['pay.days', 'cash.pending']} from={from} to={to} />
 
       <div className="card">
         <div className="card-h">

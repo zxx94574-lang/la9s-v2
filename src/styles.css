@@ -2958,3 +2958,13 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .free-item .free-auto { color: var(--muted); font-size: 12px; }
 .choice-pop .opt.opt-add { color: var(--brand); font-weight: 600; border-top: 1px dashed var(--line); border-radius: 0 0 8px 8px; }
 .pagehead .btn.primary .icon { margin-right: 4px; vertical-align: -3px; }
+/* 606 指标卡收起 / 展开；607 按人看 */
+.mt-fold { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; width: 100%; text-align: left; background: #fff; border: 1px solid var(--line); border-radius: 10px; padding: 7px 12px; margin-bottom: 12px; font-size: 13px; color: var(--muted); cursor: pointer; }
+.mt-fold b { color: var(--brand); }
+.mt-fold-v { display: flex; gap: 12px; flex-wrap: wrap; font-size: 12px; }
+.mt-fold-v .t-green { color: #15803d; } .mt-fold-v .t-amber { color: #b45309; } .mt-fold-v .t-red { color: #b91c1c; }
+.mt-wrap { position: relative; margin-bottom: 12px; }
+.mt-wrap .mt-strip { margin-bottom: 8px; }
+.mt-hide { display: block; margin-left: auto; background: none; border: 0; color: var(--muted); font-size: 12px; cursor: pointer; padding: 2px 4px; }
+.mt-people { margin-bottom: 4px; }
+.mt-people .linkbtn.on { font-weight: 700; text-decoration: underline; }

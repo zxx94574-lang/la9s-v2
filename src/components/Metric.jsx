@@ -3,7 +3,7 @@
 // 门槛: 目标线 (到了 = 绿) / 警戒线 (过了 = 红) / 中间黄; 方向 越高越好 / 越低越好. 存 org_settings 'metric_cfg', 只中方改.
 import React, { useMemo, useState, useRef, useLayoutEffect } from 'react';
 import { createPortal } from 'react-dom';
-import { q, call } from '../db/client.js';
+import { q, call, myUid } from '../db/client.js';
 import { hasAny } from '../lib/domain.js';
 import { useApp, useData, Info, Choice, usePopBus } from './ui.jsx';
 import Grid from './Grid.jsx';
@@ -199,12 +199,38 @@ function MetricGear({ id, anchor, onClose, cfg }) {
 }
 
 // 一排指标卡 (各页面顶上用): ids = 这一页要的几个
-export function MetricStrip({ ids, from, to, extra, tag, emp }) {   // tag：这一页没有日期按钮、指标固定算本月时，在卡片上写明「本月」
+// 606 (Frank 12-10)：执行层（销售 / 热线 / 库管员 / 回收员）默认收起成一行，管理层默认展开；每人点开 / 收起后按账号记在本机
+const EXEC = ['sales', 'hotline', 'picker', 'recycler'];
+const MGMT = ['admin', 'country_manager', 'manager', 'sales_manager', 'recycle_manager', 'finance', 'cn_support', 'cn_business', 'cn_finance'];
+export const isExecRole = (role) => hasAny(role, EXEC) && !hasAny(role, MGMT);
+function useStripOpen(role) {
+  const key = `la9s.mtopen.${myUid(role) || role}`;
+  const [open, setO] = useState(() => { try { const v = localStorage.getItem(key); return v == null ? !isExecRole(role) : v === '1'; } catch { return !isExecRole(role); } });
+  const set = (v) => { setO(v); try { localStorage.setItem(key, v ? '1' : '0'); } catch { /* 存不了就算了 */ } };
+  return [open, set];
+}
+// people（607）：按人看的小表 { title, rows, cols, foot, onPick } —— 跟指标卡一起收起 / 展开
+export function MetricStrip({ ids, from, to, extra, tag, emp, people }) {   // tag：卡片上写明算的是哪段时间（「本月」「上月」…）
   const cfg = useMetricCfg(); const data = useMetricData(from, to, extra, emp);
   const { role } = useApp();
+  const [open, setOpen] = useStripOpen(role);
   const list = ids.filter((id) => METRIC[id] && !cfg.get(id).hidden && (id !== 'cust.price' || role === 'admin'));
   if (!data || !cfg.ready || !list.length) return null;
-  return <div className="mt-strip">{list.map((id) => <MetricCard key={id} id={id} d={data[id]} cfg={cfg} tag={tag} />)}</div>;
+  const head = `${tag || ''}指标`;
+  if (!open) return <button type="button" className="mt-fold" onClick={() => setOpen(true)}>{head}{people ? ' · 按人看' : ''} <b>›</b>
+    <span className="mt-fold-v">{list.map((id) => { const m = cfg.get(id); const v = data[id]?.value ?? null; return <span key={id} className={`t-${metricTone(m, v)}`}>{m.name} {fmtMetric(m, v)}</span>; })}</span></button>;
+  return <div className="mt-wrap">
+    <div className="mt-strip">{list.map((id) => <MetricCard key={id} id={id} d={data[id]} cfg={cfg} tag={tag} />)}</div>
+    {people && <PeopleBoard {...people} tag={tag} />}
+    <button type="button" className="mt-hide" onClick={() => setOpen(false)}>收起{head} ‹</button>
+  </div>;
+}
+function PeopleBoard({ title, rows, cols, foot, onPick, tag, pick }) {
+  if (!rows?.length) return null;
+  const c = cols.map((x) => (x.key === 'name' && onPick ? { ...x, render: (r) => <button type="button" className={`linkbtn${pick === r.id ? ' on' : ''}`} onClick={() => onPick(pick === r.id ? '' : r.id)}>{r.name}</button> } : x));
+  return <div className="card mt-people"><div className="card-h"><h2>{title || '按人看'} {tag && <span className="muted small">{tag}</span>}</h2>
+    {pick && <button type="button" className="btn sm ghost" onClick={() => onPick('')}>看所有人</button>}</div>
+    <Grid id={`mt-people-${title || ''}`} noTools maxHeight={360} rows={rows} rowKey={(r) => r.id || r.name} columns={c} foot={foot} /></div>;
 }
 // 隐藏了的指标列出来, 中方可以点回来
 export function HiddenMetrics({ area }) {

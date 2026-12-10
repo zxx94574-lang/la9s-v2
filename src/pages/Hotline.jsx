@@ -27,6 +27,7 @@ export default function Hotline() {
   const [callFor, setCallFor] = useState(null);
   const [open, setOpen] = useState(null);
   const [newP, setNewP] = useState(false);
+  const [who, setWho] = useState('');   // 607 按人看：点了人名，回访记录只看他的
   const { data } = useData(async () => {
     const [cust, calls] = await Promise.all([q(Q.customerProfiles, [org]), q(Q.hotlineCalls, [org, range[0], range[1]])]);
     return { cust, calls };
@@ -66,6 +67,17 @@ export default function Hotline() {
     { key: 'next_follow_on', label: '下次跟进', w: 100, render: (r) => dDate(r.next_follow_on) },
     { key: 'staff', label: '回访人', w: 80 },
   ];
+  // 607（Frank 12-10）：按人看 —— 这段时间每个人回访几通、联系上几通、下单 / 要报价
+  const ppl = (() => {
+    const m = new Map();
+    for (const r of data.calls) { const id = r.staff_id || ''; const x = m.get(id) || { id, name: r.staff || '没挂人', n: 0, ok: 0, order: 0, quote: 0, next: 0 }; x.n++; if (r.result !== 'no_answer') x.ok++; if (r.result === 'order') x.order++; if (r.result === 'quote') x.quote++; if (r.next_follow_on) x.next++; m.set(id, x); }
+    const rows = [...m.values()].map((x) => ({ ...x, rate: x.n ? `${Math.round(((x.order + x.quote) / x.n) * 100)}%` : '—' })).sort((a, b) => b.n - a.n);
+    if (rows.length < 2) return null;
+    const S = (k) => rows.reduce((a, x) => a + x[k], 0);
+    return { title: '按人看', pick: who, onPick: (id) => { setWho(id); setTab('log'); }, rows,
+      cols: [{ key: 'name', label: '谁', w: 140 }, { key: 'n', label: '回访', w: 70, type: 'number' }, { key: 'ok', label: '联系上', w: 80, type: 'number' }, { key: 'order', label: '下单', w: 70, type: 'number' }, { key: 'quote', label: '要报价', w: 70, type: 'number' }, { key: 'next', label: '约了下次', w: 80, type: 'number' }, { key: 'rate', label: '转化率', w: 80 }],
+      foot: { name: `${rows.length} 人合计`, n: S('n'), ok: S('ok'), order: S('order'), quote: S('quote'), next: S('next'), rate: S('n') ? `${Math.round(((S('order') + S('quote')) / S('n')) * 100)}%` : '—' } };
+  })();
   const byResult = Object.fromEntries(CALL_RESULTS.map(([k]) => [k, todayCalls.filter((c) => c.result === k).length]));
   return (
     <>
@@ -73,7 +85,7 @@ export default function Hotline() {
         <div className="sub">今天要打：约了今天（或更早）跟进的，加上 {SLEEP_DAYS} 天没联系也没下单的正式客户。打完点「记结果」，选一下结果就行。</div></div>
         <PeriodBar p={P}>{can(role, 'prospect') && <button type="button" className="btn" onClick={() => setNewP(true)}>＋ 新潜客</button>}</PeriodBar>
       </div>
-      <MetricStrip ids={['quote.open', 'hotline.same', 'hotline.follow']} from={P.from} to={P.to} />
+      <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['quote.open', 'hotline.same', 'hotline.follow']} from={P.from} to={P.to} people={ppl} />
       <div className="card">
         <div className="tabs">
           <button type="button" className={tab === 'queue' ? 'on' : ''} onClick={() => setTab('queue')}>今天要打 <span className="queue-n">{queue.length}</span></button>
@@ -86,7 +98,7 @@ export default function Hotline() {
           <Grid id="hotline-queue" table="deals" columns={qCols} rows={queue} onRowClick={(c) => setOpen(c.id)} rowActions={can(role, 'prospect') ? [{ label: '☎ 记这通电话的结果', run: (c) => setCallFor(c) }] : undefined} empty="今天没有要打的 👍"
             tools={<div className="seg">{[['spare', '备件'], ['recycle', '回收']].map(([v, l]) => <button type="button" key={v} className={line === v ? 'on' : ''} onClick={() => setLine(v)}>{l}</button>)}</div>} />
         </>) : (<>
-          <Grid id="hotline-log" table="hotline_calls" columns={lCols} rows={data.calls} onRowClick={(r) => setOpen(r.customer_id)} empty="这段时间没有回访记录"
+          <Grid id="hotline-log" table="hotline_calls" columns={lCols} rows={who ? data.calls.filter((r) => (r.staff_id || '') === who) : data.calls} onRowClick={(r) => setOpen(r.customer_id)} empty="这段时间没有回访记录"
             tools={<span className="small muted">联系记录按右上角选的时间段列</span>} />
         </>)}
       </div>
