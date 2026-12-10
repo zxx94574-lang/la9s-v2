@@ -57,8 +57,8 @@ export const OPT_REG = {
   // ── 客户 ──
   zones: { title: '区', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'zones', defaults: () => DEFAULT_CUSTOMER_OPTIONS.zones, used: ['客户档案 · 区', '拜访 · 区', '新潜客 · 区'] },
   markets: { title: '市场', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'markets', defaults: () => DEFAULT_CUSTOMER_OPTIONS.markets, used: ['客户档案 · 市场', '拜访 · 市场', '新潜客 · 市场'] },
-  shop_types: { title: '店铺类型', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'shop_types', defaults: () => DEFAULT_CUSTOMER_OPTIONS.shop_types, used: ['客户档案 · 店铺类型'], upper: true },
-  follow_statuses: { title: '跟进状态', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'follow_statuses', defaults: () => DEFAULT_CUSTOMER_OPTIONS.follow_statuses, used: ['客户档案 · 跟进状态'], upper: true },
+  shop_types: { title: '店铺类型', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'shop_types', defaults: () => DEFAULT_CUSTOMER_OPTIONS.shop_types, used: ['客户档案 · 店铺类型'] },
+  follow_statuses: { title: '跟进状态', sec: '客户档案', home: 'customers', kind: 'list', store: 'customer_options', path: 'follow_statuses', defaults: () => DEFAULT_CUSTOMER_OPTIONS.follow_statuses, used: ['客户档案 · 跟进状态'] },
   shop_pay: { title: '门店收银 · 付款方式', sec: '客户门店', home: 'customers', kind: 'opts', used: ['客户门店 · 收银'] },
   shop_quality: { title: '门店 · 品质档', sec: '客户门店', home: 'customers', kind: 'opts', used: ['客户门店 · 店里库存'] },
 
@@ -93,9 +93,9 @@ export const OPT_REG = {
   task_types: { title: '定期任务类型', home: 'work', kind: 'opts', used: ['定期任务'] },
 
   // ── 员工与工资 ──
-  departments: { title: '部门', home: 'staff', kind: 'list', store: 'staff_options', path: 'departments', defaults: () => DEFAULT_STAFF_OPTIONS.departments, used: ['员工档案', '工资单', '打卡', '指令 · 派给哪个部门'], upper: true },
-  positions: { title: '职位', home: 'staff', kind: 'list', store: 'staff_options', path: 'positions', defaults: () => DEFAULT_STAFF_OPTIONS.positions, used: ['员工档案', '工资单'], upper: true, attrs: true },
-  sales_channels: { title: '销售类型', home: 'staff', kind: 'list', store: 'staff_options', path: 'sales_channels', defaults: () => DEFAULT_STAFF_OPTIONS.sales_channels, used: ['员工档案 · 销售员细分'], upper: true },
+  departments: { title: '部门', home: 'staff', kind: 'list', store: 'staff_options', path: 'departments', defaults: () => DEFAULT_STAFF_OPTIONS.departments, used: ['员工档案', '工资单', '打卡', '指令 · 派给哪个部门'] },
+  positions: { title: '职位', home: 'staff', kind: 'list', store: 'staff_options', path: 'positions', defaults: () => DEFAULT_STAFF_OPTIONS.positions, used: ['员工档案', '工资单'], attrs: true },
+  sales_channels: { title: '销售类型', home: 'staff', kind: 'list', store: 'staff_options', path: 'sales_channels', defaults: () => DEFAULT_STAFF_OPTIONS.sales_channels, used: ['员工档案 · 销售员细分'] },
   count_adj: { title: '盘点加 / 减 · 备注', home: 'stock', kind: 'opts', options: arr(['在别处找到同型号，拿过来了', '数错了，重数', '混了别的型号，拿走了', '其他']), note: true, used: ['库位与盘点 · 盘点'] },
   debt_rel: { title: '申请放行 · 原因', home: 'orders', kind: 'opts', options: arr(['老板指定可以放', '客户答应某天付清', '老客户，这次先发', '先发一部分']), note: true, used: ['订单 · 欠款条 · 申请放行'] },
   leave_type: { title: '假期类型（长假）', home: 'staff', kind: 'opts', options: arr(['产假', '年假', '病假', '事假']), used: ['打卡 · 长假 / 产假', '员工档案 · 登记休假'] },

@@ -119,7 +119,7 @@ export function OptionColumn({ optKey, q: kw = '', wide }) {
   const locked = (r) => g.note && r.v === '其他';
   const add = () => {
     const t = (g.upper ? nw.toUpperCase() : nw).trim(); if (!t) return;
-    if (rows.some((r) => r.l === t || String(r.v) === t)) return toast('已经有这个选项了', 'err');
+    if (rows.some((r) => String(r.l).toLowerCase() === t.toLowerCase() || String(r.v).toLowerCase() === t.toLowerCase())) return toast('已经有这个选项了（大小写不同也算同一个）', 'err');
     const item = { v: g.bases ? `x:${t}` : t, l: t, c: '', sys: false, ...(g.bases ? { base: nb } : {}), ...(g.attrs ? { dept: '', role: '' } : {}) };
     const oth = g.note ? rows.findIndex((r) => r.v === '其他') : -1;   // 快捷原因：「其他」永远最后
     commit(oth >= 0 ? [...rows.slice(0, oth), item, ...rows.slice(oth)] : [...rows, item], `已加「${t}」`); setNw('');
