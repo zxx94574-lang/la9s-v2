@@ -110,6 +110,10 @@ test('0159 销售员名下欠款并进欠款闸：报价这步就拦，同一个
   await t.db.query(`insert into app.org_settings (org_id, key, value) values ($1, 'rep_debt_rules', '{"on":true}') on conflict (org_id, key) do update set value = excluded.value`, [org]);
   await t.db.query(`update app.org_settings set value = '{"mode":"block","nocode":"pass"}' where org_id = $1 and key = 'debt_gate'`, [org]);
   const d = await t.val(U.hotline, `select app.create_quote($1,$2,'XOF',$3)`, [org, b, J([{ product_id: t.ids.bg6mScreen, qty_req: 5 }])]);   // 同一个销售员名下的客户 B
+  // 0160：A 有 60 天账期、才欠 3 天 → 没超期，不连累同一个销售员名下的 B
+  assert.equal((await t.val(U.hotline, `select app.debt_gate_state($1)`, [d])).held, false, '没超账期不拦');
+  assert.equal(Number(await t.val(U.manager, `select count(*) from app.rep_debt($1)`, [emp])), 0);
+  await t.db.query(`update app.customers set credit_days = 2 where id = $1`, [a]);   // 账期改成 2 天 → 3 天前的货超期了
   const st = await t.val(U.hotline, `select app.debt_gate_state($1)`, [d]);
   assert.deepEqual(st.hold.codes, ['rep']); assert.match(st.text, /名下还有 1 个客户的货款没收回/);
   await assert.rejects(t.as(U.manager, `select app.start_picking($1)`, [d]), /CREDIT_BLOCK/);
