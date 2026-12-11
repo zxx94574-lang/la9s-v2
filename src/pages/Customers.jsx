@@ -211,7 +211,9 @@ export function CustomerDrawer({ id, onClose }) {
     const [all, contacts, emps] = await Promise.all([q(Q.customerProfiles, [org]), q(Q.customerContacts, [id]), q(Q.employees, [org])]);
     return { c: all.find((x) => x.id === id), contacts, emps };
   }, [org, id]);
-  if (!data?.c) return null;
+  if (!data) return null;
+  // 12-11 Frank：点了没反应 —— 客户不在这个账号能看的范围（或已删）时，也要打开说清楚，不能什么都不出
+  if (!data.c) return <Drawer title="客户档案" onClose={onClose}><div className="card" style={{ padding: 16 }}><b>看不到这个客户</b><div className="small muted" style={{ marginTop: 6 }}>这个客户不在当前账号能看的范围里，或者已经删掉了。用中方自己的账号再点一次试试。</div></div></Drawer>;
   const { c, contacts } = data;
   const price = seesPrice(role);
   const warn = creditWarn(c);
