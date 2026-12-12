@@ -155,18 +155,15 @@ const I = {
   x: 'M6 6l12 12M18 6L6 18', edit: 'M4 20h4L19 9l-4-4L4 16zM14 6l4 4',
 };
 const Ico = ({ d }) => <svg viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>;
-export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, canRename, req, hideN = 0, hiddenCols = [], onPick, onClose }) {
+// 616 (Frank 12-12)：表头 ▾ 只留跟这一列数据有关的：排序 / 筛选 / 分组 / 复制 / 自适应 / 钉住 + 隐藏（能撤销）+「列设置 ›」；
+// 列名、必填、哪些岗位能看、已隐藏的列 都在 ⋯「列设置」里
+export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, hiddenN = 0, onPick, onClose }) {
   const ref = usePop(true, onClose); usePopBus(true, onClose);
   const place = usePlace(ref, at, []);
   const it = (k, icon, label, extra) => <button type="button" key={k} className={`mi ${extra?.on ? 'on' : ''} ${extra?.danger ? 'danger' : ''}`} onClick={() => { onPick(k); }}><Ico d={I[icon]} /><span className="grow">{label}</span>{extra?.on && <span className="cm-ok">✓</span>}{extra?.more && <span className="cm-more">›</span>}</button>;
   const can = { sort: col.sortable !== false, filter: col.filterable !== false };
   return createPortal(
     <div className="menu colmenu gf-keep" ref={ref} style={place} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
-      {(canRename || req != null) && <div className="cm-sec">
-        {canRename && it('rename', 'edit', '修改列名', { more: true })}
-        {canRename && it('roles', 'eye', hideN ? `哪些岗位能看（${hideN} 个看不到）` : '哪些岗位能看', { more: true })}
-        {req != null && <button type="button" className="mi" onClick={() => onPick('req')}><Ico d={I.req} /><span className="grow">是否为必填</span><span className={`cm-sw ${req ? 'on' : ''}`}><i /></span></button>}
-      </div>}
       {can.sort && <div className="cm-sec">
         {it('asc', 'asc', '升序（小 → 大）', { on: sort?.key === col.key && sort.dir === 'asc' })}
         {it('desc', 'desc', '降序（大 → 小）', { on: sort?.key === col.key && sort.dir === 'desc' })}
@@ -187,8 +184,7 @@ export function ColMenu({ at, col, sort, filtered, grouped, firstGroup, pinned, 
         {pinned ? it('unpin', 'pin', '取消钉住', { on: true }) : it('pin', 'pin', '钉在最左边')}
       </div>
       <div className="cm-sec">{it('hide', 'hide', '隐藏这一列')}
-        {hiddenCols.length > 0 && <div className="cm-sub">已隐藏的列（点一下显示回来）</div>}
-        {hiddenCols.map(([k, l]) => <button type="button" key={k} className="mi cm-hidden" onClick={() => onPick('show:' + k)}><Ico d={I.show} /><span className="grow">{l}</span></button>)}
+        {it('settings', 'edit', hiddenN ? `列设置（${hiddenN} 列隐藏着）` : '列设置', { more: true })}
       </div>
     </div>, document.body);
 }

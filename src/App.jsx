@@ -385,7 +385,8 @@ export default function App() {
                     {(() => {   // 591 / 592：侧栏红块 = 这个入口下面等处理的事，一个数；鼠标移上去看是哪几件
                       const k = it.hub || it.route; const m = modN.byHub[k];
                       const own = k === 'fob' ? [fobN, `${fobN} 个 FOB 项目等处理：到了吗 / 去提货 / 入库 / 金蝶入库 / 互检`] : k === 'stock' ? [countN, `盘点 ${countN} 件：你的货架 / 还没派任务 / 进行中 / 等确认 / 金蝶还没录`] : k === 'receipts' ? [creditN, `${creditN} 条账期评估提醒：观察期到点了 / 有账期的客户连着超期`] : [0, ''];
-                      const n = own[0] + (m?.n || 0); if (!n || k === 'todo' || k === 'attendance') return null;
+                      const n = own[0] + (m?.n || 0); if (!n || k === 'todo') return null;
+                      if (k === 'attendance') return <span className="pill red" style={{ marginLeft: 'auto' }} title={(m?.tip || []).join('\n')}>申诉 {n}</span>;
                       const tip = [own[0] ? own[1] : null, ...(m?.tip || [])].filter(Boolean).join('\n');
                       const lab = !m?.n && k === 'stock' ? `盘点 ${n}` : !m?.n && k === 'receipts' ? `账期 ${n}` : n;
                       return <span className="pill red" style={{ marginLeft: 'auto' }} title={tip}>{lab}</span>;

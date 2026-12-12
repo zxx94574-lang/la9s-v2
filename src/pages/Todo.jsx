@@ -255,6 +255,7 @@ export const SLOTS = {
   kd: { label: '录金蝶', roles: ['finance'] },
   kd_recon: { label: '对账：金蝶要改', roles: ['finance'] },
   kd_audit: { label: '金蝶等审核', roles: ['manager', 'finance'] },
+  att_appeal: { label: '打卡申诉等批', roles: ['admin'] },
   tier: { label: '客户档位要核对', roles: ['admin'] },
   volume: { label: '客户拿货量变化', roles: ['admin'] },
 };

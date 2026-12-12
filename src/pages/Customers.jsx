@@ -296,14 +296,16 @@ function ActivateModal({ c, emps, onClose }) {
   const [tier, setTier] = useState('');
   const [owner, setOwner] = useState(c.owner_employee_id || '');
   const go = async () => {
-    try { await call(role, `select app.activate_customer($1,$2,$3,$4)`, [c.id, code, tier, owner || null]); toast(`${c.name} 已转正式：${code.toUpperCase()} · ${TIERS[tier]}`); refresh(); onClose(); }
+    try { await call(role, `select app.activate_customer($1,$2,$3,$4)`, [c.id, code, tier, owner || null]); toast(code.trim() ? `${c.name} 已转正式：${code.toUpperCase()} · ${TIERS[tier]}` : `${c.name} 档位定为 ${TIERS[tier]}；第一次出库时自动发编码、转成正式客户`); refresh(); onClose(); }
     catch (e) { toast(friendlyError(e), 'err'); }
   };
   return (
     <Modal title={`转正式 · ${c.name}`} onClose={onClose}
-      footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!code.trim() || !tier} onClick={go}>转正式</button></>}>
+      footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!tier} onClick={go}>转正式</button></>}>
       <div className="stack">
-        <div className="field req"><label>正式编码（金蝶客户编码）</label><input className="in mono" autoFocus value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} style={{ maxWidth: 200 }} /></div>
+        {/* 614 (Frank 12-12)：编码一般不用填 —— 第一次出库时系统按顺序发下一个号，出库前取消就不占号 */}
+        <div className="field"><label>正式编码<Info>一般空着：先定档位，这位客户第一次出库时系统自动给下一个号（按国家，CI0703 这样接着排）并转成正式客户。出库前单子取消了就不占号，编码不会跳。只有金蝶里已经建好了号，才在这里填那个号（填了马上转正式）。</Info></label>
+          <input className="in mono" value={code} placeholder={c.code || '空着 = 第一次出库时自动给'} onChange={(e) => setCode(e.target.value.toUpperCase())} style={{ maxWidth: 240 }} /></div>
         <div className="field req"><label>档位（决定价格）</label><Choice value={tier} onChange={(k) => setTier(k)} options={Object.entries(TIERS)} renderOpt={tierOpt} /></div>
         <div className="field"><label>归属销售（算激励用）</label><OptChoice optKey="emp_list" title="员工名单" data value={owner} onChange={setOwner} options={emps.map((e) => [e.id, e.short_name, e.department || ''])} empty="—" flat={false} style={{ width: 220 }} /></div>
       </div>

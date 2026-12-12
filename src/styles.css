@@ -2971,3 +2971,37 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 /* 0163 手机推送提示 */
 .push-nudge { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: #eef4ff; border: 1px solid #c7d7f7; border-radius: 12px; padding: 10px 14px; margin-bottom: 12px; }
 .push-nudge b { color: var(--brand); }
+/* 615：按订单 / 按机型看 在状态那一排右边 */
+.light-wrap > .ord-mode { flex: 0 0 auto; }
+@media (max-width: 760px) { .light-wrap > .ord-mode { align-self: flex-end; margin: 6px 12px 0; } }
+/* 616 列设置 */
+.menu .cs-head { display: flex; align-items: center; gap: 6px; padding: 6px 10px 4px; flex-wrap: wrap; }
+.menu .cs-list { max-height: min(60dvh, 460px); overflow-y: auto; }
+.menu .cs-row { cursor: grab; border-radius: 6px; flex-wrap: wrap; }
+.menu .cs-row.focus { background: #eaf1fd; }
+.menu .cs-row .cs-name { min-width: 80px; }
+.menu .cs-row .btn.xs { min-height: 24px; padding: 1px 7px; font-size: 12px; }
+.menu .cs-row .btn.amber { background: #fff4de; color: #8a5a00; border-color: #f2d7a3; }
+.hid-undo .linkbtn { margin-left: 6px; }
+/* 617 每张表的智能搜索：框下面「我是这么理解的」 */
+.gf-askwrap { position: relative; display: inline-flex; flex: 1 1 220px; min-width: 0; max-width: 460px; }
+.gf-askwrap > .gf-search { width: 100%; }
+.gf-askpop { position: absolute; top: calc(100% + 4px); left: 0; z-index: 60; min-width: min(360px, 92vw); max-width: min(520px, 92vw); background: #fff; border: 1px solid var(--line, #dde3ee); border-radius: 10px; box-shadow: 0 8px 28px rgba(15, 35, 80, .14); padding: 10px 12px; display: flex; flex-direction: column; gap: 6px; }
+.gf-askchips { display: flex; flex-wrap: wrap; gap: 6px; }
+.ask-chip.maybe { border: 1px dashed #7c95c9; background: #fff; color: #0447b0; cursor: pointer; }
+.ask-chip.maybe.on { border-style: solid; background: #eaf1fd; }
+.ask-chip.plain { background: #f2f4f7; color: #475467; }
+.ask-icon { width: 40px; height: 40px; border-radius: 999px; border: 1px solid var(--line, #dde3ee); background: #fff; color: var(--brand); display: inline-flex; align-items: center; justify-content: center; cursor: pointer; flex: 0 0 auto; transition: transform .15s, background .15s; }
+.ask-icon:hover { background: #eaf1fd; } .ask-icon:active { transform: scale(.94); }
+.top .ask-icon { margin-left: auto; width: var(--ic-main, 40px); height: var(--ic-main, 40px); }
+/* 611 日历上的申诉状态 */
+.attday .ap { font-size: 10px; line-height: 1.1; padding: 0 4px; border-radius: 4px; background: rgba(255,255,255,.7); }
+.attday .ap.pending { color: #7a4b00; } .attday .ap.approved { color: #14532d; } .attday .ap.rejected { color: #a11; }
+.att-alert { display: flex; align-items: center; gap: 10px; width: 100%; border: 0; text-align: left; cursor: pointer; font: inherit; background: #fdecea; color: #a11; border-radius: 10px; padding: 10px 14px; font-weight: 700; }
+.att-alert .grow { flex: 1; }
+.menu.cs-menu { width: min(520px, 94vw); max-width: 94vw; white-space: normal; }
+.cs-menu .sort-row { padding: 2px 8px; gap: 6px; border-color: transparent; border-radius: 8px; }
+.cs-menu .sort-row:hover { border-color: #dbe4f3; }
+.cs-menu .cs-row { flex: 1 1 auto; flex-wrap: nowrap; padding: 4px 0; min-width: 0; }
+.cs-menu .cs-row .cs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 520px) { .cs-menu .cs-row { flex-wrap: wrap; } }

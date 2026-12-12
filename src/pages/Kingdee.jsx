@@ -98,7 +98,9 @@ import { KdAll, KdRecon } from '../components/KdRecon.jsx';
 import HistRecon from '../components/HistRecon.jsx';
 export default function Kingdee() {
   const { org, role, toast, refresh, go } = useApp();
-  const [tab, setTab] = useState('all');
+  // 613：订单总览勾几张点「去录金蝶」→ 直接到「出库单录金蝶」，只看那几张
+  const [pick, setPick] = useState(() => { try { const v = JSON.parse(sessionStorage.getItem('la9s.kd.deals')); sessionStorage.removeItem('la9s.kd.deals'); return Array.isArray(v) && v.length ? new Set(v) : null; } catch { return null; } });
+  const [tab, setTab] = useState(pick ? 'queue' : 'all');
   const [f, setF] = useState('ready');
   const [m, setM] = useState(null);
   const [asOf, setAsOf] = useState(null);
@@ -110,8 +112,8 @@ export default function Kingdee() {
   }, [org, asOf]);
   if (!data) return <div className="empty">加载中…</div>;
   const step = async (o, s, no) => { try { await call(role, `select app.kd_step($1,$2,$3)`, [o.id, s, no || null]); toast({ save: '已保存', submit: '已提交，等另一个人审核', audit: '已审核，和金蝶对齐了', back: '已退回上一步' }[s]); refresh(); setM(null); } catch (e) { toast(friendlyError(e), 'err'); } };
-  const counts = Object.fromEntries(Object.keys(ST).map((k) => [k, data.rows.filter((r) => r.status === k).length]));
-  const rows = data.rows.filter((r) => !f || r.status === f);
+  const counts = Object.fromEntries(Object.keys(ST).map((k) => [k, data.rows.filter((r) => r.status === k && (!pick || pick.has(r.deal_id))).length]));
+  const rows = data.rows.filter((r) => (!f || r.status === f) && (!pick || pick.has(r.deal_id)));
   const cols = [
     { key: 'out_no', label: '出库单', w: 130, render: (r) => <DealLink id={r.deal_id} no={r.out_no} /> },
     { key: 'customer_name', label: '客户', w: 150, value: (r) => `${r.customer_code} ${r.customer_name}`, render: (r) => <><span className="mono muted">{r.customer_code}</span> <CustLink id={r.customer_id} name={r.customer_name} /></> },
@@ -160,11 +162,11 @@ export default function Kingdee() {
         {tab === 'open' && <KdOpening />}
         {['grn', 'misc', 'all', 'recon', 'pool', 'open', 'hist'].includes(tab) ? null : tab === 'queue' ? (
           <Grid id="kd-queue" table="kingdee_outbox" columns={cols} rows={rows} onRowClick={(r) => go('deal/' + r.deal_id)} empty="没有"
-            tools={<div className="chips">{[['ready', '待录'], ['saved', '已保存'], ['submitted', '待审核'], ['synced', '已审核'], ['await_receipt', '待签收'], ['', '全部']].map(([k, l]) =>
+            tools={<div className="chips">{pick && <span className="ask-chip">只看订单总览选的 {pick.size} 张单<button type="button" aria-label="去掉" onClick={() => setPick(null)}>×</button></span>}{[['ready', '待录'], ['saved', '已保存'], ['submitted', '待审核'], ['synced', '已审核'], ['await_receipt', '待签收'], ['', '全部']].map(([k, l]) =>
               <button type="button" key={k} className={`chip ${f === k ? 'on' : ''}`} onClick={() => setF(k)}>{l} {k ? counts[k] : data.rows.length}</button>)}
-              {can(role, 'kd_save') && counts.ready > 0 && <button type="button" className="btn sm primary" title="按金蝶「销售订单」导入模板生成 Excel：单据编号 = 系统订单号，状态 = 暂存。在金蝶「销售订单列表 → 更多 → 导入数据」里导入" onClick={() => exportKdSo(org, data.rows.filter((r) => r.status === 'ready').map((r) => r.shipment_id), toast).catch((e) => toast(friendlyError(e), 'err'))}>导出待录 {counts.ready} 张 · 金蝶销售订单</button>}
+              {can(role, 'kd_save') && counts.ready > 0 && <button type="button" className="btn sm primary" title="按金蝶「销售订单」导入模板生成 Excel：单据编号 = 系统订单号，状态 = 暂存。在金蝶「销售订单列表 → 更多 → 导入数据」里导入" onClick={() => exportKdSo(org, data.rows.filter((r) => r.status === 'ready' && (!pick || pick.has(r.deal_id))).map((r) => r.shipment_id), toast).catch((e) => toast(friendlyError(e), 'err'))}>导出待录 {counts.ready} 张 · 金蝶销售订单</button>}
               {hasAny(role, ['admin']) && <button type="button" className="btn sm" onClick={() => setM({ t: 'sofixed' })}>金蝶固定值</button>}
-              {can(role, 'kd_save') && counts.ready > 0 && <button type="button" className="btn sm soft" title="金蝶接口没开之前的退路：导成金蝶「销售出库单」引入格式，在金蝶里一次引入；引入完回来点「录入并保存」填金蝶单号" onClick={() => exportKdSales(org, data.rows.filter((r) => r.status === 'ready').map((r) => r.shipment_id), toast).catch((e) => toast(friendlyError(e), 'err'))}>导出待录 {counts.ready} 张（金蝶引入 Excel）</button>}</div>} />
+              {can(role, 'kd_save') && counts.ready > 0 && <button type="button" className="btn sm soft" title="金蝶接口没开之前的退路：导成金蝶「销售出库单」引入格式，在金蝶里一次引入；引入完回来点「录入并保存」填金蝶单号" onClick={() => exportKdSales(org, data.rows.filter((r) => r.status === 'ready' && (!pick || pick.has(r.deal_id))).map((r) => r.shipment_id), toast).catch((e) => toast(friendlyError(e), 'err'))}>导出待录 {counts.ready} 张（金蝶引入 Excel）</button>}</div>} />
         ) : (<>
           <div className="card-b row" style={{ gap: 10, paddingTop: 0, flexWrap: 'wrap' }}>
             {data.snaps.length > 0 ? <select className="in" style={{ maxWidth: 220 }} value={data.d || ''} onChange={(e) => setAsOf(e.target.value)}>

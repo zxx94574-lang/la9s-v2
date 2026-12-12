@@ -173,8 +173,9 @@ export function AskButton() {
   if (!ok) return null;
   const mac = typeof navigator !== 'undefined' && /Mac/i.test(navigator.platform || '');
   return (<>
-    <button type="button" className="ask-bar" onClick={() => setOpen(true)} title="智能搜索：搜型号 / 编码 / 通用型号、客户、单号、员工、页面；或者问一句（例「Thomas 的 balance」），问完一键跳到筛好的清单">
-      <span className="ask-ico">⌕</span><span className="ask-ph">智能搜索 · 型号 / 客户 / 单号，或问一句</span><kbd className="ask-kbd">{mac ? '⌘K' : 'Ctrl K'}</kbd></button>
+    {/* 617 (Frank 12-12)：每张表自己的搜索框已经能认日期 / 名字 / 型号 / 状态；顶栏这个只管跨页找，缩成一个图标 */}
+    <button type="button" className="ask-icon" onClick={() => setOpen(true)} aria-label="全站搜索" title={`全站搜索（${mac ? '⌘K' : 'Ctrl K'}）：跨页面找单号、客户、型号、员工、页面，或问一句`}>
+      <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7" /><path d="M20 20l-4-4" /></svg></button>
     {open && <AskPanel onClose={() => setOpen(false)} />}
   </>);
 }

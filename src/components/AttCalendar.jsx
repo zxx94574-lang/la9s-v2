@@ -15,11 +15,13 @@ const localHM = (v) => new Date(v).toLocaleTimeString('fr-FR', { timeZone: TZ, h
 const mins = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 
 // 一天的判定: 颜色 + 一句话
-export function dayStatus({ day, sched, punches, appeal, joined, resigned, st }) {
+export function dayStatus({ day, sched, punches, appeal, joined, resigned, st, leave }) {
   const td = today();
   const shift = sched[new Date(day + 'T12:00:00').getDay()] || 'off';
   if (joined && day < joined) return { tone: 'gray', text: '入职前' };
   if (resigned && day > resigned) return { tone: 'gray', text: '已离职' };
+  // 611：请了全天假 = 灰（不算异常）；半天 / 几小时照常看打卡，文字带上
+  if (leave && leave.kind === 'full') return { tone: 'gray', text: `请假${leave.reason ? ' · ' + leave.reason : ''}`, leave: true };
   if (shift === 'off') return punches.length ? { tone: 'green', text: '休息日来上班' } : { tone: 'gray', text: '休息' };
   if (day > td) return { tone: 'gray', text: SHIFT[shift] };
   const ins = punches.filter((p) => p.kind === 'in');
@@ -39,7 +41,7 @@ export function dayStatus({ day, sched, punches, appeal, joined, resigned, st })
   return { tone: 'green', text: `正常（${localHM(first.at)}）` };
 }
 
-export default function AttCalendar({ employeeId: fixed, pick = false, month: m0, compact }) {
+export default function AttCalendar({ employeeId: fixed, pick = false, month: m0, compact, onStats }) {
   const { org, role, toast, refresh } = useApp();
   const admin = role === 'admin';
   const [month, setMonth] = useState(m0 || today().slice(0, 7));
@@ -55,12 +57,13 @@ export default function AttCalendar({ employeeId: fixed, pick = false, month: m0
       pick && hasAny(role, ['admin', 'manager', 'sales_manager']) ? q(`select id, short_name, full_name, emp_no, department from app.employees where org_id = $1 and active order by emp_no nulls last, short_name`, [org]) : [],
       q(`select start_time::text, end_time::text, grace_min, late_absent_min, half_day_end::text from app.attendance_settings where org_id = $1`, [org])]);
     if (!id) return { myId, id: null, emps, st: st || {} };
-    const [[e], punches, appeals] = await Promise.all([
+    const [[e], punches, appeals, leaves] = await Promise.all([
       q(`select id, short_name, full_name, joined_on, resigned_on, work_schedule from app.employees where id = $1`, [id]),
       q(`select a.kind, a.at, a.ok, a.late, a.early, a.early_note, a.distance_m, a.lat, a.lng, w.name as site from app.attendance a left join app.work_sites w on w.id = a.site_id
          where a.org_id = $1 and a.employee_id = $2 and a.at >= ($3 || '-01')::date - 1 and a.at < (($3 || '-01')::date + interval '1 month' + interval '1 day') order by a.at`, [org, id, month]),
-      q(`select day, status, reason, decision_note from app.attendance_appeals where org_id = $1 and employee_id = $2 and day >= ($3 || '-01')::date and day < (($3 || '-01')::date + interval '1 month')`, [org, id, month])]);
-    return { myId, id, e, punches, appeals, emps, st: st || { start_time: '09:00', grace_min: 10, late_absent_min: 120 } };
+      q(`select day, status, reason, decision_note from app.attendance_appeals where org_id = $1 and employee_id = $2 and day >= ($3 || '-01')::date and day < (($3 || '-01')::date + interval '1 month')`, [org, id, month]),
+      q(`select day, kind, reason from app.leaves where org_id = $1 and employee_id = $2 and day >= ($3 || '-01')::date and day < (($3 || '-01')::date + interval '1 month')`, [org, id, month]).catch(() => [])]);
+    return { myId, id, e, punches, appeals, leaves, emps, st: st || { start_time: '09:00', grace_min: 10, late_absent_min: 120 } };
   }, [org, role, month, emp, fixed]);
   if (!data) return <div className="empty">加载中…</div>;
   const isMe = data.id && data.id === data.myId;
@@ -71,12 +74,16 @@ export default function AttCalendar({ employeeId: fixed, pick = false, month: m0
   const info = data.id ? Object.fromEntries(days.map((d) => {
     const punches = data.punches.filter((p) => localDay(p.at) === d);
     const ap = data.appeals.find((a) => dDate(a.day) === d);
-    return [d, { punches, appeal: ap, ...dayStatus({ day: d, sched, punches, appeal: ap, joined: dDate(data.e.joined_on), resigned: dDate(data.e.resigned_on), st: data.st }) }];
+    const lv = (data.leaves || []).find((l) => dDate(l.day) === d);
+    return [d, { punches, appeal: ap, leave: lv, ...dayStatus({ day: d, sched, punches, appeal: ap, joined: dDate(data.e.joined_on), resigned: dDate(data.e.resigned_on), st: data.st, leave: lv }) }];
   })) : {};
+  // 609：本月有几次异常还没申诉（红 / 黄，今天还没打卡的不算）—— 给「我打卡」顶上的红块用
+  const todo = data.id ? days.filter((d) => d < today() && ['red', 'amber'].includes(info[d].tone) && !info[d].appeal) : [];
   const count = (t) => days.filter((d) => info[d]?.tone === t).length;
   const lead = (new Date(y, mo - 1, 1).getDay() + 6) % 7;      // 周一开头
   const shift = (k) => { const d = new Date(y, mo - 1 + k, 1); setMonth(ymd(d).slice(0, 7)); setSel(null); };
   const cur = sel && info[sel];
+  if (onStats) setTimeout(() => onStats({ todo: todo.length, first: todo[0] || null, month }), 0);
   return (
     <div className="attcal">
       {pick && data.emps.length > 0 && (
@@ -87,7 +94,7 @@ export default function AttCalendar({ employeeId: fixed, pick = false, month: m0
             <div className="row" style={{ gap: 6 }}><button type="button" className="btn sm" onClick={() => shift(-1)}>‹</button><b style={{ fontSize: 16, minWidth: 96, textAlign: 'center' }}>{y} 年 {mo} 月</b><button type="button" className="btn sm" onClick={() => shift(1)}>›</button>
               {!compact && <b style={{ marginLeft: 8 }}>{data.e.short_name}</b>}</div>
             <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
-              <span className="pill green">正常 {count('green')}</span><span className="pill amber">迟到 / 待处理 {count('amber')}</span><span className="pill red">没打卡 / 异常 {count('red')}</span>
+              <span className="pill green">正常 {count('green')}</span><span className="pill amber">迟到 / 待处理 {count('amber')}</span><span className="pill red">没打卡 / 异常 {count('red')}</span>{days.some((d) => info[d]?.leave) && <span className="pill gray">请假 {days.filter((d) => info[d]?.leave).length}</span>}
               <Info>上班 {data.st.start_time?.slice(0, 5)}，迟到超过 {data.st.grace_min} 分钟标黄，超过 {data.st.late_absent_min} 分钟按缺勤标红。排班：{[1, 2, 3, 4, 5, 6, 0].map((k) => `${WD[k]}${SHIFT[sched[k]]}`).join('、')}。午休 1 小时不打卡。</Info>
               {admin && <button type="button" className="btn sm" onClick={() => setEditSched(true)}>排班</button>}
             </div>
@@ -98,7 +105,8 @@ export default function AttCalendar({ employeeId: fixed, pick = false, month: m0
             {days.map((d) => (
               <button type="button" key={d} className={`attday ${info[d].tone} ${sel === d ? 'sel' : ''} ${d === today() ? 'today' : ''}`} onClick={() => setSel(d)} title={info[d].text}>
                 <span className="n">{Number(d.slice(8))}</span>
-                <span className="t">{info[d].punches.find((p) => p.kind === 'in') ? localHM(info[d].punches.find((p) => p.kind === 'in').at) : info[d].tone === 'gray' ? '' : '—'}</span>
+                <span className="t">{info[d].punches.find((p) => p.kind === 'in') ? localHM(info[d].punches.find((p) => p.kind === 'in').at) : info[d].leave ? '假' : info[d].tone === 'gray' ? '' : '—'}</span>
+                {info[d].appeal && <span className={`ap ${info[d].appeal.status}`} title={{ pending: '申诉中', approved: '申诉已认', rejected: '申诉没认' }[info[d].appeal.status]}>{{ pending: '申诉中', approved: '已认', rejected: '没认' }[info[d].appeal.status]}</span>}
               </button>))}
           </div>
           {cur && (

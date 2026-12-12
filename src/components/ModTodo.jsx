@@ -38,6 +38,8 @@ export const LINES = [
   { k: 'kd_recon', slot: 'kd_recon', roles: ['finance'], hub: 'kingdee', to: 'kingdee', sec: 'amber', text: (n) => `对账查出金蝶要改 ${n} 条（金蝶同步 → 飞书 / 金蝶对账；改完把结论换成「已调平」）` },
   { k: 'grn_cost', slot: 'po_eta', roles: ['admin'], hub: 'replenish', to: 'po', sec: 'amber', text: (n) => `${n} 张入库单还没确认成本（采购单 → 采购入库单 →「确认成本」：填汇率和运费）` },
   { k: 'grn_ready', slot: 'kd', roles: ['finance'], hub: 'kingdee', to: 'kingdee', sec: 'amber', text: (n) => `${n} 张收货单要录金蝶采购入库` },
+  // 609：打卡申诉等中方批（侧栏「打卡」红块 + 待办 + 打卡页顶上，同一个数）
+  { k: 'att_appeal', slot: 'att_appeal', roles: ['admin'], hub: 'attendance', to: 'attendance', sec: 'amber', text: (n) => `${n} 条打卡申诉等你批（打卡 → 申诉）` },
   { k: 'kd_audit', slot: 'kd_audit', roles: ['manager', 'finance'], hub: 'kingdee', to: 'kingdee', sec: 'green', text: (n) => `${n} 张金蝶单已提交，等审核` },
 ];
 
@@ -50,6 +52,7 @@ const COUNTS = `select
   (select count(*) from app.v_fob f where f.org_id = $1 and f.status = 'arrived') as fob_release,
   (select count(*) from app.kingdee_outbox k where k.org_id = $1 and k.status = 'ready') as kd_ready,
   (select count(*) from app.kingdee_outbox k where k.org_id = $1 and k.status = 'submitted') as kd_audit,
+  (select count(*) from app.attendance_appeals ap where ap.org_id = $1 and ap.status = 'pending') as att_appeal,
   (select count(*) from app.deals d where d.org_id = $1 and d.approval = 'pending' and d.status = 'quoted') as approvals,
   (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status in ('ordered','shipped') and r.eta is not null and r.eta <= current_date + 5) as pr_eta,
   (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status = 'submitted') as pr_new,

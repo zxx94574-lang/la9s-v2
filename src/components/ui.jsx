@@ -120,7 +120,7 @@ export const TierText = ({ children }) => {
   return <>{parts.map((x, i) => (i % 2 ? <TierPill key={i} tier={TIER_WORD[x]} short={!x.endsWith('shop') && x !== 'S'} /> : x))}</>;
 };
 // 订单三色灯 (Frank 11-09 19:10): 红 = 已取消 / 黄 = 进行中 / 绿 = 已完成
-export const LIGHT = { done: ['green', '已完成'], active: ['amber', '进行中'], cancelled: ['red', '已取消'] };
+export const LIGHT = { done: ['green', '已完成'], unpaid: ['blue', '待收款'], active: ['amber', '进行中'], cancelled: ['red', '已取消'] };
 export const Light = ({ v }) => { const [tone, label] = LIGHT[v] || LIGHT.active; return <span className={`pill ${tone}`}>{label}</span>; };
 export const Pill = ({ tone = 'gray', children }) => <span className={`pill ${tone}`}>{typeof children === 'string' ? t(children) : children}</span>;
 

@@ -1,0 +1,10 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { parseCoord } from '../src/lib/coords.js';
+const W = { lat: 5.388056, lng: -4.002583 };
+test('十进制', () => assert.deepEqual(parseCoord('5.388056, -4.002583'), W));
+test('度分秒', () => { const r = parseCoord(`5°23'17.0"N 4°00'09.3"W`); assert.ok(Math.abs(r.lat - 5.38806) < 1e-4 && Math.abs(r.lng + 4.00258) < 1e-4); });
+test('谷歌链接 @', () => assert.deepEqual(parseCoord('https://www.google.com/maps/@5.388056,-4.002583,17z'), W));
+test('谷歌链接 !3d!4d', () => assert.deepEqual(parseCoord('https://www.google.com/maps/place/x/data=!3m1!4b1!4m6!3m5!1s0x0:0x0!8m2!3d5.388056!4d-4.002583'), W));
+test('谷歌链接 q=', () => assert.deepEqual(parseCoord('https://maps.google.com/?q=5.388056,-4.002583'), W));
+test('乱写的', () => assert.equal(parseCoord('仓库'), null));

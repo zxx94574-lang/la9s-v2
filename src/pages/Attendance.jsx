@@ -10,7 +10,8 @@ import AttCalendar from '../components/AttCalendar.jsx';
 import { q, call, myUid } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, Pill, Modal, DatePicker, MonthPicker, Drawer, MoneyIn, Choice, PhotoInput, FRow, ConfirmBtn, RangePicker, Info, useKeep, clearKeep } from '../components/ui.jsx';
-import { OptNote } from '../components/Opts.jsx';
+import { OptNote, OptChoice } from '../components/Opts.jsx';
+import { parseCoord } from '../lib/coords.js';
 import { RuleGear } from '../components/Rules.jsx';
 import { staffOptions, optLabel } from '../lib/staffOptions.js';
 import { EmpLink } from '../components/Archives.jsx';
@@ -18,7 +19,7 @@ import Grid from '../components/Grid.jsx';
 import { todoFor, todoLevel } from './Todo.jsx';
 import { dt, today, friendlyError } from '../lib/format.js';
 import { MetricStrip } from '../components/Metric.jsx';
-import { LongLeavePanel } from '../components/LongLeave.jsx';
+import { LongLeavePanel, LongLeaveModal } from '../components/LongLeave.jsx';
 import { periodRange } from '../lib/format.js';
 
 const mapUrl = (lat, lng) => `https://www.google.com/maps?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
@@ -45,26 +46,35 @@ export default function Attendance() {
   const [busy, setBusy] = useState(false);
   const [fail, setFail] = useState(null);
   const [site, setSite] = useState(null);
-  const [appeal, setAppeal] = useState(null);
   const [early, setEarly] = useState(null);   // 450: 提前下班 → 弹窗写原因
-  const [leave, setLeave] = useState(() => readIntent('leave')); const [lateDlg, setLateDlg] = useState(false);
-  useIntent(['leave'], () => setLeave(true));   // 501: 请假 / 迟到报备
+  const [leave, setLeave] = useState(() => readIntent('leave'));
+  useIntent(['leave'], () => setLeave(true));   // 501 / 610: 请假 / 报备（一个按钮）
+  const [stats, setStats] = useState(null);   // 609：日历算出来的本月异常（没申诉的）
+  const onStats = (x) => setStats((p) => (p && p.todo === x.todo && p.first === x.first && p.month === x.month ? p : x));
   const admin = role === 'admin';
-  const canName = hasAny(role, ['admin', 'manager', 'sales_manager']);
+  // 608 (Frank 12-12)：今天 / 月汇总 / 按员工看 / 申诉 只给主管级以上；主管只看手下（app.sees_emp）；执行层只有「我打卡」
+  const sup = hasAny(role, ['admin', 'country_manager', 'manager', 'sales_manager', 'recycle_manager']);
   const { data } = useData(async () => {
     const since = new Date(); since.setMonth(since.getMonth() - 2);
     const [myLv, dayLv, myRep] = await Promise.all([
       q(`select l.* from app.leaves l where l.org_id = $1 and l.user_id = $2 and l.day >= date_trunc('month', current_date)::date order by l.day`, [org, myUid(role)]),
-      admin ? q(`select l.*, coalesce(e.short_name, e.full_name) as short_name from app.leaves l join app.employees e on e.id = l.employee_id where l.org_id = $1 and l.day = $2::date order by e.short_name`, [org, day]) : [],
+      sup ? q(`select l.*, coalesce(e.short_name, e.full_name) as short_name from app.leaves l join app.employees e on e.id = l.employee_id where l.org_id = $1 and l.day = $2::date order by e.short_name`, [org, day]) : [],
       q(`select r.day from app.late_reports r where r.org_id = $1 and r.user_id = $2 and r.day = (now() at time zone 'Africa/Abidjan')::date`, [org, myUid(role)])]);
-    const [mine, sites, dayRows, monthRows, [st], myAp, allAp] = await Promise.all([q(Q.attendanceMine, [org, myUid(role)]), q(Q.workSites, [org]),
-      admin ? q(Q.attendanceDay, [org, day]) : [], admin ? q(Q.attendanceMonth, [org, month]) : [], q(Q.attendanceSettings, [org]),
-      q(Q.myAppeals, [org, myUid(role)]), admin ? q(Q.appeals, [org, since.toISOString().slice(0, 10)]) : []]);
+    const [mine, sites, dayRows0, monthRows0, [st], myAp, allAp0, visRows, roam, sopt] = await Promise.all([q(Q.attendanceMine, [org, myUid(role)]), q(Q.workSites, [org]),
+      sup ? q(Q.attendanceDay, [org, day]) : [], sup ? q(Q.attendanceMonth, [org, month]) : [], q(Q.attendanceSettings, [org]),
+      q(Q.myAppeals, [org, myUid(role)]), sup ? q(Q.appeals, [org, since.toISOString().slice(0, 10)]) : [],
+      sup && !admin ? q(`select id from app.employees where org_id = $1 and app.sees_emp($1, id)`, [org]).catch(() => null) : null,
+      q(`select value from app.org_settings where org_id = $1 and key = 'att_roaming'`, [org]).catch(() => []),
+      admin ? q(`select value from app.org_settings where org_id = $1 and key = 'staff_options'`, [org]).catch(() => []) : []]);
+    const vis = visRows ? new Set(visRows.map((r) => r.id)) : null;   // 主管：只看手下 + 自己
+    const dayRows = vis ? dayRows0.filter((a) => vis.has(a.employee_id)) : dayRows0;
+    const monthRows = vis ? monthRows0.filter((e) => vis.has(e.employee_id || e.id)) : monthRows0;
+    const allAp = vis ? allAp0.filter((a) => vis.has(a.employee_id)) : allAp0;
     const [{ ps }] = await call(role, `select app.punch_state($1) as ps`, [org]);
     // 448: 下班打卡时提示还有几件待办没做完 (紧急 + 进行中, 按这个岗位算)
     const left = ps?.next === 'out' ? (await q(Q.orders, [org, '2000-01-01', '2999-12-31'])).filter((d) => todoFor(role, d) && todoLevel(d) !== 'green').length : 0;
-    return { mine, sites, dayRows, monthRows, st, myAp, allAp, ps, left, myLv, dayLv, reported: myRep.length > 0 };
-  }, [org, role, day, month]);
+    return { mine, sites, dayRows, monthRows, st, myAp, allAp, ps, left, myLv, dayLv, reported: myRep.length > 0, roam: roam[0]?.value || [], positions: staffOptions(sopt[0]?.value).positions || [] };
+  }, [org, role, day, month, sup]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return <div className="empty">加载中…</div>;
   // 450: 只有一个按键. 这一下是上班还是下班, 后台按今天的状态定 (app.punch), 不按钟点.
   const ps = data.ps || { next: 'in' };
@@ -119,6 +129,7 @@ export default function Attendance() {
   const sCols = [
     { key: 'name', label: '地点', w: 200, render: (s) => <span className="row" style={{ gap: 6 }}><b>{s.name}</b>{!s.named && <Pill tone="amber">待起名</Pill>}</span> }, { key: 'kind', label: '类型', w: 80, value: (s) => KIND[s.kind] },
     { key: 'pos', label: '坐标', w: 190, value: (s) => `${Number(s.lat).toFixed(5)}, ${Number(s.lng).toFixed(5)}` }, { key: 'radius_m', label: '范围（米）', w: 90, value: (s) => s.radius_m },
+    { key: 'positions', label: '哪些职位在这打卡', w: 220, value: (s) => (s.kind === 'market' ? '不固定（自动归点）' : (s.positions || []).length ? s.positions.map((v) => optLabel(data.positions, v)).join('、') : '所有职位') },
     { key: 'auto', label: '来源', w: 90, value: (s) => (s.auto ? '打卡自动' : '手动') },
     { key: 'active', label: '', w: 70, value: (s) => (s.active ? '启用' : '停用') },
     { key: 'map', label: '', w: 60, render: (s) => <MapLink lat={s.lat} lng={s.lng} /> },
@@ -127,19 +138,23 @@ export default function Attendance() {
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Pointage</div><h1>打卡 <ScopeChip kind="own" /></h1>
-        <div className="sub">用手机打卡，要允许定位，不用拍照。销售看是不是在市场；办公室和仓库员工看是不是在仓库地址。上班时间 {data.st?.start_time?.slice(0, 5) || '08:30'}，晚 {data.st?.grace_min ?? 10} 分钟以上算迟到。</div></div></div>
+        <div className="sub">上班 {data.st?.start_time?.slice(0, 5) || '08:30'}，晚 {data.st?.grace_min ?? 10} 分钟以上算迟到 <Info>用手机打卡，要允许定位，不用拍照。每个工作地点写明哪些职位在那里打卡（「工作地点」页签，中方设）；销售、回收员这类不固定的，在哪打都记下位置，200 米内自动归成同一个点。</Info></div></div></div>
       {admin && <MetricStrip tag="本月" ids={['staff.ok']} from={periodRange('month')[0]} to={periodRange('month')[1]} />}
-      <div className="tabs" style={{ padding: 0 }}>{[['me', '我打卡'], ...(admin ? [['day', '今天'], ['month', '月汇总']] : []), ...(hasAny(role, ['admin', 'manager', 'sales_manager']) ? [['cal', '按员工看日历']] : []), ['appeals', admin ? `申诉${data.allAp.filter((a) => a.status === 'pending').length ? ` · ${data.allAp.filter((a) => a.status === 'pending').length} 待处理` : ''}` : '我的申诉'], ...(canName ? [['sites', `工作地点${unnamed.length ? ` · ${unnamed.length} 待起名` : ''}`]] : [])].map(([k, l]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
+      {sup && (() => { const pend = data.allAp.filter((a) => a.status === 'pending').length; const tabs = [['me', '我打卡'], ['day', '今天'], ['month', '月汇总'], ['cal', '按员工看日历'], ...(pend || tab === 'appeals' ? [['appeals', <>申诉{pend ? <span className="pill red" style={{ marginLeft: 6 }}>{pend}</span> : null}</>]] : []), ...(admin ? [['sites', <>工作地点{unnamed.length ? <span className="pill amber" style={{ marginLeft: 6 }}>{unnamed.length} 待起名</span> : null}</>]] : [])];
+        return <div className="tabs" style={{ padding: 0 }}>{tabs.map(([k, l]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>; })()}
       {tab === 'me' && (
         <div className="portal">
+          {/* 609：自己本月有没申诉的异常才出这一块，点了到下面日历那一天 */}
+          {stats?.todo > 0 && <button type="button" className="att-alert" style={{ marginBottom: 10 }} onClick={() => document.getElementById('att-mycal')?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+            <span>本月 {stats.todo} 次异常（迟到 / 没打卡 / 地点不对），有原因的话点日历上那一天申诉</span><span className="grow" /><span>去申诉 ›</span></button>}
           <div className="card card-b stack" style={{ textAlign: 'center', gap: 14 }}>
             <div style={{ fontSize: 34, fontWeight: 800 }}>{new Date().toTimeString().slice(0, 5)}</div>
             {ps.next !== 'done'
               ? <div><button type="button" className={`btn lg ${ps.next === 'in' ? 'primary' : ''}`} style={{ minWidth: 180, minHeight: 56, fontSize: 18 }} disabled={busy} onClick={() => punch()}>{ps.next === 'in' ? '打卡' : '下班打卡'}</button></div>
               : <div className="muted small">今天的卡打完了</div>}
             <div className="row" style={{ justifyContent: 'center', gap: 8, flexWrap: 'wrap' }}>
-              <button type="button" className="btn" onClick={() => setLeave(true)}>请假</button>
-              {data.reported ? <Pill tone="amber">今天的迟到已报备</Pill> : <button type="button" className="btn" onClick={() => setLateDlg(true)}>迟到报备</button>}
+              <button type="button" className="btn" onClick={() => setLeave(true)}>请假 / 报备</button>
+              {data.reported && <Pill tone="amber">今天的迟到已报备</Pill>}
               {admin && <RuleGear ids={['att.late_free', 'att.late_deduct']} title="迟到规则" />}
             </div>
             {ps.next === 'out' && ps.early && <div className="small muted">还没到下班时间（{String(ps.end_time || '').slice(0, 5)}）。现在打下班卡要写原因，会记一次早退。</div>}
@@ -153,29 +168,26 @@ export default function Attendance() {
                 <span className="grow" />{a.ok ? <Pill tone="green">在地点</Pill> : <Pill tone="red">不在地点</Pill>}{a.late && <Pill tone="amber">迟到</Pill>}{a.early && <Pill tone="red">早退</Pill>}</div>)}
             </div>
           </div>
-          {data.myLv.length > 0 && <div className="card card-b" style={{ marginTop: 12 }}><div className="pd-h">我这个月的请假</div>
-            <div className="stack" style={{ gap: 6 }}>{data.myLv.map((l) => <div key={l.id} className="row" style={{ gap: 8, flexWrap: 'wrap' }}><b>{String(l.day).slice(0, 10)}</b><Pill tone="gray">{LV_KIND(l)}</Pill><span className="muted small">{l.reason || ''}</span><span className="grow" />
-              {String(l.day).slice(0, 10) >= today() && <ConfirmBtn className="btn sm ghost" title="撤掉这天的请假？" body="撤掉以后这天照常要打卡。" okText="确认撤掉" onOk={async () => { try { await call(role, `select app.cancel_leave($1)`, [l.id]); toast('已撤掉'); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } }}>撤掉</ConfirmBtn>}</div>)}</div></div>}
+          {/* 611：我的月历 —— 绿正常 / 黄迟到 / 红缺卡 / 灰请假；点某天看明细、直接申诉，申诉中 / 已认 / 没认标在那一天上 */}
+          <div className="card card-b" style={{ marginTop: 12 }} id="att-mycal"><div className="pd-h">我的打卡日历</div><AttCalendar compact onStats={onStats} /></div>
+          <MyLeaves rows={data.myLv} />
           <LongLeavePanel mine={!admin} />
-          {/* 226: 我这个月的打卡日历, 点某一天看明细 / 申诉 */}
-          <div className="card card-b" style={{ marginTop: 12 }}><div className="pd-h">我这个月的打卡</div><AttCalendar compact /></div>
         </div>)}
       {tab === 'cal' && <EmpCalList />}
       {tab === 'day' && data.dayLv.length > 0 && <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}><span className="small muted">这天请假：</span>{data.dayLv.map((l) => <span key={l.id} className="pill gray" title={l.reason || ''}>{l.short_name} · {LV_KIND(l)}</span>)}</div>}
       {tab === 'day' && hasAny(role, ['country_manager']) && <OffhoursCard />}
       {tab === 'day' && <div className="card"><Grid id="att-day" table="attendance" columns={dCols} rows={data.dayRows} empty="这一天没人打卡" tools={<DatePicker value={day} onChange={setDay} />} /></div>}
       {tab === 'month' && <div className="card"><Grid id="att-month" columns={mCols} rows={data.monthRows} tools={<MonthPicker value={month} onChange={setMonth} label="月份" />} /></div>}
-      {tab === 'appeals' && <div className="card">
-        {!admin && <div className="row" style={{ padding: '10px 14px', gap: 10 }}><span className="small muted">哪天忘了打卡、迟到有原因，写清楚理由；中方批准后那天算出勤。</span><span className="grow" /><button type="button" className="btn sm primary" onClick={() => setAppeal({})}>＋ 申诉某一天</button></div>}
-        <Grid id="att-appeals" columns={apCols} rows={admin ? data.allAp : data.myAp} empty={admin ? '最近两个月没有申诉' : '没有申诉记录'} /></div>}
-      {tab === 'sites' && <div className="card">
+      {tab === 'appeals' && sup && <div className="card">
+        {!admin && <div className="small muted" style={{ padding: '10px 14px' }}>申诉由中方批；这里能看到你手下的人提了什么。</div>}
+        <Grid id="att-appeals" columns={apCols} rows={data.allAp} empty="最近两个月没有申诉" /></div>}
+      {tab === 'sites' && admin && <RoamCard roam={data.roam} positions={data.positions} />}
+      {tab === 'sites' && admin && <div className="card">
         {unnamed.length > 0 && <div className="banner info small" style={{ margin: 10 }}>有 {unnamed.length} 个销售打卡自动记下的新地点等你起名。起一次名，以后落在 {data.st?.cluster_m ?? 200} 米内的打卡都自动叫这个名字。</div>}
         <Grid id="att-sites2" table="sites" columns={sCols} rows={data.sites} onRowClick={(s) => setSite(s)} empty="还没设工作地点"
         tools={<>{admin && <button type="button" className="btn sm primary" onClick={() => setSite({})}>＋ 新地点</button>}{admin && <button type="button" className="btn sm" onClick={() => setSite('rules')}>打卡规则</button>}</>} /></div>}
-      {site && site !== 'rules' && (admin ? <SiteModal s={site} onClose={() => setSite(null)} /> : <NameModal s={site} onClose={() => setSite(null)} />)}
-      {appeal && <AppealModal onClose={() => setAppeal(null)} />}
-      {leave && <LeaveModal onClose={() => setLeave(false)} />}
-      {lateDlg && <LateModal onClose={() => setLateDlg(false)} />}
+      {site && site !== 'rules' && (admin ? <SiteModal s={site} positions={data.positions} onClose={() => setSite(null)} /> : <NameModal s={site} onClose={() => setSite(null)} />)}
+      {leave && <LeaveModal onClose={() => setLeave(false)} reported={data.reported} />}
       {early && <Modal title={ps.early ? '提前下班' : '下班打卡'} risk="yellow" onClose={() => setEarly(null)} footer={<><button type="button" className="btn" onClick={() => setEarly(null)}>先不打</button>{data.left > 0 && <button type="button" className="btn" onClick={() => { setEarly(null); go('todo'); }}>去待办</button>}<button type="button" className="btn primary" disabled={busy || (ps.early && !early.note.trim())} onClick={() => punch(early.pos, early.note.trim())}>确认下班打卡</button></>}>
         {data.left > 0 && <div className="banner warn">还有 <b>{data.left}</b> 件待办没做完（紧急 + 进行中）。今天的事今天做完；现在下班，没做完的明天会升成紧急，中方看得到。</div>}
         {ps.early && <><div className="hint">还没到下班时间（{String(ps.end_time || '').slice(0, 5)}）。可以打，但要写原因，这一天会记「早退」，算一次异常。</div>
@@ -188,27 +200,76 @@ export default function Attendance() {
 
 // 501 (Frank 11-23): 请假 —— 全天 / 半天 / 按小时, 自己填不用批; 请的那部分不算出勤
 const LV_KIND = (l) => ({ full: '全天', am: '上午', pm: '下午' })[l.kind] || `${String(l.from_time || '').slice(0, 5)}–${String(l.to_time || '').slice(0, 5)}（${Number(l.hours)} 小时）`;
-function LeaveModal({ onClose }) {
+// 610 (Frank 12-12)：请假 + 迟到报备合成一个「请假 / 报备」。类型 ⚙ 可加减：
+//   请假 = 一段日期 + 全天 / 上午 / 下午（或几个小时），不用批；迟到（今天的）= 报备，前几次不扣；
+//   早退 / 忘打卡 / 迟到（以前的）/ 自己加的类型 = 申诉某一天，等中方批。超过 3 天提示走长假申请。
+const REPORT_KINDS = [['leave', '请假'], ['late', '迟到'], ['early', '早退'], ['forgot', '忘打卡']];
+function LeaveModal({ onClose, reported }) {
   const { org, role, toast, refresh } = useApp();
+  const [type, setType] = useKeep('leave', 'type', 'leave');
   const [f, setF] = useKeep('leave', 'f', { kind: 'full', from: today(), to: today(), from_time: '10:00', to_time: '12:00', reason: '' });
-  // 11-26 Frank：日期跟经营总览那个日历一样 —— 点两下选一段，请一天就同一天点两下；半天 / 按小时只选一天
+  const [rp, setRp] = useKeep('leave', 'rp', { day: today(), time: '', reason: '' });
+  const [proof, setProof] = useState(null);
+  const [longOpen, setLongOpen] = useState(false);
   const span = f.kind === 'am' || f.kind === 'pm' ? 'half' : f.kind;
   const hrs = f.kind === 'hours' ? (new Date(`2000-01-01T${f.to_time}`) - new Date(`2000-01-01T${f.from_time}`)) / 36e5 : 0;
   const days = f.kind === 'full' && f.from && f.to ? Math.round((new Date(f.to) - new Date(f.from)) / 864e5) + 1 : 0;
-  const ok = f.from && (f.kind === 'full' ? f.to >= f.from : f.kind === 'hours' ? hrs > 0 : true) && f.reason.trim();
-  const go = async () => { try { const body = f.kind === 'full' ? f : { ...f, to: f.from }; const [{ n }] = await call(role, `select app.take_leave($1,$2) as n`, [org, JSON.stringify(body)]); clearKeep('leave'); toast(`已登记请假 ${n} 天`); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
-  return (
-    <Modal title="请假" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!ok} onClick={go}>登记{days > 0 ? ` ${days} 天` : f.kind === 'hours' && hrs > 0 ? ` ${hrs} 小时` : span === 'half' ? ' 半天' : ''}</button></>}>
+  const isLeave = type === 'leave';
+  const lateToday = type === 'late' && rp.day === today();
+  const ok = isLeave ? f.from && (f.kind === 'full' ? f.to >= f.from : f.kind === 'hours' ? hrs > 0 : true) && f.reason.trim() : rp.day && rp.day <= today() && rp.reason.trim() && !(lateToday && reported);
+  const label = (REPORT_KINDS.find((k) => k[0] === type) || [type, type])[1];
+  const go = async () => {
+    try {
+      if (isLeave) { const body = f.kind === 'full' ? f : { ...f, to: f.from }; const [{ n }] = await call(role, `select app.take_leave($1,$2) as n`, [org, JSON.stringify(body)]); toast(`已登记请假 ${n} 天`); }
+      else if (lateToday) { await call(role, `select app.report_late($1,$2,$3)`, [org, `${rp.time ? '大概 ' + rp.time + ' 到 · ' : ''}${rp.reason}`, proof]); toast('已报备今天的迟到'); }
+      else { await call(role, `select app.appeal_attendance($1,$2,$3)`, [org, rp.day, `【${label}】${rp.time ? '大概 ' + rp.time + ' · ' : ''}${rp.reason}`]); toast('已提交，等中方处理'); }
+      clearKeep('leave'); refresh(); onClose();
+    } catch (e) { toast(friendlyError(e), 'err'); }
+  };
+  return (<>
+    <Modal title="请假 / 报备" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!ok} onClick={go}>{isLeave ? `登记${days > 0 ? ` ${days} 天` : f.kind === 'hours' && hrs > 0 ? ` ${hrs} 小时` : span === 'half' ? ' 半天' : ''}` : lateToday ? '报备' : '提交申诉'}</button></>}>
       <div className="stack">
-        <FRow label="请多久" req><Choice value={span} onChange={(v) => setF({ ...f, kind: v === 'half' ? (f.kind === 'pm' ? 'pm' : 'am') : v, to: v === 'full' ? f.to : f.from })} options={[['full', '一天或几天'], ['half', '半天'], ['hours', '几个小时']]} /></FRow>
-        {f.kind === 'full'
-          ? <FRow label="哪几天" req><span className="row" style={{ gap: 8, flexWrap: 'wrap' }}><RangePicker value={[f.from, f.to]} onChange={([a, b]) => setF({ ...f, from: a, to: b })} />{days > 0 && <b>{days} 天</b>}<Info>点开日历，点第一天再点最后一天；只请一天就同一天点两下。</Info></span></FRow>
-          : <FRow label="哪天" req><DatePicker value={f.from} onChange={(v) => setF({ ...f, from: v, to: v })} /></FRow>}
-        {span === 'half' && <FRow label="上午还是下午" req><Choice value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={[['am', '上午'], ['pm', '下午']]} /></FRow>}
-        {f.kind === 'hours' && <FRow label="几点到几点" req><span className="row" style={{ gap: 6 }}><input type="time" className="in" value={f.from_time} onChange={(e) => setF({ ...f, from_time: e.target.value })} /><span>到</span><input type="time" className="in" value={f.to_time} onChange={(e) => setF({ ...f, to_time: e.target.value })} />{hrs > 0 && <b>{hrs} 小时</b>}</span></FRow>}
-        <FRow label={<>原因 <Info>不用审批，登记了就生效。请假的那部分不算出勤（全天不算、半天算半天、按小时折算），当天没打卡不算异常。</Info></>} req><OptNote optKey="att.leave_reason" title="请假原因" options={['生病', '家里有事', '办事', '其他']} value={f.reason} onChange={(v) => setF({ ...f, reason: v })} placeholder="写一句" /></FRow>
+        <FRow label="什么事" req><OptChoice optKey="att.report_kind" title="请假 / 报备的类型" value={type} onChange={setType} options={REPORT_KINDS} /></FRow>
+        {isLeave ? <>
+          <FRow label="请多久" req><Choice value={span} onChange={(v) => setF({ ...f, kind: v === 'half' ? (f.kind === 'pm' ? 'pm' : 'am') : v, to: v === 'full' ? f.to : f.from })} options={[['full', '一天或几天'], ['half', '半天'], ['hours', '几个小时']]} /></FRow>
+          {f.kind === 'full'
+            ? <FRow label="哪几天" req><span className="row" style={{ gap: 8, flexWrap: 'wrap' }}><RangePicker value={[f.from, f.to]} onChange={([a, b]) => setF({ ...f, from: a, to: b })} />{days > 0 && <b>{days} 天</b>}<Info>点开日历，点第一天再点最后一天；只请一天就同一天点两下。</Info></span></FRow>
+            : <FRow label="哪天" req><DatePicker value={f.from} onChange={(v) => setF({ ...f, from: v, to: v })} /></FRow>}
+          {days > 3 && <div className="banner warn small">请 {days} 天比较长：产假、长病假这种要中方批（带不带薪由中方定），请用<button type="button" className="linkbtn" onClick={() => setLongOpen(true)}>长假申请 ›</button>；只是几天事假照这里登记就行。</div>}
+          {span === 'half' && <FRow label="上午还是下午" req><Choice value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={[['am', '上午'], ['pm', '下午']]} /></FRow>}
+          {f.kind === 'hours' && <FRow label="几点到几点" req><span className="row" style={{ gap: 6 }}><input type="time" className="in" value={f.from_time} onChange={(e) => setF({ ...f, from_time: e.target.value })} /><span>到</span><input type="time" className="in" value={f.to_time} onChange={(e) => setF({ ...f, to_time: e.target.value })} />{hrs > 0 && <b>{hrs} 小时</b>}</span></FRow>}
+          <FRow label={<>原因 <Info>不用审批，登记了就生效。请假的那部分不算出勤（全天不算、半天算半天、按小时折算），当天没打卡不算异常。</Info></>} req><OptNote optKey="att.leave_reason" title="请假原因" options={['生病', '家里有事', '办事', '其他']} value={f.reason} onChange={(v) => setF({ ...f, reason: v })} placeholder="写一句" /></FRow>
+        </> : <>
+          <FRow label="哪天" req><DatePicker value={rp.day} onChange={(v) => setRp({ ...rp, day: v })} /></FRow>
+          {['late', 'early'].includes(type) && <FRow label={type === 'late' ? '大概几点到' : '大概几点走'}><input type="time" className="in" value={rp.time} onChange={(e) => setRp({ ...rp, time: e.target.value })} style={{ maxWidth: 140 }} /></FRow>}
+          <FRow label="原因" req><OptNote optKey={type === 'late' ? 'att.late_reason' : 'att.appeal_reason'} title="原因" options={type === 'late' ? ['堵车', '下雨', '车坏了', '家里有事', '其他'] : ['去客户那里送货', '手机没电', '忘了', '其他']} value={rp.reason} onChange={(v) => setRp({ ...rp, reason: v })} placeholder="写一句" /></FRow>
+          {lateToday && <FRow label="截图（可以不传）"><PhotoInput value={proof} onChange={setProof} label="拍照 / 截图" /></FRow>}
+          <div className="hint">{lateToday ? (reported ? '今天的迟到已经报备过了。' : '今天的迟到报备不用批：报备过的迟到每个月前几次不扣，没报备的扣当天。') : '这个要中方批：批了那天算出勤，日历上那天会标「已认」；没批标「没认」。'}</div>
+        </>}
       </div>
-    </Modal>);
+    </Modal>
+    {longOpen && <LongLeaveModal onClose={() => { setLongOpen(false); onClose(); }} />}
+  </>);
+}
+// 611：我请的假 —— 连着的几天合成一条，「撤掉」紧挨着（只撤今天以后的那几天）
+function MyLeaves({ rows }) {
+  const { role, toast, refresh } = useApp();
+  if (!rows?.length) return null;
+  const groups = [];
+  for (const l of [...rows].sort((a, b) => String(a.day).localeCompare(String(b.day)))) {
+    const d = String(l.day).slice(0, 10); const g = groups[groups.length - 1];
+    const prev = g && new Date(g.to + 'T12:00:00'); if (prev) prev.setDate(prev.getDate() + 1);
+    const nextDay = prev && prev.toISOString().slice(0, 10);
+    const gap = g && nextDay !== d && !(new Date(nextDay + 'T12:00:00').getDay() === 0 && (() => { const x = new Date(nextDay + 'T12:00:00'); x.setDate(x.getDate() + 1); return x.toISOString().slice(0, 10) === d; })());
+    if (g && !gap && g.kind === LV_KIND(l) && (g.reason || '') === (l.reason || '')) { g.to = d; g.ids.push(l); }
+    else groups.push({ from: d, to: d, kind: LV_KIND(l), reason: l.reason || '', ids: [l] });
+  }
+  const cancel = async (g) => { try { for (const l of g.ids.filter((x) => String(x.day).slice(0, 10) >= today())) await call(role, `select app.cancel_leave($1)`, [l.id]); toast('已撤掉'); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  return (
+    <div className="card card-b" style={{ marginTop: 12 }}><div className="pd-h">我这个月的请假</div>
+      <div className="stack" style={{ gap: 6 }}>{groups.map((g) => { const left = g.ids.filter((x) => String(x.day).slice(0, 10) >= today()).length; return (
+        <div key={g.from} className="row" style={{ gap: 8, flexWrap: 'wrap' }}><b>{g.from.slice(5)}{g.to !== g.from ? ` → ${g.to.slice(5)}` : ''}</b><span className="muted small">{g.ids.length} 天</span><Pill tone="gray">{g.kind}</Pill><span className="muted small">{g.reason}</span>
+          {left > 0 && <ConfirmBtn className="btn sm ghost" title="撤掉这段请假？" body={`今天以后的 ${left} 天撤掉，那几天照常要打卡；已经过去的不动。`} okText="确认撤掉" onOk={() => cancel(g)}>撤掉</ConfirmBtn>}</div>); })}</div></div>);
 }
 // 11-26 Frank：定位没开怎么办 —— 网页没法直接跳到手机设置（苹果 / 安卓都不让），只能按他的手机一步一步告诉他，改完点「再试一次」
 function LocHelp({ onRetry }) {
@@ -226,44 +287,49 @@ function LocHelp({ onRetry }) {
       {!framed && <button type="button" className="btn primary" onClick={onRetry}>再试一次</button>}
     </div>);
 }
-// 迟到报备: 只报今天; 报备过的迟到标黄, 每月前几次不扣
-function LateModal({ onClose }) {
+// 612 (Frank 12-12)：工作地点 = 名称 / 坐标（谷歌地图链接、十进制、度分秒、「用我现在的位置」都行）/ 范围 / 哪些职位在这打卡。只中方改，进变更记录。
+function SiteModal({ s, positions, onClose }) {
   const { org, role, toast, refresh } = useApp();
-  const [reason, setReason] = useState(''); const [proof, setProof] = useState(null);
-  const go = async () => { try { await call(role, `select app.report_late($1,$2,$3)`, [org, reason, proof]); toast('已报备今天的迟到'); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
-  return (
-    <Modal title="迟到报备" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!reason.trim()} onClick={go}>报备</button></>}>
-      <div className="stack">
-        <FRow label="原因" req><OptNote optKey="att.late_reason" title="迟到原因" options={['堵车', '下雨', '车坏了', '家里有事', '其他']} value={reason} onChange={setReason} placeholder="写一句" /></FRow>
-        <FRow label="截图（可以不传）"><PhotoInput value={proof} onChange={setProof} label="拍照 / 截图" /></FRow>
-        <div className="hint">只能报今天的。报备过的迟到每个月前几次不扣；没报备的迟到扣当天。</div>
-      </div>
-    </Modal>);
-}
-
-function SiteModal({ s, onClose }) {
-  const { org, role, toast, refresh } = useApp();
-  const [f, setF] = useState({ name: s.name || '', kind: s.kind || 'market', lat: s.lat != null ? String(s.lat) : '', lng: s.lng != null ? String(s.lng) : '', radius: String(s.radius_m || 150), active: s.active !== false });
-  const here = async () => { try { const p = await locate(); setF((x) => ({ ...x, lat: p.lat.toFixed(6), lng: p.lng.toFixed(6) })); toast(`已取当前位置（±${Math.round(p.acc)} 米）`); } catch (e) { toast(e.message, 'err'); } };
+  const [f, setF] = useState({ name: s.name || '', kind: s.kind || 'warehouse', coord: s.lat != null ? `${s.lat}, ${s.lng}` : '', radius: String(s.radius_m || 100), active: s.active !== false, positions: s.positions || [] });
+  const pc = parseCoord(f.coord);
+  const here = async () => { try { const p = await locate(); setF((x) => ({ ...x, coord: `${p.lat.toFixed(6)}, ${p.lng.toFixed(6)}` })); toast(`已取当前位置（±${Math.round(p.acc)} 米）`); } catch (e) { toast(e.message, 'err'); } };
+  const r = Number(f.radius);
+  const ok = f.name.trim() && pc && r >= 20 && r <= 5000;
   const go = async () => { try {
-    await call(role, `select app.upsert_site($1,$2,$3,$4,$5,$6,$7,$8)`, [org, s.id || null, f.name, f.kind, Number(f.lat), Number(f.lng), Number(f.radius), f.active]);
-    if (s.named === false) await call(role, `select app.name_site($1,$2)`, [s.id, f.name]);
+    await call(role, `select app.upsert_site2($1,$2,$3)`, [org, s.id || null, JSON.stringify({ name: f.name, kind: f.kind, lat: pc.lat, lng: pc.lng, radius: r, active: f.active, positions: f.kind === 'market' ? [] : f.positions })]);
     toast('已保存'); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  const togglePos = (v) => setF({ ...f, positions: f.positions.includes(v) ? f.positions.filter((x) => x !== v) : [...f.positions, v] });
   return (
     <Modal title={s.id ? `地点 · ${s.name}` : '新工作地点'} onClose={onClose}
-      footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!f.name.trim() || !f.lat || !f.lng} onClick={go}>保存</button></>}>
+      footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!ok} onClick={go}>保存</button></>}>
       <div className="stack">
         {s.named === false && <div className="banner info small">这是销售打卡自动记下的地点，改个名字保存就行；坐标是第一次打卡的位置。</div>}
-        <div className="field req"><label>名字</label><input className="in" autoFocus={s.named === false} value={f.name} placeholder="例：LA 仓 / Adjamé Roxy 市场" onChange={(e) => setF({ ...f, name: e.target.value })} /></div>
-        <div className="field"><label>类型（销售只认市场，其他人只认仓库 / 办公室）</label><div className="seg">{Object.entries(KIND).map(([k, l]) => <button type="button" key={k} className={f.kind === k ? 'on' : ''} onClick={() => setF({ ...f, kind: k })}>{l}</button>)}</div></div>
-        <div className="row" style={{ gap: 6 }}><input className="in" placeholder="纬度" value={f.lat} onChange={(e) => setF({ ...f, lat: e.target.value })} /><input className="in" placeholder="经度" value={f.lng} onChange={(e) => setF({ ...f, lng: e.target.value })} />
-          <button type="button" className="btn sm" onClick={here}>⌖ 用我现在的位置</button></div>
-        <div className="hint">站在仓库或市场里点「用我现在的位置」最准；也可以从谷歌地图复制坐标粘进来。</div>
-        <div className="field"><label>范围（米）· 市场一般 300，仓库 100–150</label><div className="chips">{['100', '150', '300', '500'].map((r) => <button type="button" key={r} className={`chip ${f.radius === r ? 'on' : ''}`} onClick={() => setF({ ...f, radius: r })}>{r}</button>)}</div></div>
+        <FRow label="名字" req><input className="in" autoFocus={s.named === false} value={f.name} placeholder="例：LA 仓 / Adjamé Roxy 市场" onChange={(e) => setF({ ...f, name: e.target.value })} /></FRow>
+        <FRow label="类型"><Choice value={f.kind} onChange={(v) => setF({ ...f, kind: v })} options={Object.entries(KIND)} /></FRow>
+        <FRow label={<>坐标 <Info>在谷歌地图上找到地方 → 右键点一下 → 点最上面那串数字就复制了，粘到这里。整条谷歌地图链接、「5°23'17.0"N 4°00'09.3"W」这种也认。人站在那里时点「用我现在的位置」最准。</Info></>} req>
+          <span className="row" style={{ gap: 6, flexWrap: 'wrap' }}><input className="in" style={{ flex: '1 1 220px' }} placeholder="粘谷歌地图链接或坐标" value={f.coord} onChange={(e) => setF({ ...f, coord: e.target.value })} />
+            <button type="button" className="btn sm" onClick={here}>⌖ 用我现在的位置</button></span>
+          {f.coord && <div className="small" style={{ marginTop: 4 }}>{pc ? <>认出来：{pc.lat}, {pc.lng} · <MapLink lat={pc.lat} lng={pc.lng} /></> : <span className="red-t2">认不出来，换个写法（例：5.388056, -4.002583）</span>}</div>}</FRow>
+        <FRow label="范围（米）" req><span className="row" style={{ gap: 6, flexWrap: 'wrap' }}><MoneyIn className="in" inputMode="numeric" style={{ width: 100 }} value={f.radius} onChange={(e) => setF({ ...f, radius: e.target.value.replace(/\D/g, '') })} />
+          <span className="chips">{['100', '150', '300', '500'].map((x) => <button type="button" key={x} className={`chip ${f.radius === x ? 'on' : ''}`} onClick={() => setF({ ...f, radius: x })}>{x}</button>)}</span></span></FRow>
+        {f.kind !== 'market' && <FRow label={<>打卡职位 <Info>按员工档案里的「职位」。一个都不选 = 所有固定职位都能在这里打。销售、回收员这类「不固定」的职位在上面那块设，不用选在这里。</Info></>}>
+          <div className="chips">{positions.map((p) => <button type="button" key={p.v} className={`chip ${f.positions.includes(p.v) ? 'on' : ''}`} onClick={() => togglePos(p.v)}>{p.l}</button>)}</div></FRow>}
         <label className="row" style={{ gap: 6 }}><input type="checkbox" checked={f.active} onChange={(e) => setF({ ...f, active: e.target.checked })} />启用</label>
       </div>
     </Modal>
   );
+}
+// 612：哪些职位「不固定」（在哪打卡都记下位置，200 米内自动归成同一个点）
+function RoamCard({ roam, positions }) {
+  const { org, role, toast, refresh } = useApp();
+  const [v, setV] = useState(null); const cur = v || roam || [];
+  const save = async () => { try { await call(role, `select app.set_att_roaming($1,$2)`, [org, JSON.stringify(cur)]); toast('已保存'); setV(null); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  return (
+    <div className="card card-b" style={{ marginBottom: 10 }}>
+      <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><b>不固定地点的职位</b><Info>这些职位（销售、回收员这类）在哪打卡都算，位置记下来；200 米内的打卡自动归成同一个点，第一次出现的点等你起名。别的职位只认下面表里给他职位设的地点。</Info>
+        <span className="chips">{positions.map((p) => <button type="button" key={p.v} className={`chip ${cur.includes(p.v) ? 'on' : ''}`} onClick={() => setV(cur.includes(p.v) ? cur.filter((x) => x !== p.v) : [...cur, p.v])}>{p.l}</button>)}</span>
+        {v && <button type="button" className="btn sm primary" onClick={save}>保存</button>}</div>
+    </div>);
 }
 
 function RulesModal({ st, onClose }) {
@@ -294,21 +360,6 @@ function NameModal({ s, onClose }) {
     <Modal title="给地点起名" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!name.trim()} onClick={go}>保存</button></>}>
       <div className="stack"><div className="field req"><label>名字</label><input className="in" autoFocus value={name} placeholder="例：Adjamé Roxy 市场" onChange={(e) => setName(e.target.value)} /></div>
         <div className="small muted">坐标 {Number(s.lat).toFixed(5)}, {Number(s.lng).toFixed(5)} · <MapLink lat={s.lat} lng={s.lng} /></div></div>
-    </Modal>
-  );
-}
-
-function AppealModal({ onClose }) {
-  const { org, role, toast, refresh } = useApp();
-  const [day, setDay] = useState(today());
-  const [reason, setReason] = useState('');
-  const go = async () => { try { await call(role, `select app.appeal_attendance($1,$2,$3)`, [org, day, reason]); toast('已提交，等中方处理'); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
-  return (
-    <Modal title="申诉某一天" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!reason.trim()} onClick={go}>提交</button></>}>
-      <div className="stack">
-        <div className="field req"><label>哪一天</label><DatePicker value={day} onChange={setDay} /></div>
-        <div className="field req"><label>理由（写清楚，中方看了才好批）</label><textarea className="in" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="例：早上先去 Diallo 店里送货，到市场晚了" /></div>
-      </div>
     </Modal>
   );
 }

@@ -8,8 +8,11 @@
 import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { useOutside, DateCalendar, useApp, copyToClipboard, Info, Modal } from './ui.jsx';
+import { useOutside, DateCalendar, useApp, copyToClipboard, Info, Modal, SortList } from './ui.jsx';
 import { myUid } from '../db/client.js';
+import { gridAsk } from '../lib/gridAsk.js';
+import { loadModelIndex } from '../lib/modelIndex.js';
+import { tIn } from '../lib/i18n.js';
 import { loadTableOptions, loadRowAttrs, saveRowAttrs, customColumns } from '../lib/tableOptions.js';
 import TableOptionsModal from './TableOptions.jsx';
 import { gridAlign, colAlign, saveGridAlign, PAD_PX } from '../lib/gridPrefs.js';
@@ -70,6 +73,7 @@ function cellValue(c, row) {
 function passes(c, row, f) {
   const raw = cellValue(c, row);
   const empty = raw === null || raw === undefined || raw === '';
+  if (f.op === 'drange') { if (empty) return false; const d = raw instanceof Date ? fmtDate(raw).slice(0, 10) : String(raw).slice(0, 10); return (!f.a || d >= f.a) && (!f.b || d <= f.b); }   // 617：日期段（智能搜索认出来的）
   if (f.op === 'empty') return empty;
   if (f.op === 'not_empty') return !empty;
   if (f.op === 'in' || f.op === 'not_in') {   // 253: 多选值; 一格里有几个值 (BF7 / BG6M) 时, 中一个就算
@@ -154,7 +158,7 @@ function CardEdit({ ed, align, onCommit }) {
 }
 
 export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyProp = (r) => r.id, rowClass, onRowClick, onDelete, selectable: selectableProp, foot, tools, empty = '暂无数据', maxHeight, noTools,
-  onSelChange, onPasteSel, onCellOpen, onClearSel, onReorder, api, table, attrsEditable, errors, onShown, compactTools, slimTools, rowActions, parentOf, pin, mFirst }) {
+  onSelChange, onPasteSel, onCellOpen, onClearSel, onReorder, api, table, attrsEditable, errors, onShown, compactTools, slimTools, rowActions, selActions, parentOf, pin, mFirst }) {
   // 行没有 id 的表 (汇总表): 退到 key / employee_id / deal_id, 免得 React 报 key 重复、选区错位
   const rowKey = (r) => rowKeyProp(r) ?? r?.key ?? r?.employee_id ?? r?.deal_id ?? r?.code;
   // ── 每张表的自定义列 (Frank 11-08): 传 table="xxx" 就自动长出「选项设置」里加的列, 值存 row_attrs ──
@@ -241,13 +245,35 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   useEffect(() => { if (!gvKey) return; try { const g = Array.isArray(gf.groups) && gf.groups.length ? gf.groups : (gf.group ? [{ key: gf.group, dir: 'asc' }] : []);
     if (!(gf.conds || []).length && !g.length && !sort) localStorage.removeItem(gvKey); else localStorage.setItem(gvKey, JSON.stringify({ conds: gf.conds || [], any: !!gf.any, groups: g, sort })); } catch { /* 存不了就算了 */ } }, [gf, sort, gvKey]);
 
+  // ── 617 (Frank 12-12)：每张表的智能搜索 —— 列名、列里的值、日期、型号（带通用）、分组说法都认；中英法混着打也行 ──
+  const [modelFn, setModelFn] = useState(null);
+  const hasModelCol = Object.values(byKey).some((c) => typeof c.label === 'string' && /机型|型号/.test(c.label));
+  useEffect(() => { let on = true; if (hasModelCol && String(gf.q || '').trim()) loadModelIndex(app.org).then((f) => { if (on && f) setModelFn(() => f); }); return () => { on = false; }; }, [hasModelCol, app.org, !!String(gf.q || '').trim()]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const askCtx = useMemo(() => {
+    if (!String(gf.q || '').trim()) return null;
+    const sample = rows.length > 3000 ? rows.slice(0, 3000) : rows;
+    const cols = Object.values(byKey).filter((c) => typeof c.label === 'string' && c.label && c.key !== '_sel').map((c) => {
+      const isDate = /(_at|_on|date)$/.test(c.key) || /时间|日期/.test(c.label) || c.type === 'date';
+      const k = kindOf(c); const isNum = !isDate && k !== 'text';
+      const raw = !(c.value || (sample[0] && sample[0][c.key] !== undefined));   // 只写了 render 的列取值太慢，不拿来认
+      return { key: c.key, label: c.label, isDate, isNum, noLike: /阶段|明细|备注/.test(c.label), values: isDate || isNum || raw ? [] : sample.map((r) => cellValue(c, r)) };
+    });
+    return { cols, models: modelFn, tr: (v) => [tIn(v, 'en'), tIn(v, 'fr')].filter((x) => x && x !== v) };
+  }, [gf.q && 1, rows, byKey, modelFn]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const ask = useMemo(() => (askCtx && String(gf.q || '').trim() ? gridAsk(gf.q, askCtx) : null), [gf.q, askCtx]);
+  const [askOff, setAskOff] = useState(() => new Set()); const [askOn, setAskOn] = useState(() => new Set());
+  useEffect(() => { setAskOff(new Set()); setAskOn(new Set()); }, [gf.q]);
+  const [askFocus, setAskFocus] = useState(false);
   const filters = gf.conds; const setFilters = (v) => setGf((g) => ({ ...g, conds: typeof v === 'function' ? v(g.conds) : Array.isArray(v) ? v : [] }));
   const liveConds = filters.filter((f) => condReady(f) && byKey[f.key]);
   const allShown = useMemo(() => {
     const live = filters.filter((f) => condReady(f) && byKey[f.key]);
-    const words = String(gf.q || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
+    // 617：搜索框里打的字先「听懂」—— 认出来的当条件（和筛选同一套判断），剩下的照旧按字面搜
+    const askConds = (ask?.items || []).filter((x) => x.cond && byKey[x.cond.key] && !askOff.has(x.label)).map((x) => x.cond).concat((ask?.alts || []).filter((x) => askOn.has(x.label) && byKey[x.cond.key]).map((x) => x.cond));
+    const words = String(ask ? ask.rest : gf.q || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
     const cols = Object.values(byKey).filter((c) => c.label);
     let out = rows.filter((r) => (!live.length || (gf.any ? live.some((f) => passes(byKey[f.key], r, f)) : live.every((f) => passes(byKey[f.key], r, f))))
+      && askConds.every((f) => passes(byKey[f.key], r, f))
       && (!words.length || words.every((w) => cols.some((c) => String(cellValue(c, r) ?? '').toUpperCase().includes(w)))));
     if (sort && byKey[sort.key]) {
       const c = byKey[sort.key];
@@ -271,7 +297,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     if (parentOf) out = treeOrder(out, parentOf, rowKey);
     return out;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, gf, sort, byKey, layout.rowOrder, parentOf]);
+  }, [rows, gf, sort, byKey, layout.rowOrder, parentOf, ask, askOff, askOn]);
   // 333 / 362 (Frank 11-17 / 11-18): 飞书式分组 —— 任意列都能当分组, 可以多级 (最多 3 级); 组内保持上面的筛选 / 排序; 组头 = 值 + 行数 (+ 数字列小计), 可收起.
   // 存法同筛选 (gf.groups = [{ key, dir }]; 老的 gf.group 照样认), 能存进筛选方案.
   const groupDefs = useMemo(() => (Array.isArray(gf.groups) && gf.groups.length ? gf.groups : (gf.group ? [{ key: gf.group, dir: 'asc' }] : [])).filter((g) => g.key && byKey[g.key]).slice(0, GROUP_MAX), [gf.groups, gf.group, byKey]);
@@ -428,6 +454,16 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const [gpanel, setGpanel] = useState(null); const groupBtn = useRef(null);   // 分组面板
   const openGroup = () => { setPanel(null); setGpanel(anchorAt(groupBtn.current)); };
   const setGroups = (v) => { setFolded(new Set()); setGf((g) => ({ ...g, group: '', groups: v })); };
+  // 617：回车 = 认出来的条件变成真正的筛选 / 分组（工具条上的蓝块，能点开改、能 × 掉），剩下的字留在框里按字面找；单号正好一张就直接打开
+  const askCommit = () => {
+    if (!ask) return;
+    const conds = ask.items.filter((x) => x.cond && !askOff.has(x.label)).concat(ask.alts.filter((x) => askOn.has(x.label))).map((x) => ({ id: 'c' + Date.now() + Math.random().toString(36).slice(2, 6), b: '', vals: [], a: '', ...x.cond }));
+    const grp = ask.items.filter((x) => x.group && !askOff.has(x.label)).map((x) => x.group);
+    if (ask.open && shown.length === 1 && onRowClick) { onRowClick(shown[0]); return; }
+    if (!conds.length && !grp.length) { if (ask.rest) { try { const k = 'la9s.ask.miss'; const l = JSON.parse(localStorage.getItem(k) || '[]'); localStorage.setItem(k, JSON.stringify([{ t: String(gf.q).trim().slice(0, 80), d: new Date().toISOString().slice(0, 10), where: id || '' }, ...l.filter((x) => x.t !== String(gf.q).trim())].slice(0, 60))); } catch { /* ignore */ } } return; }
+    setFolded(new Set());
+    setGf((g) => ({ ...g, conds: [...(g.conds || []).filter((c) => !conds.some((n) => n.key === c.key && n.op === c.op)), ...conds], groups: grp.length ? grp : g.groups, group: grp.length ? '' : g.group, q: ask.rest }));
+  };
   // 423: 从列头 ⏷ 打开 → 贴在那一列下面 (左对齐那一列), 那一列排第一个条件; 从工具栏「⏷ 筛选」打开 → 贴在按钮下面
   const anchorAt = (el, fallback) => { const r = (el || fallback)?.getBoundingClientRect(); return r ? { left: r.left, top: r.bottom + 6, above: r.top } : { left: 16, top: 120 }; };
   const openPanel = (preset, from) => {
@@ -442,6 +478,8 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   // 12-04 Frank：表头 ▾ 的小菜单（照飞书：一级选做什么，筛选 / 分组再进二级面板）
   const [colMenu, setColMenu] = useState(null);   // { key, at, th }
   const [rename, setRename] = useState(null); const [colRoles, setColRoles] = useState(null);
+  // 616 (Frank 12-12)：表头 ▾ 隐藏一列后 6 秒内能「撤销」；「列设置 ›」打开 ⋯ 里的列设置并定位到这一列
+  const [hidUndo, setHidUndo] = useState(null); const hidT = useRef(null); const [menuFocus, setMenuFocus] = useState(null);
   const [more, setMore] = useState(false); const [schemesKey, setSchemesKey] = useState(0); const moreBtn = useRef(null);
   const colPick = (act) => {
     const m = colMenu; const c = byKey[m.key]; setColMenu(null);
@@ -456,7 +494,8 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     else if (act === 'fit') autoFit({ preventDefault() {}, stopPropagation() {} }, c.key);
     else if (act === 'pin') { choosePin(c.key); setLayout((l) => ({ ...l, order: [c.key, ...l.order.filter((k) => k !== c.key)] })); }   // 电脑上：挪到最左并冻结
     else if (act === 'unpin') { setUserPin(null); try { localStorage.removeItem('la9s.gpin.' + id); } catch { /* ignore */ } }
-    else if (act === 'hide') toggleCol(c.key);
+    else if (act === 'hide') { toggleCol(c.key); setHidUndo(c.key); clearTimeout(hidT.current); hidT.current = setTimeout(() => setHidUndo(null), 6000); }
+    else if (act === 'settings') { setMore(false); setMenuFocus(c.key); setMenu(true); }
     else if (act === 'req') saveColReq(app.role, app.org, id, c.key, !isFill(c)).then(() => flash(isFill(c) ? `「${c.label}」不再标必填` : `「${c.label}」标成必填（蓝底）`)).catch((e) => flash(e.message));
     else if (act.startsWith('show:')) toggleCol(act.slice(5));
     else if (act === 'roles') setColRoles({ key: c.key, label: c.label, hide: colLbl[c.key]?.hide || [] });
@@ -879,6 +918,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const selBar = checkedRows.length > 0 ? (
     <span className="row selbar" style={{ gap: 4 }}>
       <span className="pill blue">已选 {checkedRows.length} 行</span>
+      {(selActions || []).map((a) => { const rs = checkedRows.filter((r) => !a.when || a.when(r)); return <button type="button" key={a.label} className="btn sm primary" disabled={!rs.length} title={a.title || ''} onClick={() => a.run(rs)}>{a.label}{rs.length !== checkedRows.length ? `（${rs.length}）` : ''}</button>; })}
       <button type="button" className="btn sm" onClick={() => copyRows(checkedRows)}>复制</button>
       {canExport && <button type="button" className="btn sm hide-m" onClick={() => exportXlsx(checkedRows)}>⇩ 导出所选</button>}
       {dangerBtns}
@@ -1009,7 +1049,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
           {dangerAsk.rs.length > 12 && <div className="small muted">…还有 {dangerAsk.rs.length - 12} 条</div>}
           {dangerAsk.rs.length >= 5 && <label className="field req" style={{ marginTop: 6 }}><span className="small">一次处理 {dangerAsk.rs.length} 条，防手滑：请输入数字 <b>{dangerAsk.rs.length}</b> 确认</span><input className="in" inputMode="numeric" autoFocus value={dangerCode} onChange={(e) => setDangerCode(e.target.value)} /></label>}</div>
       </Modal>}
-      {colMenu && byKey[colMenu.key] && <ColMenu at={colMenu.at} col={byKey[colMenu.key]} sort={sort} filtered={liveConds.some((x) => x.key === colMenu.key)} grouped={groupDefs.length > 0} firstGroup={groupDefs[0]?.key === colMenu.key} pinned={userPin === colMenu.key} canRename={app.role === 'admin' && !!byKey[colMenu.key].label} req={app.role === 'admin' && byKey[colMenu.key].edit ? isFill(byKey[colMenu.key]) : null} hideN={(colLbl[colMenu.key]?.hide || []).length} hiddenCols={layout.hidden.filter((k) => byKey[k]?.label).map((k) => [k, byKey[k].label])} onClose={() => setColMenu(null)} onPick={colPick} />}
+      {colMenu && byKey[colMenu.key] && <ColMenu at={colMenu.at} col={byKey[colMenu.key]} sort={sort} filtered={liveConds.some((x) => x.key === colMenu.key)} grouped={groupDefs.length > 0} firstGroup={groupDefs[0]?.key === colMenu.key} pinned={userPin === colMenu.key} hiddenN={layout.hidden.filter((k) => byKey[k]?.label).length} onClose={() => setColMenu(null)} onPick={colPick} />}
       {rename && <RenameCol r={rename} gridId={id} onClose={() => setRename(null)} />}
       {colRoles && <ColRoles r={colRoles} gridId={id} onClose={() => setColRoles(null)} />}
       {panel && <FilterPanel at={panel} cols={filterCols} isNum={isNumCol} optionsOf={optionsOf} conds={filters} setConds={setFilters} any={gf.any} setAny={(v) => setGf((g) => ({ ...g, any: v }))} onClose={() => setPanel(null)} />}
@@ -1036,9 +1076,21 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
           {tools}
           {/* 减法巡检 A2 (11-17): 订单里的小表 (slimTools) 平时不摆筛选 / 搜索 / 筛选方案, 点右边 ⏷ 才展开; 有筛选在生效时一直显示 */}
           {(!slimTools || toolsOpen || nFilters > 0) && <>
-          <input className="in sm gf-search" placeholder={narrow ? '⌕ 搜索' : '⌕ 搜这张表'} value={gf.q || ''} onChange={(e) => setGf((g) => ({ ...g, q: e.target.value }))} />
+          <span className="gf-askwrap">
+          <input className="in sm gf-search" placeholder={narrow ? '⌕ 搜索' : '⌕ 搜这张表 · 日期 / 名字 / 型号 / 状态…'} value={gf.q || ''} onChange={(e) => setGf((g) => ({ ...g, q: e.target.value }))}
+            onFocus={() => setAskFocus(true)} onBlur={() => setTimeout(() => setAskFocus(false), 150)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); askCommit(); } else if (e.key === 'Escape' && gf.q) { e.stopPropagation(); setGf((g) => ({ ...g, q: '' })); } }} />
+          {askFocus && ask && (ask.items.length > 0 || ask.alts.length > 0 || ask.rest) && <div className="gf-askpop" onMouseDown={(e) => e.preventDefault()}>
+            <div className="small muted">我是这么理解的：</div>
+            <div className="gf-askchips">
+              {ask.items.filter((x) => !askOff.has(x.label)).map((x) => <span key={x.label} className="ask-chip">{x.label}<button type="button" aria-label="去掉" onClick={() => setAskOff(new Set([...askOff, x.label]))}>×</button></span>)}
+              {ask.alts.map((x) => <button type="button" key={x.label} className={`ask-chip maybe ${askOn.has(x.label) ? 'on' : ''}`} title={`「${x.from}」是不是这个？点一下${askOn.has(x.label) ? '取消' : '用它'}`} onClick={() => { const n = new Set(askOn); if (n.has(x.label)) n.delete(x.label); else n.add(x.label); setAskOn(n); }}>{x.label} ?</button>)}
+              {ask.rest && <span className="ask-chip plain">按字面找「{ask.rest}」</span>}
+            </div>
+            <div className="small muted">找到 {shown.length} 行 · 回车 = 固定成筛选{ask.open && shown.length === 1 && onRowClick ? '，直接打开这一行' : ''}</div>
+          </div>}
+          </span>
           <button type="button" ref={panelBtn} className={`btn sm gf-keep ${liveConds.length ? 'primary' : ''}`} onClick={(e) => (panel ? setPanel(null) : openPanel(null, e.currentTarget))} title={panel ? undefined : '筛选：可以叠加多个条件'}>⏷ 筛选{liveConds.length ? ` ${liveConds.length}` : ''}</button>
-          {liveConds.map((f) => <span key={f.id} className="pill blue gf-chip gf-keep" onClick={(e) => openPanel(byKey[f.key], e.currentTarget)} title="点开修改">{byKey[f.key].label}{f.op === 'in' ? '：' : f.op === 'not_in' ? ' 不是：' : f.op === 'empty' ? ' 为空' : f.op === 'not_empty' ? ' 不为空' : f.op === 'contains' ? ' 包含 ' : f.op === 'not_contains' ? ' 不包含 ' : { eq: ' = ', ne: ' ≠ ', gt: ' > ', lt: ' < ', between: ' 介于 ' }[f.op] || ' '}{['in', 'not_in'].includes(f.op) ? ((f.vals || []).length > 2 ? `${f.vals.length} 个` : (f.vals || []).join('、')) : ['empty', 'not_empty'].includes(f.op) ? '' : f.op === 'between' ? `${f.a}–${f.b}` : f.a}
+          {liveConds.map((f) => <span key={f.id} className="pill blue gf-chip gf-keep" onClick={(e) => openPanel(byKey[f.key], e.currentTarget)} title="点开修改">{byKey[f.key].label}{f.op === 'in' ? '：' : f.op === 'not_in' ? ' 不是：' : f.op === 'empty' ? ' 为空' : f.op === 'not_empty' ? ' 不为空' : f.op === 'contains' ? ' 包含 ' : f.op === 'not_contains' ? ' 不包含 ' : { eq: ' = ', ne: ' ≠ ', gt: ' > ', lt: ' < ', between: ' 介于 ', drange: '：' }[f.op] || ' '}{['in', 'not_in'].includes(f.op) ? ((f.vals || []).length > 2 ? `${f.vals.length} 个` : (f.vals || []).join('、')) : ['empty', 'not_empty'].includes(f.op) ? '' : f.op === 'between' ? `${f.a}–${f.b}` : f.op === 'drange' ? (f.a === f.b ? f.a : `${f.a} → ${f.b}`) : f.a}
             <button type="button" className="x-mini" title="去掉这个条件" onClick={(e) => { e.stopPropagation(); setFilters((cs) => cs.filter((c) => c.id !== f.id)); }}>×</button></span>)}
           <button type="button" ref={groupBtn} className={`btn sm gf-keep ${groupDefs.length ? 'primary' : ''}`} onClick={() => (gpanel ? setGpanel(null) : openGroup())}>▤ 分组{groupDefs.length ? `：${groupDefs.map((d) => byKey[d.key].label).join(' › ')}` : ''}</button>
           <Schemes hideButton openKey={schemesKey} anchor={moreBtn} id={id || 'grid'} current={{ ...gf, groups: groupDefs }} onApply={(s2) => { setFolded(new Set()); setGf({ conds: (s2.conds || []).map((c) => ({ ...c })), any: !!s2.any, q: s2.q || '', groups: (s2.groups || []).map((g) => ({ ...g })) }); }} />
@@ -1053,6 +1105,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
           {selBar}
           <span className="grow" />
           {msg && <span className="pill green">{msg}</span>}
+          {hidUndo && byKey[hidUndo] && <span className="pill blue hid-undo">已隐藏「{byKey[hidUndo].label}」<button type="button" className="linkbtn" onClick={() => { toggleCol(hidUndo); setHidUndo(null); }}>撤销</button></span>}
           {fillTargets.length > 1 && (
             <span className="row" style={{ gap: 4 }}>
               <span>把选中的 {fillTargets.length} 格填为</span>
@@ -1076,16 +1129,27 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
             {more && <div className="menu more-menu grid-more" onClick={(e) => e.stopPropagation()}>
               {(!slimTools || toolsOpen) && <button type="button" className="mi" onClick={() => { setMore(false); setSchemesKey((x) => x + 1); }}>☆ 筛选方案</button>}
               {canExport && <button type="button" className="mi" onClick={() => { setMore(false); exportXlsx(); }}>⇩ 导出 Excel</button>}
-              <button type="button" className="mi" onClick={() => { setMore(false); setMenu(true); }}>☷ 显示哪些列 · 对齐</button>
+              <button type="button" className="mi" onClick={() => { setMore(false); setMenuFocus(null); setMenu(true); }}>☷ 列设置（显示 / 顺序 / 列名 / 岗位）</button>
               {table && app.role === 'admin' && <button type="button" className="mi" onClick={() => { setMore(false); setOptOpen(true); }}>⚙ 加列 / 选项设置</button>}
               <div className="small muted" style={{ padding: '6px 10px 2px', whiteSpace: 'normal', maxWidth: 240, borderTop: '1px solid var(--line-2)', marginTop: 4 }}>像 Excel 一样：⌘V 粘贴整列、⌘D 向下填充、⌘Z 撤销、⌘⇧Z 重做；拖表头边线调宽，双击自适应。</div>
             </div>}</span>
             {menu && (
-              <div className="menu" style={{ right: 0, top: '110%' }}>
-                {layout.order.map((k) => byKey[k] && (
-                  <label key={k} className="col-mi"><input type="checkbox" checked={!layout.hidden.includes(k)} onChange={() => toggleCol(k)} /><span className="grow">{byKey[k].label}</span>
-                    {app.role === 'admin' && typeof byKey[k].label === 'string' && <span className="al-seg" onClick={(e) => e.preventDefault()}>{[['left', '左'], ['center', '中'], ['right', '右']].map(([a, l]) => <button type="button" key={a} className={alignOf(byKey[k]) === a ? 'on' : ''} title={`这一列${l}对齐（全公司生效）`} onClick={() => setAlign({ col: k, a })}>{l}</button>)}</span>}</label>
-                ))}
+              <div className="menu cs-menu" style={{ right: 0, top: '110%' }}>
+                {/* 616 (Frank 12-12)：一列一行 = 拖顺序 · 我这边显示（只影响自己）· 列名 / 必填 / 哪些岗位能看（只中方，全公司） */}
+                <div className="cs-head"><b>列设置</b><span className="grow" /><span className="small muted">☑ = 我这边显示</span>{app.role === 'admin' && <span className="small muted">· 后面几样全公司生效</span>}</div>
+                <div className="cs-list">
+                <SortList items={layout.order.filter((k) => byKey[k] && byKey[k].label).map((k) => ({ k }))} keyOf={(x) => x.k} gap={2}
+                  onChange={(xs) => setLayout((l) => ({ ...l, order: [...xs.map((x) => x.k), ...l.order.filter((k) => !(byKey[k] && byKey[k].label))] }))}
+                  render={({ k }) => { const c = byKey[k]; const hideN = (colLbl[k]?.hide || []).length; return (
+                  <div className={`col-mi cs-row ${menuFocus === k ? 'focus' : ''}`} ref={menuFocus === k ? (el) => el && el.scrollIntoView({ block: 'nearest' }) : undefined}>
+                    <input type="checkbox" aria-label="我这边显示" checked={!layout.hidden.includes(k)} onChange={() => toggleCol(k)} /><span className="grow cs-name">{c.label}</span>
+                    {app.role === 'admin' && typeof c.label === 'string' && <>
+                      <button type="button" className="btn xs ghost" title="修改列名（全公司）" onClick={() => setRename({ key: k, orig: c.origLabel || c.label, cur: colLbl[k] || null })}>✎</button>
+                      {c.edit && <button type="button" className={`btn xs ${isFill(c) ? 'primary' : 'ghost'}`} title="是否为必填（蓝底，全公司）" onClick={() => saveColReq(app.role, app.org, id, k, !isFill(c)).then(() => flash(isFill(c) ? `「${c.label}」不再标必填` : `「${c.label}」标成必填（蓝底）`)).catch((e) => flash(e.message))}>必填</button>}
+                      <button type="button" className={`btn xs ${hideN ? 'amber' : 'ghost'}`} title="哪些岗位能看这一列（全公司）" onClick={() => setColRoles({ key: k, label: c.label, hide: colLbl[k]?.hide || [] })}>{hideN ? `${hideN} 岗位看不到` : '岗位'}</button>
+                      <span className="al-seg">{[['left', '左'], ['center', '中'], ['right', '右']].map(([a, l]) => <button type="button" key={a} className={alignOf(c) === a ? 'on' : ''} title={`这一列${l}对齐（全公司生效）`} onClick={() => setAlign({ col: k, a })}>{l}</button>)}</span></>}
+                  </div>); }} />
+                </div>
                 {app.role === 'admin' && <div className="col-mi al-all"><span className="grow small muted">所有表的文字列默认</span><span className="al-seg">{[['left', '左'], ['center', '中'], ['right', '右']].map(([a, l]) => <button type="button" key={a} className={(gridAlign().text || 'left') === a ? 'on' : ''} onClick={() => setAlign({ a })}>{l}</button>)}</span></div>}
                 {app.role === 'admin' && <div className="col-mi al-all"><span className="grow small muted">所有表的表头</span><span className="al-seg">{[['left', '左'], ['center', '中'], ['right', '右']].map(([a, l]) => <button type="button" key={a} className={headAlign() === a ? 'on' : ''} onClick={() => setAlign({ head: a })}>{l}</button>)}</span></div>}
                 {app.role === 'admin' && <div className="col-mi al-all"><span className="grow small muted">格子左右间距</span><span className="al-seg">{[['compact', '紧'], ['normal', '标准'], ['loose', '松']].map(([a, l]) => <button type="button" key={a} className={(gridAlign().pad || 'normal') === a ? 'on' : ''} onClick={() => setAlign({ pad: a })}>{l}</button>)}</span></div>}

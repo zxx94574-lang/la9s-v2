@@ -49,6 +49,11 @@ select d.id, d.owner_employee_id, d.biz_no, d.quote_no, d.pick_no, d.so_no, d.ki
   (select sp.biz_no from app.deals sp where sp.id = d.split_from) as split_from_no,
   app.balance_pending(d.id) as balance_pending,
   (select count(*) from app.shipments sf where sf.deal_id = d.id and sf.voided_at is null and sf.freight_bearer in ('company','company_part') and sf.freight_paid_at is null)::int as freight_due_n,
+  -- 618 (Frank 12-12)：「出库单 / BL」页签并进订单表 —— BL 号、最后一次发货日、BL 打了但签字照片没回的张数
+  (select string_agg(sb.bl_no, ' / ' order by sb.shipped_at) from app.shipments sb where sb.deal_id = d.id and sb.voided_at is null and sb.bl_no is not null) as bl_nos,
+  (select max(sb.shipped_at) from app.shipments sb where sb.deal_id = d.id and sb.voided_at is null) as last_shipped_at,
+  (select count(*) from app.shipments sb where sb.deal_id = d.id and sb.voided_at is null and sb.bl_printed_at is not null and sb.signed_at is null)::int as unsigned_photo_n,
+  c.credit_days,
   (select count(*) from app.receipt_discrepancies rd where rd.deal_id = d.id and rd.status = 'open')::int as open_disc_n,
   (c.tier_confirmed_at is null) as tier_pending, c.tier_requested_at,
   exists (select 1 from app.deal_lines ol where ol.deal_id = d.id and ol.odd and coalesce(ol.qty_req, 0) + coalesce(ol.qty_supply, 0) > 0) as odd_price,
@@ -724,3 +729,9 @@ select d.id, d.biz_no, d.status, d.currency, d.created_at, d.planned_ship_date, 
    left join app.categories cat on cat.id = p.category_id left join app.categories rc on rc.id = l.req_category_id
    where l.deal_id = d.id) as lines
 from app.deals d join app.customers c on c.id = d.customer_id where d.id = $1`;
+
+// 613 (Frank 12-12)：订单的金蝶状态（只中方 / 财务取）。按出库单汇总：有出错 = 有差异；有待录 = 未录；签收的都录了 = 已录；还没签收 = 空
+export const dealKd = `
+select sh.deal_id, case when bool_or(k.status = 'error') then 'diff' when bool_or(k.status = 'ready') then 'todo' when bool_or(k.status in ('saved','submitted','synced')) then 'done' else null end as kd
+from app.kingdee_outbox k join app.shipments sh on sh.id = k.shipment_id
+where k.org_id = $1 and sh.voided_at is null group by sh.deal_id`;

@@ -34,7 +34,7 @@ const NEW = [
   ['我自己', [{ r: 'attendance', l: '打卡', d: '上班 / 下班', ico: 'attendance', ok: staff }, { r: 'attendance', l: '请假', d: '半天 / 全天', ico: 'attendance', i: 'leave', ok: staff }]],
 ];
 const VIEW = [
-  ['单据', [{ r: 'orders', l: '订单', d: '所有订单，按状态看', ico: 'orders', i: 'o:all' }, { r: 'orders', l: '出库单 / BL', d: '发了哪些货', ico: 'po', i: 'o:ship' },
+  ['单据', [{ r: 'orders', l: '订单', d: '所有订单，按状态看', ico: 'orders', i: 'o:all' },
     { r: 'orders', l: '询单', d: '客户问过价的', ico: 'inquiry', i: 'o:inq', gate: 'inquiry' }, { r: 'fob', l: 'FOB 项目', d: '订金、尾款', ico: 'fob' }]],
   ['钱', [{ r: 'balances', l: '客户总账', d: '谁还欠多少', ico: 'balances' }, { r: 'receipts', l: '收款记录', d: '谁付了、冲了哪单', ico: 'receipts' }, { r: 'cash', l: '资金账户', d: '每个账户的钱', ico: 'cash' }]],
   ['其他', [{ r: 'orders', l: '已作废', d: '取消掉的订单', ico: 'orders', i: 'o:void' }, { r: 'kingdee', l: '金蝶同步', d: '哪些单还没录金蝶', ico: 'kingdee' }]],
