@@ -39,6 +39,10 @@ export const LINES = [
   { k: 'grn_cost', slot: 'po_eta', roles: ['admin'], hub: 'replenish', to: 'po', sec: 'amber', text: (n) => `${n} 张入库单还没确认成本（采购单 → 采购入库单 →「确认成本」：填汇率和运费）` },
   { k: 'grn_ready', slot: 'kd', roles: ['finance'], hub: 'kingdee', to: 'kingdee', sec: 'amber', text: (n) => `${n} 张收货单要录金蝶采购入库` },
   // 609：打卡申诉等中方批（侧栏「打卡」红块 + 待办 + 打卡页顶上，同一个数）
+  // 621：询单没人跟进（同询单页 / 待办里那一块，app.inq_stale，按账号收窄）
+  { k: 'inq_stale', slot: 'inquiry', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales'], hub: 'inquiry', to: 'inquiry', sec: 'red', own: true, text: (n) => `${n} 张询单没人跟进（超时没联系 / 联系了没下推）` },
+  // 622：通用性导入后对不上的屏，等中方点（编码甄别 → 通用性）
+  { k: 'compat_pending', slot: 'compat_pending', roles: ['admin'], hub: 'pricing', to: 'codes', sec: 'green', text: (n) => `${n} 组通用机型等你确认写进哪个屏（编码甄别 → 通用性）` },
   { k: 'att_appeal', slot: 'att_appeal', roles: ['admin'], hub: 'attendance', to: 'attendance', sec: 'amber', text: (n) => `${n} 条打卡申诉等你批（打卡 → 申诉）` },
   { k: 'kd_audit', slot: 'kd_audit', roles: ['manager', 'finance'], hub: 'kingdee', to: 'kingdee', sec: 'green', text: (n) => `${n} 张金蝶单已提交，等审核` },
 ];
@@ -53,6 +57,8 @@ const COUNTS = `select
   (select count(*) from app.kingdee_outbox k where k.org_id = $1 and k.status = 'ready') as kd_ready,
   (select count(*) from app.kingdee_outbox k where k.org_id = $1 and k.status = 'submitted') as kd_audit,
   (select count(*) from app.attendance_appeals ap where ap.org_id = $1 and ap.status = 'pending') as att_appeal,
+  (select count(*) from app.compat_pending cp where cp.org_id = $1 and cp.status = 'open') as compat_pending,
+  (select count(*) from app.inq_stale($1)) as inq_stale,
   (select count(*) from app.deals d where d.org_id = $1 and d.approval = 'pending' and d.status = 'quoted') as approvals,
   (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status in ('ordered','shipped') and r.eta is not null and r.eta <= current_date + 5) as pr_eta,
   (select count(*) from app.purchase_requests r where r.org_id = $1 and r.status = 'submitted') as pr_new,
@@ -124,7 +130,7 @@ const TONE = { red: 'red', amber: 'amber', green: 'green' };
 // 待办里的一行 / 页面顶上的一行：同一个样子
 export function ModLine({ l, go, here, tag }) {
   return (
-    <div className="row between todo-row" onClick={here ? undefined : () => { if (l.k === 'open_items') { try { sessionStorage.setItem('la9s.ar.tab', 'open'); } catch { /* 存不了就算了 */ } } go(l.to); }} style={here ? { cursor: 'default' } : undefined}>
+    <div className="row between todo-row" onClick={here ? undefined : () => { if (l.k === 'open_items') { try { sessionStorage.setItem('la9s.ar.tab', 'open'); } catch { /* 存不了就算了 */ } } if (l.k === 'compat_pending') { try { sessionStorage.setItem('la9s.codes.page', 'compat'); } catch { /* 存不了就算了 */ } } go(l.to); }} style={here ? { cursor: 'default' } : undefined}>
       <div>{tag && <><span className={`pill ${TONE[l.sec]}`}>{l.sec === 'red' ? '要处理' : l.sec === 'amber' ? '进行中' : '留意'}</span> </>}<b>{l.label}</b></div>
       {!here && <span className="muted">›</span>}
     </div>);

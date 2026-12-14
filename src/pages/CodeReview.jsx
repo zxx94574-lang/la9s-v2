@@ -2,11 +2,12 @@
 // 系统不自动合并; 没定的留「待定」. 这里只记结论: 库存、出库、金蝶仍然按各自的料号走.
 import React, { useMemo, useState } from 'react';
 import { q, call } from '../db/client.js';
-import { useApp, useData, Info, Pill, Modal, Choice, Assumed, Shared, FRow } from '../components/ui.jsx';
+import { useApp, useData, Info, Pill, Modal, Choice, Assumed, Shared, FRow, ConfirmBtn } from '../components/ui.jsx';
 import { ModelLink } from '../components/Archives.jsx';
 import { qty, dt, friendlyError } from '../lib/format.js';
 import Grid from '../components/Grid.jsx';
 import { pasteRows } from '../lib/resolve.js';
+import { compatFromBook } from '../lib/compatImport.js';
 
 const ST = { same: ['同一种货', 'green'], diff: ['不是同一种', 'gray'], todo: ['待定', 'amber'] };
 
@@ -43,8 +44,9 @@ export default function CodeReview() {
         <Assumed>这一页现在只记「结论」，给以后的搜索合并显示和补货用；库存、出库、金蝶仍然按各自的编码走，一个数都不会动。合并显示库存还没做。</Assumed></h1>
         <div className="sub">共 {groups.length} 组同型号多编码：待定 {cnt('todo')} · 同一种货 {cnt('same')} · 不是同一种 {cnt('diff')}</div></div>
         <button type="button" className="btn" onClick={() => setImp(true)}>按清单批量导入</button></div>
-      <div className="tabs">{[['dup', '同型号多编码'], ['pool', '编码池（盘点后）']].map(([k, l]) => <button type="button" key={k} className={page === k ? 'on' : ''} onClick={() => setPage(k)}>{l}</button>)}</div>
+      <div className="tabs">{[['dup', '同型号多编码'], ['pool', '编码池（盘点后）'], ['compat', '通用性']].map(([k, l]) => <button type="button" key={k} className={page === k ? 'on' : ''} onClick={() => setPage(k)}>{l}</button>)}</div>
       {page === 'pool' && <PoolBoard />}
+      {page === 'compat' && <CompatBoard />}
       {page === 'dup' && <div className="card">
         <div className="card-b row" style={{ gap: 10, flexWrap: 'wrap' }}>
           <Choice value={tab} onChange={setTab} options={[['todo', `待定 ${cnt('todo')}`], ['same', `同一种货 ${cnt('same')}`], ['diff', `不是同一种 ${cnt('diff')}`], ['all', `全部 ${groups.length}`]]} flat />
@@ -141,5 +143,78 @@ function PoolBoard() {
           { key: 'same', label: '同种类', w: 80, value: (r) => (r.ship_cat === r.kd_cat ? '是' : '跨种类'), render: (r) => (r.ship_cat === r.kd_cat ? <span className="pill green">是</span> : <span className="pill amber">跨种类</span>) },
           { key: 'qty', label: '片数', w: 80, type: 'number', sum: true }]} />
       </div>}
+    </div>);
+}
+
+// 622 (Frank 12-14)：通用性 —— 拖金蝶「采购订单列表」（物料兼容性列）/「通用机型表」进来 → 金蝶的按编码直接写、表里型号正好一样的屏直接写；
+// 写在组合型号里（ORG BG6M/X6525/…）或者对不上的，在这里一组一组点「写进这几个屏」。写法原样，只加不删，每批能整批撤回。
+export function CompatBoard() {
+  const { org, role, toast, refresh, tick } = useApp();
+  const [busy, setBusy] = useState(false); const [last, setLast] = useState(null);
+  const [pick, setPick] = useState({}); const [qs, setQs] = useState({});
+  const { data } = useData(async () => {
+    const [pend, batches, lcd] = await Promise.all([
+      q(`select * from app.compat_pending where org_id = $1 and status = 'open' order by created_at, label`, [org]),
+      q(`select batch, source, count(*) filter (where undone_at is null)::int as n, count(distinct product_id)::int as prods, min(created_at) as at, bool_and(undone_at is not null) as undone
+         from app.compat_log where org_id = $1 group by batch, source order by min(created_at) desc limit 30`, [org]),
+      q(`select p.id, p.code, p.model, p.shared_models from app.products p join app.categories c on c.id = p.category_id where p.org_id = $1 and p.active and c.name = 'LCD' order by p.model`, [org]),
+    ]);
+    return { pend, batches, lcd, byId: new Map(lcd.map((p) => [p.id, p])) };
+  }, [org, tick]);
+  const read = async (files) => {
+    setBusy(true);
+    try {
+      const XLSX = await import('xlsx'); const all = { kd: [], groups: [] };
+      for (const f of files) { const wb = XLSX.read(await f.arrayBuffer()); const r = compatFromBook(wb.SheetNames.map((n) => XLSX.utils.sheet_to_json(wb.Sheets[n], { header: 1, raw: true, defval: null }))); all.kd.push(...r.kd); all.groups.push(...r.groups); }
+      if (!all.kd.length && !all.groups.length) { toast('没认出来：要金蝶「采购订单列表」（带「物料兼容性」列）或「通用机型表」（型号 / 通用机型）', 'err'); return; }
+      const batch = 'compat-' + new Date().toISOString().slice(0, 16).replace(/[-:T]/g, '');
+      const [{ r }] = await call(role, `select app.compat_import($1,$2) as r`, [org, JSON.stringify({ batch, ...all })]);
+      setLast(r); toast(`通用性导入好了：金蝶 ${r.kd_codes} 个编码加了 ${r.kd_added} 条 · 表里直接对上 ${r.groups_direct} 组加了 ${r.groups_added} 条 · ${r.pending} 组等你确认`); refresh();
+    } catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(false); }
+  };
+  const decide = async (g, ids) => { try { const [{ n }] = await call(role, `select app.compat_decide($1,$2) as n`, [g.id, ids]); toast(ids.length ? `写进 ${ids.length} 个屏，加了 ${n} 条` : '这一组不用了'); setPick((x) => { const y = { ...x }; delete y[g.id]; return y; }); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  const undo = async (b) => { try { const [{ n }] = await call(role, `select app.compat_undo($1,$2) as n`, [org, b]); toast(`撤回了 ${n} 条`); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  if (!data) return <div className="empty">加载中…</div>;
+  const admin = role === 'admin';
+  return (
+    <div className="stack">
+      {admin && <label className="card card-b compat-drop" onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); read([...e.dataTransfer.files]); }}>
+        <input type="file" multiple accept=".xlsx,.xls" hidden onChange={(e) => { read([...e.target.files]); e.target.value = ''; }} />
+        <b>{busy ? '正在导入…' : '把表拖到这里（或点一下选文件）'}</b>
+        <span className="small muted">金蝶「采购订单列表」导出（看「物料兼容性」那一列，按编码对）· 「通用机型表」（型号 + 通用机型，按屏的型号对）。写法原样留着，只加不删，可以整批撤回。</span>
+        {last && <span className="small">上一次：金蝶 {last.kd_codes} 个编码 +{last.kd_added} 条{last.kd_miss ? `（${last.kd_miss} 个编码系统里没有）` : ''} · 表里直接对上 {last.groups_direct} 组 +{last.groups_added} 条 · 等确认 {last.pending} 组</span>}
+      </label>}
+      <div className="card">
+        <div className="card-h"><h2>等你确认 <span className="muted small">{data.pend.length} 组</span> <Info>表里的型号在系统里对不上一个正好一样的屏：系统猜了几个写在组合型号里的屏（勾好了），你看对不对；也可以在下面搜别的屏加进来。点「写进这几个屏」才生效；「不用了」这组就不写。</Info></h2></div>
+        {data.pend.length === 0 ? <div className="card-b small muted">没有等确认的。</div> : <div className="card-b stack" style={{ gap: 14 }}>
+          {data.pend.map((g) => { const sel = pick[g.id] ?? g.candidates; const kw = (qs[g.id] || '').trim().toUpperCase();
+            const found = kw.length >= 2 ? data.lcd.filter((p) => !sel.includes(p.id) && (p.model.toUpperCase().includes(kw) || p.code.includes(kw))).slice(0, 8) : [];
+            return (
+              <div key={g.id} className="compat-g">
+                <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><b>{g.label}</b><span className="small muted" title={g.entries.join('\n')}>通用 {g.entries.length} 条：{g.entries.slice(0, 3).join(' · ')}{g.entries.length > 3 ? ' …' : ''}</span></div>
+                <div className="chips" style={{ marginTop: 6 }}>
+                  {[...new Set([...g.candidates, ...sel])].map((id) => { const p = data.byId.get(id); if (!p) return null; const on = sel.includes(id);
+                    return <button type="button" key={id} className={`chip ${on ? 'on' : ''}`} onClick={() => setPick({ ...pick, [g.id]: on ? sel.filter((x) => x !== id) : [...sel, id] })}>{on ? '✓ ' : ''}{p.model} <span className="mono small">{p.code}</span></button>; })}
+                  {g.candidates.length === 0 && sel.length === 0 && <span className="small muted">系统没猜到，搜一个屏加进来</span>}
+                </div>
+                {admin && <div className="row" style={{ gap: 6, marginTop: 6, flexWrap: 'wrap' }}>
+                  <input className="in sm" style={{ width: 180 }} placeholder="⌕ 搜别的屏（型号 / 编码）" value={qs[g.id] || ''} onChange={(e) => setQs({ ...qs, [g.id]: e.target.value })} />
+                  {found.map((p) => <button type="button" key={p.id} className="chip" onClick={() => { setPick({ ...pick, [g.id]: [...sel, p.id] }); setQs({ ...qs, [g.id]: '' }); }}>＋ {p.model} <span className="mono small">{p.code}</span></button>)}
+                  <span className="grow" />
+                  <button type="button" className="btn sm ghost" onClick={() => decide(g, [])}>不用了</button>
+                  <button type="button" className="btn sm primary" disabled={!sel.length} onClick={() => decide(g, sel)}>写进这 {sel.length} 个屏</button></div>}
+              </div>); })}
+        </div>}
+      </div>
+      <div className="card">
+        <div className="card-h"><h2>导入记录 <Info>每一批加进去的通用机型都记着；「整批撤回」把这一批加的从物料里拿掉（之前就有的、之后手改的不动）。</Info></h2></div>
+        <Grid id="compat-batches" noTools rows={data.batches} rowKey={(b) => b.batch + b.source} empty="还没导入过" columns={[
+          { key: 'at', label: '时间', w: 140, value: (b) => dt(b.at) },
+          { key: 'source', label: '来源', w: 110, value: (b) => ({ kingdee: '金蝶兼容性', table: '通用机型表', confirm: '你确认的' }[b.source] || b.source) },
+          { key: 'n', label: '条数', w: 80, type: 'number', value: (b) => b.n },
+          { key: 'prods', label: '屏', w: 70, type: 'number', value: (b) => b.prods },
+          { key: 'act', label: '', w: 120, value: () => '', render: (b) => (b.undone ? <span className="muted small">已撤回</span> : admin ? <ConfirmBtn className="btn sm ghost" title="整批撤回？" body={`这一批（${b.batch}）加进去的通用机型从物料里拿掉，同一批的待确认也一起关掉。之前就有的、之后手改的不动。`} okText="撤回" onOk={() => undo(b.batch)}>整批撤回</ConfirmBtn> : null) },
+        ]} />
+      </div>
     </div>);
 }

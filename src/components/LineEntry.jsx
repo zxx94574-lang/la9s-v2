@@ -6,6 +6,7 @@
 //  · 整块粘贴: 从 Excel / 飞书 / 手写整理的清单粘进编码或机型那一列 (后面一列是数字就当数量), 一次几十上百行
 //  · 编码带出一切; 种类 + 机型带出编码; 对上多个编码标黄让人挑; 没建档自动变「补录需求」(未满足需求)
 //  · 勾选几行 → 「批量设种类」
+import { prodHit, compatHits } from '../lib/compat.js';
 import CatFilter, { useCatPrefs } from './CatFilter.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -427,7 +428,7 @@ function CellEditor({ kind, row, init, categories, catalog, onCommit, onCancel }
   const options = kind === 'category' ? categories.filter((c) => !T || c.name.toUpperCase().includes(T)).map((c) => ({ v: c.id, l: c.name }))
     : multi ? row.cands.map((id) => catalog.find((p) => p.id === id)).filter(Boolean).filter((p) => !T || `${p.code} ${p.model} ${p.variant || ''}`.toUpperCase().includes(T))
       .map((p) => ({ v: '#' + p.id, l: `${p.code} · ${p.model}${p.variant ? ' ' + p.variant : ''}`, r: hq ? LV(avail(p)) : `可售 ${avail(p)}` }))
-    : kind === 'model' ? [...new Set(catalog.filter((p) => (!row.category_id || p.category_id === row.category_id) && (!T || p.model.includes(T) || p.shared_models.some((x) => x.includes(T)))).map((p) => p.model))]
+    : kind === 'model' ? [...new Set(catalog.filter((p) => (!row.category_id || p.category_id === row.category_id) && prodHit(p, T)).map((p) => p.model))]
       .sort((a, b) => (b.startsWith(T) - a.startsWith(T)) || a.localeCompare(b)).slice(0, 60).map((m) => ({ v: m, l: m }))
     : [];
   if (kind === 'model' && !multi && T && !options.some((o) => o.v === normModel(T))) options.push({ v: normModel(T), l: `「${normModel(T)}」没建档 → 记为补录需求`, muted: true });
@@ -470,7 +471,7 @@ export function PickList({ catalog, categories, picked, onClose, onAdd, stockLab
   const [chosen, setChosen] = useState({});   // id → qty string
   const t = text.trim().toUpperCase();
   const cp = useCatPrefs();
-  const all = catalog.filter((p) => !cp.hidden.includes(p.category_id) && (!cat || p.category_id === cat) && (!t || p.model.includes(t) || String(p.code).toUpperCase().includes(t) || (p.shared_models || []).some((s) => s.includes(t))));
+  const all = catalog.filter((p) => !cp.hidden.includes(p.category_id) && (!cat || p.category_id === cat) && prodHit(p, t));   // 622
   // 230: 库存多的排前面 (客户端按 有货 → 可预订)
   const rk = (p) => (p.band ? { ok: 1e9, low: 1e8, none: 0 }[p.band] : avail(p));
   const list = [...all].sort((a, b) => rk(b) - rk(a)).slice(0, 300);
@@ -492,7 +493,7 @@ export function PickList({ catalog, categories, picked, onClose, onAdd, stockLab
               { key: 'code', label: '编码', w: 90, mono: true, value: (p) => p.code },
               { key: 'category', label: '种类', w: 110, value: (p) => p.category },
               { key: 'model', label: '机型', w: 140, value: (p) => p.model, render: (p) => <><b>{p.model}</b></> },
-              { key: 'shared', label: '通用性', w: 160, value: (p) => (p.shared_models || []).join(' / '), render: (p) => <Shared list={p.shared_models} /> },
+              { key: 'shared', label: '通用性', w: 160, value: (p) => (p.shared_models || []).join(' / '), render: (p) => { const h = compatHits(p, t); return h.length ? <span title={(p.shared_models || []).join(' / ')}><span className="pill blue">通用</span> {h[0]}{h.length > 1 ? ` 等 ${h.length} 条` : ''}</span> : <Shared list={p.shared_models} />; } },
               { key: 'avail', label: '状态', w: 96, align: 'center', value: (p) => (p.band ? ({ ok: '可售', low: '可售' }[p.band] || '可预订') : avail(p) > 0 ? `可售 ${avail(p)}` : '可预订'),
                 render: (p) => (p.band ? <AvailPill band={p.band} pid={p.id} /> : <StockPill n={avail(p)} pid={p.id} />) },
               { key: 'qty', label: '数量', w: 90, fill: true, value: (p) => (picked?.has(p.id) ? '已在明细' : chosen[p.id] ?? ''), render: (p) => (picked?.has(p.id) ? <span className="small muted">已在明细</span> : p.id in chosen ? (chosen[p.id] || <span className="muted">数量</span>) : ''),

@@ -1,5 +1,6 @@
 // Fast line entry: category chips switch instantly (屏幕 ↔ 电池盖 ↔ 屏幕…), then type model / code / 通用型号.
 // Arrow keys + Enter or mouse. Frank 11-01: 点一个不关, 可以接着点 (点过的打 ✓); 「完成」/ Esc / 点外面才关.
+import { prodHit, words, hitRank, compatHits } from '../lib/compat.js';
 import CatFilter, { useCatPrefs } from './CatFilter.jsx';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -28,9 +29,10 @@ export default function ModelPicker({ catalog: catalogAll, categories, tier, onP
 
   const list = useMemo(() => {
     const t = text.trim().toUpperCase();
-    return catalog.filter((p) => (!cat || p.category_id === cat) && (!t || p.model.includes(t) || p.code.includes(t) || (p.variant || '').toUpperCase().includes(t) || p.shared_models.some((s) => s.includes(t))))
+    const ws = words(t);   // 622：几个词都包含就出（型号 / 编码 / 通用机型，忽略空格横杠括号）
+    return catalog.filter((p) => (!cat || p.category_id === cat) && prodHit(p, ws))
       // Frank 11-11 (230): 库存多的排前面 (搜索时: 型号开头匹配的优先, 再按库存), 不要一打开全是没货的
-      .sort((a, b) => (t ? (b.model.startsWith(t) - a.model.startsWith(t)) : 0) || (avail(b) - avail(a)) || a.model.localeCompare(b.model)).slice(0, 60);
+      .sort((a, b) => (t ? hitRank(b, t) - hitRank(a, t) : 0) || (avail(b) - avail(a)) || a.model.localeCompare(b.model)).slice(0, 60);
   }, [catalog, cat, text]);
 
   const pick = (p) => {
@@ -80,7 +82,7 @@ export default function ModelPicker({ catalog: catalogAll, categories, tier, onP
                   onClick={() => { if (pressed.current) { pressed.current = false; return; } pick(p); }}>
                   <span className="pk-main">
                     <span className="pk-l1"><span className="m">{picked?.has(p.id) ? '✓ ' : ''}{p.model}</span><span className="muted small">{p.category}</span></span>
-                    <span className="pk-l2 muted small"><span className="mono">{p.code}</span>{p.variant ? ` · ${p.variant}` : ''}{p.shared_models.length ? ` · 通用 ${p.shared_models.length}` : ''}</span>
+                    <span className="pk-l2 muted small"><span className="mono">{p.code}</span>{p.variant ? ` · ${p.variant}` : ''}{(() => { const h = compatHits(p, text); return h.length ? <> · <b className="blue-t">通用：{h[0]}</b>{h.length > 1 ? ` 等 ${h.length} 条` : ''}</> : p.shared_models.length ? ` · 通用 ${p.shared_models.length}` : ''; })()}</span>
                   </span>
                   <span className="pk-c"><StockPill n={avail(p)} pid={p.id} />{showPrice && (tier ? <span className="small muted">{money(p.prices[tier])} XOF</span> : <span className="small muted">先选客户</span>)}</span>
                 </button>

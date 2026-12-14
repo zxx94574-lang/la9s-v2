@@ -1,7 +1,7 @@
 // 474 / 475 (Frank 11-20): 指标 = 一个数 + 一条门槛条 + ⚙ + ☰ 明细.
 // 每个指标只定义一次 (怎么算 + 明细取哪些行), 时效页、各功能页、看板引用的都是同一个 → 数和明细处处一致.
 // 门槛: 目标线 (到了 = 绿) / 警戒线 (过了 = 红) / 中间黄; 方向 越高越好 / 越低越好. 存 org_settings 'metric_cfg', 只中方改.
-import React, { useMemo, useState, useRef, useLayoutEffect } from 'react';
+import React, { useMemo, useState, useRef, useLayoutEffect, useEffect } from 'react';
 import { createPortal } from 'react-dom';
 import { q, call, myUid } from '../db/client.js';
 import { hasAny } from '../lib/domain.js';
@@ -60,7 +60,7 @@ export function useMetricData(from, to, extra = {}, emp = null) {   // emp：12-
   const admin = role === 'admin';
   const { data } = useData(async () => {
     const safe = (p) => p.catch(() => []);
-    const [inq, quotes, follows, visits, lines, paid, pend, pos, att, anom] = await Promise.all([
+    const [inq, quotes, follows, visits, lines, paid, pend, pos, att, anom, irules] = await Promise.all([
       safe(q(`select i.id, i.iq_no, i.status, i.created_at, i.quoted_at, i.deal_id, coalesce(c.name, i.guest_info->>'contact', i.guest_info->>'shop') as who
         from app.inquiries i left join app.customers c on c.id = i.customer_id where i.org_id = $1 and i.status <> 'invalid' and i.created_at >= $2::date and i.created_at < ($3::date + 1)`, [org, from, to])),
       safe(q(`select d.id, d.biz_no, c.name as customer_name, d.created_at, d.hotline_opened_at,
@@ -85,8 +85,9 @@ export function useMetricData(from, to, extra = {}, emp = null) {   // emp：12-
       safe(q(`select po.id, po.po_no, po.eta, po.batch_name from app.purchase_orders po where po.org_id = $1 and po.status = 'open' and po.eta < current_date`, [org])),
       safe(q(`select count(distinct (employee_id, (at at time zone 'Africa/Abidjan')::date))::int as n from app.attendance where org_id = $1 and kind = 'in' and at >= $2::date and at < ($3::date + 1)`, [org, from, to])),
       hasAny(role, ['admin', 'manager', 'sales_manager', 'finance']) ? safe(call(role, `select * from app.attendance_anomalies($1, $2::date, $3::date)`, [org, from, to])) : [],   // 别的岗位没这个权限，不去问（服务器上每次都会被拒一次）
+      safe(q(`select value from app.org_settings where org_id = $1 and key = 'inq_rules'`, [org])),
     ]);
-    return { inq, quotes, follows, visits, lines, paid, pend, pos, att: att?.[0]?.n || 0, anom };
+    return { inq, quotes, follows, visits, lines, paid, pend, pos, att: att?.[0]?.n || 0, anom, fastMin: Number(irules?.[0]?.value?.fast_min) || 30 };
   }, [org, role, from, to, tick]);
   return useMemo(() => {
     if (!data) return null;
@@ -99,8 +100,10 @@ export function useMetricData(from, to, extra = {}, emp = null) {   // emp：12-
     put('inq.win', pct(won.length, iq.length), iq.map((x) => ({ id: x.id, no: x.iq_no, deal_id: null, who: x.who, st: x.status === 'converted' || x.deal_id ? '成单' : x.status === 'lost' ? '没成交' : '跟进中' })),
       [{ key: 'no', label: '询单号', w: 150 }, { key: 'who', label: '谁', w: 160 }, { key: 'st', label: '结果', w: 100 }], `${won.length} / ${iq.length}`);
     const qd = iq.filter((x) => x.quoted_at).map((x) => ({ id: x.id, no: x.iq_no, who: x.who, m: workMinutes(x.created_at, x.quoted_at) }));
-    put('inq.fast', pct(qd.filter((x) => x.m <= 30).length, qd.length), qd.sort((a, b) => b.m - a.m),
-      [{ key: 'no', label: '询单号', w: 150 }, { key: 'who', label: '谁', w: 160 }, { key: 'm', label: '多久出价', w: 120, type: 'number', render: (r) => <span className={r.m > 30 ? 'red-t2' : ''}>{fmtMin(r.m)}</span> }], `${qd.filter((x) => x.m <= 30).length} / ${qd.length}`);
+    const FM = data.fastMin;   // 621：和「询单规则」里没人跟进的分钟数是同一个
+    put('inq.fast', pct(qd.filter((x) => x.m <= FM).length, qd.length), qd.sort((a, b) => b.m - a.m),
+      [{ key: 'no', label: '询单号', w: 150 }, { key: 'who', label: '谁', w: 160 }, { key: 'm', label: '多久出价', w: 120, type: 'number', render: (r) => <span className={r.m > FM ? 'red-t2' : ''}>{fmtMin(r.m)}</span> }], `${qd.filter((x) => x.m <= FM).length} / ${qd.length}`);
+    out['inq.fast'].fastMin = FM;
     // 报价点开 / 当天确认
     const qs = data.quotes.map((x) => ({ deal_id: x.id, no: x.biz_no, who: x.customer_name, m: x.hotline_opened_at ? workMinutes(x.created_at, x.hotline_opened_at) : workMinutes(x.created_at, new Date()), opened: !!x.hotline_opened_at,
       same: !!x.confirmed_at && new Date(x.confirmed_at).toDateString() === new Date(x.created_at).toDateString() }));
@@ -156,7 +159,7 @@ export function MetricCard({ id, d, cfg, tag }) {
     : `linear-gradient(90deg, var(--mt-r) 0 ${pos(w)}, var(--mt-a) ${pos(w)} ${pos(t)}, var(--mt-g) ${pos(t)})`;
   return (
     <div className={`mt-card t-${tone}`}>
-      <div className="mt-h">{tag && <span className="mt-tag">{tag}</span>}<span className="mt-name">{m.name}</span><Info>{m.info}</Info><span className="grow" />
+      <div className="mt-h">{tag && <span className="mt-tag">{tag}</span>}<span className="mt-name">{id === 'inq.fast' && d?.fastMin ? m.name.replace(/\d+\s*分钟/, `${d.fastMin} 分钟`) : m.name}</span><Info>{m.info}</Info><span className="grow" />
         {role === 'admin' && <button type="button" ref={btn} className="gear-btn" title="门槛：目标线 / 警戒线 / 方向" onClick={() => setGear(!gear)}>⚙</button>}</div>
       <div className="mt-v">{fmtMetric(m, v)}</div>
       <div className="mt-band" style={{ background: bg }}>{v != null && Number.isFinite(v) && <i style={{ left: pos(Math.min(v, hi)) }} />}</div>
@@ -225,12 +228,27 @@ export function MetricStrip({ ids, from, to, extra, tag, emp, people }) {   // t
     <button type="button" className="mt-hide" onClick={() => setOpen(false)}>收起{head} ‹</button>
   </div>;
 }
-function PeopleBoard({ title, rows, cols, foot, onPick, tag, pick }) {
+// 619 (Frank 12-14)：人多了也不难看 —— 一块单独能滑的区域（鼠标放上去就能滑，滑到头接着滚页面），底边拖动改高矮（按账号记住），表头找人
+function PeopleBoard({ title, rows, cols, foot, onPick, tag, pick, sub }) {
+  const { role } = useApp();
+  const key = `la9s.pph.${myUid(role) || role}.${title || ''}`;
+  const [kw, setKw] = useState('');
+  const box = useRef(null);
+  const [h] = useState(() => { try { return Number(localStorage.getItem(key)) || 0; } catch { return 0; } });
+  useEffect(() => {
+    const el = box.current; if (!el || typeof ResizeObserver === 'undefined') return undefined;
+    let t; const ro = new ResizeObserver(() => { clearTimeout(t); t = setTimeout(() => { if (el.style.height) { try { localStorage.setItem(key, String(Math.round(el.offsetHeight))); } catch { /* ignore */ } } }, 300); });
+    ro.observe(el); return () => { ro.disconnect(); clearTimeout(t); };
+  }, [key]);
   if (!rows?.length) return null;
+  const list = kw.trim() ? rows.filter((r) => String(r.name || '').toLowerCase().includes(kw.trim().toLowerCase())) : rows;
   const c = cols.map((x) => (x.key === 'name' && onPick ? { ...x, render: (r) => <button type="button" className={`linkbtn${pick === r.id ? ' on' : ''}`} onClick={() => onPick(pick === r.id ? '' : r.id)}>{r.name}</button> } : x));
   return <div className="card mt-people"><div className="card-h"><h2>{title || '按人看'} {tag && <span className="muted small">{tag}</span>}</h2>
+    {rows.length > 6 && <input className="in sm pp-find" placeholder="⌕ 找人" value={kw} onChange={(e) => setKw(e.target.value)} />}
     {pick && <button type="button" className="btn sm ghost" onClick={() => onPick('')}>看所有人</button>}</div>
-    <Grid id={`mt-people-${title || ''}`} noTools maxHeight={360} rows={rows} rowKey={(r) => r.id || r.name} columns={c} foot={foot} /></div>;
+    {sub && <div className="small muted pp-sub">{sub}</div>}
+    <div className="pp-box" ref={box} style={{ height: h || (rows.length > 8 ? 440 : undefined) }} title="鼠标放上去就能上下滑；拖右下角改高矮">
+      <Grid id={`mt-people-${title || ''}`} noTools rows={list} rowKey={(r) => r.id || r.name} columns={c} foot={foot} /></div></div>;
 }
 // 隐藏了的指标列出来, 中方可以点回来
 export function HiddenMetrics({ area }) {

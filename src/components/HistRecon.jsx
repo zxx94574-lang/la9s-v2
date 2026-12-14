@@ -7,7 +7,7 @@ import { q, call } from '../db/client.js';
 import { useApp, useData, FileDrop, Info, Assumed, Pill } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { RuleGear, useRuleValues, ruleNum } from './Rules.jsx';
-import { readFiles, normalize, feishuRows, poImportRows, poLogisticsRows, batchRows, chunkBySize, chunkSplit, KIND_L } from '../lib/kdImport.js';
+import { readFiles, normalize, feishuRows, poImportRows, poLogisticsRows, batchRows, chunkBySize, chunkSplit, KIND_L, poCompatRows } from '../lib/kdImport.js';
 import KdCutover, { KdDocs, PriceOutliers, LossLines } from './KdCutover.jsx';
 import { applyPoRemarks } from '../lib/poApply.js';
 import { money, dDate, friendlyError } from '../lib/format.js';
@@ -79,6 +79,9 @@ export default function HistRecon() {
             const n = await applyPoRemarks((s, a) => call(role, s, a), org, rows);
             for (const ch of chunkBySize(poLogisticsRows(part.rows))) await call(role, `select app.set_po_logistics_bulk($1,$2)`, [org, JSON.stringify(ch)]).catch(() => {});   // 0106 物流公司 / 物流单号 / 件数…进对应格子
             out.push(`　→ 采购单 ${po} 张建好 / 更新（带进货单价）${skipped ? `，${skipped} 张系统里已经收过货的没动` : ''}${n ? `，${n} 张按备注认了本地 / FOB` : ''}`);
+            // 622：「物料兼容性」那一列顺手并进物料的通用性（只加不删，能在「编码甄别 → 通用性」整批撤回）
+            const cr = poCompatRows(part.rows);
+            if (cr.length) { let add = 0; for (const ch of chunkBySize(cr)) { const [{ r: c }] = await call(role, `select app.compat_import($1,$2) as r`, [org, JSON.stringify({ batch: 'kd-po-' + new Date().toISOString().slice(0, 10), kd: ch })]); add += c.kd_added || 0; } if (add) out.push(`　→ 通用性：${cr.length} 个编码的「物料兼容性」并进来，新加 ${add} 条`); }
           }
           if (part.kind === 'grn') {
             const rows = batchRows(part.rows); let ins = 0, upd = 0, bad = 0;

@@ -4,6 +4,7 @@
 //     「提交询价」要填电话 / 店名 / 城市 / 称呼 → 自动建潜客 (挂选的销售员) + 已报价单 → 热线马上跟进
 //     「复制清单图片」什么都不用填 → 一张清单图 (带销售员编号和时间, 不带价格), 自己发 WhatsApp 给销售员
 // 现在这版没有服务器: 登录在本浏览器里验证; 验证码没法真的发到手机, 演示时直接显示在页面上 (部署后改成 WhatsApp / 短信发).
+import { prodHit } from '../lib/compat.js';
 import PwInput from '../components/PwInput.jsx';
 import CatFilter from '../components/CatFilter.jsx';
 import { setViewAs } from '../lib/viewAs.js';
@@ -142,7 +143,7 @@ export function GuestShop() {
   const cats = useMemo(() => [...new Map((data?.cat || []).map((p) => [p.category_id, p.category])).entries()], [data]);
   if (!data) return <Shell sub="Visiteur · 游客"><div className="empty">加载中…</div></Shell>;
   const t = text.trim().toUpperCase();
-  const list = data.cat.filter((p) => (!cat || p.category_id === cat) && (!t || p.model.includes(t) || String(p.code).includes(t) || (p.shared_models || []).some((s) => s.includes(t))))
+  const list = data.cat.filter((p) => (!cat || p.category_id === cat) && prodHit(p, t))
     .sort((a, b) => ({ ok: 0, low: 1, preorder: 2, none: 3 }[a.band] ?? 4) - ({ ok: 0, low: 1, preorder: 2, none: 3 }[b.band] ?? 4)).slice(0, 80);   // 230: 有货的排前面, 可预订的沉底
   const byId = Object.fromEntries(data.cat.map((p) => [p.id, p]));
   const items = Object.entries(cart).filter(([, n]) => Number(n) > 0).map(([id, n]) => ({ p: byId[id], qty: Number(n) }));

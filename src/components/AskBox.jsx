@@ -3,6 +3,7 @@
 // 不用外部 AI（数据不出这台电脑 / 服务器）：本地听懂「谁 / 哪个客户 / 哪个型号或种类 / 什么时候 / 看什么 / 按什么分」，
 // 听懂的部分显示成一排小块，点 × 去掉、点分组换一种分法；结果是一张表 + 一句话，客户 / 型号 / 员工都能点开。
 // 销量 = 出库（作废的不算，退货另列）；员工 = 订单上的归属销售员（激励也按这个算）；金额一律折成 XOF。
+import { prodHit } from '../lib/compat.js';
 import { hideQty } from '../lib/stockLevel.js';
 import { hasAny, dealLight, dealPay, reachedStep, STEPS } from '../lib/domain.js';
 import { orders as ORDERS_SQL } from '../db/queries.js';
@@ -276,7 +277,7 @@ function AskPanel({ onClose }) {
     // 打分：型号里有一个词正好是它（SS A10 ← A10）> 型号开头 > 某个词开头 > 型号里有 > 编码 / 规格 / 通用型号；同分库存多的先
     const words = (m) => String(m || '').toUpperCase().split(/[\s_\-/()（）]+/).filter(Boolean);
     const sc = (p) => { const m = norm(p.model); const ws = words(p.model);
-      return ws.includes(T) || m === T ? 5 : m.startsWith(T) ? 4 : ws.some((w) => w.startsWith(T)) ? 3 : m.includes(T) ? 2 : norm(p.code).includes(T) || norm(p.variant).includes(T) ? 1.5 : (p.shared_models || []).some((x) => norm(x).includes(T)) ? 1 : 0; };
+      return ws.includes(T) || m === T ? 5 : m.startsWith(T) ? 4 : ws.some((w) => w.startsWith(T)) ? 3 : m.includes(T) ? 2 : norm(p.code).includes(T) || norm(p.variant).includes(T) ? 1.5 : (p.shared_models || []).some((x) => norm(x).includes(T)) ? 1 : prodHit(p, t) ? 0.8 : 0; };   // 622：几个词都在（型号 / 通用机型）也算
     const prods = T.length >= 2 ? dict.prods.map((p) => [p, sc(p)]).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1] || (b[0].avail - a[0].avail)).slice(0, 8).map(([p]) => p) : [];
     const emps = hasAny(role, ['admin', 'sales_manager']) ? dict.emps.filter((e) => [e.short_name, e.full_name, e.emp_no].some((x) => x && String(x).toLowerCase().includes(low))).slice(0, 3) : [];
     const pages = Object.entries(ITEMS).filter(([r, v]) => visibleTo(r, role) && (String(v[1]).includes(t) || (low.length >= 3 && tAll(v[1]).some((x) => String(x).toLowerCase().includes(low))))).slice(0, 4);

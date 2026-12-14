@@ -87,7 +87,7 @@ export function normalize(kind, rows) {
     return [{ kind, rows: os.filter((o) => S(o['单据编号'])).map((o) => ({ doc_no: S(o['单据编号']), d: day(o['订单日期']), party_name: S(o['订货供应商']), code: S(o['物料编码']),
       qty: num(o['数量']), amount: num(o['价税合计']), currency: 'USD', biz: S(o['业务类型.名称']),
       extra: { model: S(o['规格型号']), name: S(o['物料名称']) || undefined, cat: S(o['物料分类.名称']) || S(o['物料分类']) || undefined, price: num(o['单价']), received: num(o['已入库数量']) || 0, closed: S(o['行关闭状态']) === '已关闭', remark: seenPo.has(S(o['单据编号'])) ? undefined : (seenPo.add(S(o['单据编号'])), S(o['备注'])), mode: S(o['运输方式']), eta: day(o['交货日期']),
-        forwarder: S(o['物流公司']), tracking: S(o['物流单号']), pieces: num(o['件数']), freight: num(o['预估物流费']), wv: S(o['货物重量与体积']), shipped: day(o['发出日期']) } })) }];
+        forwarder: S(o['物流公司']), tracking: S(o['物流单号']), pieces: num(o['件数']), freight: num(o['预估物流费']), wv: S(o['货物重量与体积']), shipped: day(o['发出日期']), compat: S(o['物料兼容性']) || undefined } })) }];
   }
   if (kind === 'grn') {
     const os = objects(rows, '单据编号', ['供货供应商', '业务日期', '来源单据编号']);
@@ -207,4 +207,11 @@ export async function readFiles(files) {
     }
   }
   return out;
+}
+
+// 622：采购订单行里的「物料兼容性」→ 每个编码一条（取最长的），给 app.compat_import
+export function poCompatRows(lines) {
+  const m = new Map();
+  for (const l of lines) { const t = l.extra?.compat; if (!l.code || !t) continue; if (!m.has(l.code) || t.length > m.get(l.code).length) m.set(l.code, t); }
+  return [...m].map(([code, compat]) => ({ code, compat }));
 }

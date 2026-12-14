@@ -3005,3 +3005,12 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .cs-menu .cs-row { flex: 1 1 auto; flex-wrap: nowrap; padding: 4px 0; min-width: 0; }
 .cs-menu .cs-row .cs-name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @media (max-width: 520px) { .cs-menu .cs-row { flex-wrap: wrap; } }
+.blue-t { color: var(--brand, #0447b0); }
+/* 622 通用性 */
+.compat-drop { display: flex; flex-direction: column; gap: 6px; align-items: flex-start; border: 2px dashed #c9d6ee; cursor: pointer; }
+.compat-drop:hover { border-color: var(--brand, #0447b0); }
+.compat-g { padding-bottom: 12px; border-bottom: 1px solid #eef1f6; }
+/* 619 按人看：单独能滑、能拖高矮 */
+.mt-people .pp-box { overflow: auto; resize: vertical; min-height: 120px; max-height: 80dvh; border-radius: 8px; }
+.mt-people .pp-find { width: 140px; margin-left: auto; }
+.mt-people .pp-sub { padding: 0 16px 8px; }

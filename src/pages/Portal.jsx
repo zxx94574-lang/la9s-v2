@@ -2,6 +2,7 @@
 // 客户老板手机上用: 下单 / 我的订单 / 我的对账 / 我的门店. 门店店员: 向老板下单 / 看自己的单.
 // 客户端只显示「有货 / 少量 / 无货 / 在途」, 不显示精确库存, 不显示底价; 价格以热线发的报价单为准.
 // 我们这边: 「客户门店」页看所有客户的门店和门店订单.
+import { prodHit } from '../lib/compat.js';
 import { portalMe } from '../lib/portalPreview.jsx';
 import CatFilter from '../components/CatFilter.jsx';
 import React, { useMemo, useState } from 'react';
@@ -45,7 +46,7 @@ export function PortalShop() {
   if (me === undefined) return <div className="empty">加载中…</div>;
   if (!me?.customer_id) return preview ? <NoCust /> : <div className="card card-b">{role === 'boss' || role === 'clerk' ? '这是客户那边的菜单。要看具体内容，得挑一个开了账号的客户：「我的」→ 切换账号里选客户（还没有就先在「账号管理」给客户开一个）。' : '这个账号还没有对上客户。'}</div>;
   const t = text.trim().toUpperCase();
-  const list = (data || []).filter((p) => (!cat || p.category_id === cat) && (!t || p.model.includes(t) || p.code.includes(t) || p.shared_models.some((s) => s.includes(t))))
+  const list = (data || []).filter((p) => (!cat || p.category_id === cat) && prodHit(p, t))
     .sort((a, b) => ({ ok: 0, low: 1, preorder: 2, none: 3 }[a.band] ?? 4) - ({ ok: 0, low: 1, preorder: 2, none: 3 }[b.band] ?? 4)).slice(0, 60);   // 230: 有货的排前面, 可预订的沉底
   const byId = Object.fromEntries((data || []).map((p) => [p.id, p]));
   const items = Object.entries(cart).filter(([, n]) => Number(n) > 0);

@@ -1,3 +1,4 @@
+import { prodHit } from '../lib/compat.js';
 import SumBar from '../components/SumBar.jsx';
 import { hasAny } from '../lib/domain.js';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -30,7 +31,7 @@ export default function Stock() {
   const lvOf = (r) => stockLevel(r.qty_available, lv?.tr?.[r.product_id], lv?.low);
   const [sf, setSf] = useState('');   // 11-25 顶上小总览点了筛：预占的 / 断货的
   const rows0 = useMemo(() => (data || []).filter((r) => (wh === 'all' || (wh === 'local' ? r.warehouse_kind === 'local' : r.warehouse_kind !== 'local'))
-    && (!text || [r.code, r.model, r.category, r.bin, ...(r.shared_models || [])].some((x) => String(x || '').toUpperCase().includes(text.toUpperCase())))), [data, wh, text]);
+    && (!text || prodHit({ ...r, model: [r.model, r.category, r.bin].join('|') }, text))), [data, wh, text]);
   const nLv = (ks) => { const m = {}; rows0.forEach((r) => { m[r.product_id] = (m[r.product_id] || 0) + Math.max(0, Number(r.qty_available) || 0); }); return Object.entries(m).filter(([id, a]) => ks.includes(stockLevel(a, lv?.tr?.[id], lv?.low)[0])).length; };
   const SF0 = hq ? { soon: (r) => lvOf(r)[0] === 'soon', none: (r) => lvOf(r)[0] === 'none' } : {};
   const SF = { ...SF0, res: (r) => Number(r.qty_reserved) > 0, out: (r) => Number(r.qty_available) <= 0, ok: (r) => Number(r.qty_available) > 0 };

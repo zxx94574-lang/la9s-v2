@@ -21,6 +21,9 @@ export const RULES = [
   ['kpi.s5', 'kpi_targets', 's5', '时效目标：打包完 → 出库', 60, '分钟', 'num', { page: 'kpi', anchor: 'kpi-targets', where: '时效与准确率 · 每一步用了多久' }],
   ['dir.ack', 'directive_rules', 'ack_minutes', '指令：下达后几分钟内必须点「收到」', 5, '分钟', 'num', { page: 'kpi', anchor: 'kpi-dir', where: '时效与准确率 · 中方指令' }],
   ['dir.remind_at', 'directive_rules', 'remind_at', '指令：普通的每天几点提醒一次（紧急的每小时）', '09:30', '', 'text', { page: 'todo', where: '我的待办 · 中方指令' }],
+  // 621 (Frank 12-14)：询单没人跟进 —— 进待办紧急；「X 分钟内出价」指标也用同一个分钟数
+  ['inq.fast_min', 'inq_rules', 'fast_min', '询单：新询单多少分钟内要有人联系 / 出价（超了进待办紧急；「X 分钟内出价」指标也按它算）', 30, '分钟', 'num', { page: 'inquiry', anchor: 'inquiry-rules', where: '询单 · 标题旁 ⚙' }],
+  ['inq.push_hours', 'inq_rules', 'push_hours', '询单：联系过了，多少小时还没下推、也没标没成交，进待办紧急', 24, '小时', 'num', { page: 'inquiry', anchor: 'inquiry-rules', where: '询单 · 标题旁 ⚙' }],
   ['po.eta_days', 'po_rules', 'eta_days', '采购单：没填预计到货时，按发货日 + 几天算（2 个半月 ≈ 75）', 75, '天', 'num', { page: 'po', where: '采购单与到货 · 物流' }],
   ['off.on', 'offhours_lock', 'enabled', '下班卡后锁系统：本地员工打了下班卡就进不了系统，第二天早上再登（中方 / 国家经理 / 国内不锁）', true, '', 'bool', { page: 'attendance', where: '打卡 · 下班后锁系统' }],
   ['off.cutoff', 'offhours_lock', 'cutoff', '下班后锁系统：忘了打下班卡的，到几点也锁', '21:00', '', 'text', { page: 'attendance', where: '打卡 · 下班后锁系统' }],

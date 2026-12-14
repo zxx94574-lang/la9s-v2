@@ -309,7 +309,7 @@ from app.deals d join app.customers c on c.id = d.customer_id where d.org_id = $
 export const materialSearch = `
 select 'product' as src, p.id, p.code, p.model, p.brand, c.id as category_id, c.name as category, p.shared_models, null::bigint as asked
 from app.products p join app.categories c on c.id = p.category_id
-where p.org_id = $1 and ($2 = '' or p.model ilike '%' || $2 || '%' or array_to_string(p.shared_models, ' ') ilike '%' || $2 || '%')
+where p.org_id = $1 and ($2 = '' or upper(regexp_replace(p.model || '|' || array_to_string(p.shared_models, '|'), '[\\s\\-_.·/()（）\\[\\]【】,，、;:+]', '', 'g')) like '%' || upper(regexp_replace($2, '[\\s\\-_.·/()（）\\[\\]【】,，、;:+]', '', 'g')) || '%')   /* 622：忽略空格横杠括号 */
 union all
 select 'unmet', null, null, l.req_model, null, c.id, c.name, null, count(*)
 from app.deal_lines l join app.deals d on d.id = l.deal_id join app.categories c on c.id = l.req_category_id

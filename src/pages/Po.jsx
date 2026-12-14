@@ -359,7 +359,7 @@ function MapModal({ line, onClose, onDone }) {
   const { org, role, toast } = useApp();
   const [qs, setQs] = useState(String(line.descr || line.model || '').split(/[\s/]/)[0] || '');
   const { data } = useData(() => q(`select p.id, p.code, p.model, c.name as category, p.shared_models from app.products p join app.categories c on c.id = p.category_id
-    where p.org_id = $1 and p.active and (p.model ilike $2 or p.code ilike $2 or array_to_string(p.shared_models, ' ') ilike $2) order by p.model limit 40`, [org, `%${qs.trim()}%`]), [org, qs]);
+    where p.org_id = $1 and p.active and upper(regexp_replace(p.model || '|' || p.code || '|' || array_to_string(p.shared_models, '|'), '[\\s\\-_.·/()（）\\[\\]【】,，、;:+]', '', 'g')) like '%' || upper(regexp_replace($2, '[\\s\\-_.·/()（）\\[\\]【】,，、;:+]', '', 'g')) || '%' order by p.model limit 40`, [org, qs.trim()]), [org, qs]);
   const pick = async (p) => { try { const n = (await call(role, `select app.map_descr($1,$2,$3) as n`, [org, line.descr || line.model, p.id]))[0].n; toast(`已对上 ${p.model}（${p.code}），以后这种写法自动对上；补上 ${n} 行`); onDone(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
     <Modal title={`对上编码：${line.descr || line.model}`} onClose={onClose}>
