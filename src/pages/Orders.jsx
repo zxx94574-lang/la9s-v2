@@ -12,7 +12,6 @@ import { friendlyError, dDate, today } from '../lib/format.js';
 import { ModelLink, CustLink, DealLink, DealPeek, setPeekHighlight } from '../components/Archives.jsx';
 import Grid from '../components/Grid.jsx';
 
-import Inquiry from './Inquiry.jsx';
 import { STATUS, TIERS, seesPrice, can, hasAny, dealLight, stuckOf, LIGHT_LABEL, STEPS, reachedStep, dealPay } from '../lib/domain.js';
 import { money, qty, dt } from '../lib/format.js';
 
@@ -20,7 +19,7 @@ const GROUPS = [['', '全部状态'], ['open', '进行中'], ['quoted,hotline_ok
 
 const PAY_LABEL = { paid: '已付清', partial: '付了一部分', unpaid: '没付', none: '还没出库' };
 export default function Orders() {
-  const { org, go, role } = useApp();
+  const { org, go, role, toast, refresh } = useApp();
   // 看板上点某个颜色跳过来: 带时间段 + 灯色 (一次性)
   const [jump] = useState(() => { try { const j = JSON.parse(sessionStorage.getItem('la9s.orders.jump')); sessionStorage.removeItem('la9s.orders.jump'); return j; } catch { return null; } });
   const P = usePeriod('orders', 'month', jump?.from ? (jump.pk && jump.pk !== 'custom' ? { period: jump.pk } : { period: 'custom', custom: [jump.from, jump.to] }) : null);   // 11-25: 默认本月；智能搜索带 pk 就点亮对应按钮
@@ -33,8 +32,10 @@ export default function Orders() {
   const [grp, setGrp] = useState('');
   const [light, setLight] = useState(jump?.light || '');   // 三色灯筛选
   const ref = useOutside(open, () => setOpen(false));
-  const [tab, setTab] = useState(() => ['inq', 'void'].find((k) => readIntent('o:' + k)) || (readIntent('o:all'), 'all'));
-  useIntent(['o:all', 'o:inq', 'o:void'], (k) => setTab(k.slice(2)));   // 618：「出库单 / BL」页签拿掉了（发货日期 / BL 号是订单表里的列）   // 11-26 手机「订单」卡片点进来直接到对应页签
+  // 12-15 Frank：询单并进「订单」入口（侧栏一个入口，顶上页签 订单 / 询单）；「已作废」页签并进「已取消」按钮
+  const tab = 'all';
+  useEffect(() => { if (readIntent('o:inq')) go('inquiry'); else if (readIntent('o:void')) setLight('cancelled'); else readIntent('o:all'); }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  useIntent(['o:all', 'o:inq', 'o:void'], (k) => { if (k === 'o:inq') go('inquiry'); else if (k === 'o:void') setLight('cancelled'); });   // 618：「出库单 / BL」页签拿掉了（发货日期 / BL 号是订单表里的列）   // 11-26 手机「订单」卡片点进来直接到对应页签
   const { data } = useData(() => q(Q.orders, [org, from, to]), [org, from, to]);
   // 229 (Frank 11-11): 筛选条 —— 客户 / 档位 / 机型 / 付款, 可叠加; 「按机型看」给出片数和金额; 可存成筛选方案
   const olinesRaw = useData(() => q(Q.orderLines, [org, from, to]), [org, from, to]).data;
@@ -50,8 +51,6 @@ export default function Orders() {
   const [gridShown, setGridShown] = useState(null);   // 表格里筛出来的行 + 机型条件 → 「按机型看」跟着同一套筛选
   const curFilter = { period, custom: period === 'custom' ? custom : null, light, fcust, ftier, fmodel, fpay, mode, text };
   const applyScheme = (f) => { if (f.period) setPeriod(f.period); if (f.period === 'custom' && f.custom) setCustom(f.custom); setLight(f.light || ''); setFcust(f.fcust || []); setFtier(f.ftier || []); setFmodel(f.fmodel || []); setFpay(f.fpay || []); setMode(f.mode || 'orders'); setText(f.text || ''); setTier(''); setGrp(''); };
-  const voidedAll = useData(() => q(Q.voidedDeals, [org]), [org]).data || [];
-  const voided = voidedAll.filter((d) => { const t = String(d.updated_at || '').slice(0, 10); return t >= from && t <= to; });   // 11-25: 已作废也跟右上角的时间段（按作废日期）
   const catDeals = useMemo(() => new Set(olines.filter((l) => l.category === fcat).map((l) => l.deal_id)), [olines, fcat]);
   const catNames = useMemo(() => [...new Set(olines.map((l) => l.category).filter(Boolean))], [olines]);
   const modelDeals = useMemo(() => new Set(olines.filter((l) => fmodel.includes(l.model)).map((l) => l.deal_id)), [olines, fmodel]);
@@ -66,7 +65,10 @@ export default function Orders() {
   const overdue = (d) => { if (dealLight(d) !== 'unpaid') return false; const s0 = dDate(d.first_shipped_at || d.created_at); if (!s0) return false; const due = new Date(s0 + 'T00:00:00Z'); due.setUTCDate(due.getUTCDate() + Number(d.credit_days || 0)); return due.toISOString().slice(0, 10) < today(); };
   const rows = useMemo(() => (data || []).filter((d) => {
     if (stepF) { if (d.status === 'cancelled' || STEPS[reachedStep(d) + 1]?.key !== stepF) return false; }
+    // 12-15 Frank：金蝶期初欠款不算进订单的状态数，单独一个「期初欠款」按钮
+    if (light === 'opening') { if (d.kind !== 'opening') return false; } else if (d.kind === 'opening') return false;
     if (light === 'kdtodo') { if (d.status === 'cancelled' || kdOf(d) !== 'todo') return false; }
+    else if (light === 'opening') { /* 上面已筛 */ }
     else if (light) { if (dealLight(d) !== light) return false; } else if (d.status === 'cancelled' && grp !== 'cancelled') return false;   // 作废的单默认在「已作废」页签; 选了红灯就显示
     if (tier && d.tier !== tier) return false;
     if (fcust.length && !fcust.includes(d.customer_id)) return false;
@@ -142,7 +144,7 @@ export default function Orders() {
       r.deals.add(l.deal_id); r.custs.add(d.customer_id); m.set(k, r); }
     return [...m.values()].map((r) => ({ ...r, deal_n: r.deals.size, cust_n: r.custs.size })).sort((a, b) => b.pcs - a.pcs);
   }, [rows, olines, gridShown, fcat]);
-  const counts = useMemo(() => { const c = { done: 0, unpaid: 0, active: 0, cancelled: 0, kdtodo: 0 }; for (const d of data || []) { c[dealLight(d)] += 1; if (d.status !== 'cancelled' && (d.kind === 'opening' ? false : kdMap.get(d.id) === 'todo')) c.kdtodo += 1; } return c; }, [data, kdMap]);
+  const counts = useMemo(() => { const c = { done: 0, unpaid: 0, active: 0, cancelled: 0, kdtodo: 0, opening: 0, all: 0 }; for (const d of data || []) { if (d.kind === 'opening') { c.opening += 1; continue; } c.all += 1; c[dealLight(d)] += 1; if (d.status !== 'cancelled' && (d.kind === 'opening' ? false : kdMap.get(d.id) === 'todo')) c.kdtodo += 1; } return c; }, [data, kdMap]);
   return (
     <>
       <div className="pagehead">
@@ -151,11 +153,6 @@ export default function Orders() {
           {can(role, 'quote') || can(role, 'inquiry') ? <button type="button" className="btn primary lg" onClick={() => go('quote/new')}>＋ 新订单</button> : null}
           <PeriodBar p={P} />
         </div>
-      </div>
-      <div className="tabs" style={{ marginBottom: 0 }}>
-        <button type="button" className={tab === 'all' ? 'on' : ''} onClick={() => setTab('all')}>订单</button>
-        {can(role, 'inquiry') && <button type="button" className={tab === 'inq' ? 'on' : ''} onClick={() => setTab('inq')}>询单</button>}
-        <button type="button" className={tab === 'void' ? 'on' : ''} onClick={() => setTab('void')}>已作废 <span className="muted">{voided.length}</span></button>
       </div>
       {tab === 'all' && (() => {   // 11-25 Frank：订单总览顶上的小总览，跟着下面的筛选一起变
         const qn = (d) => Number(['quoted', 'hotline_ok'].includes(d.status) ? d.qty_req : d.qty_supply) || 0;
@@ -168,12 +165,13 @@ export default function Orders() {
           price && { k: '出了库还没收清', v: money(unpaid.reduce((a, d) => a + Number(d.due || 0), 0)), unit: 'XOF', sub: `${unpaid.length} 张单`, tone: unpaid.length ? 'red' : null, on: grp === 'unpaid', onClick: () => setGrp(grp === 'unpaid' ? '' : 'unpaid') },
         ]} />;
       })()}
-      {tab === 'void' ? <VoidedList rows={voided} /> : tab === 'inq' ? <Inquiry embedded from={from} to={to} /> : <div className="card">
+      {<div className="card">
         {/* 615 (Frank 12-12)：种类那一排拿掉（按种类看订单从经营总览跳过来，带的种类在下面「只看」条里，点 × 去掉）；按订单 / 按机型看挪到状态这一排右边 */}
         <div className="light-wrap"><div className="row light-bar">
           {[['', '全部'], ['active', '进行中'], ['unpaid', '待收款'], ['done', '已完成'], ['cancelled', '已取消']].map(([k, l]) => (
-            <button type="button" key={k || 'all'} className={`chip ${light === k ? 'on' : ''}`} onClick={() => setLight(k)}>{k ? <Light v={k} /> : l} <b>{k ? counts[k] : (data || []).length}</b></button>))}
+            <button type="button" key={k || 'all'} className={`chip ${light === k ? 'on' : ''}`} onClick={() => setLight(k)}>{k ? <Light v={k} /> : l} <b>{k ? counts[k] : counts.all}</b></button>))}
           {kdRole && <button type="button" className={`chip ${light === 'kdtodo' ? 'on' : ''}`} title="已经签收、还没录进金蝶的单（不等收完钱）" onClick={() => setLight(light === 'kdtodo' ? '' : 'kdtodo')}><Pill tone="amber">待录金蝶</Pill> <b>{counts.kdtodo}</b></button>}
+          {counts.opening > 0 && <button type="button" className={`chip ${light === 'opening' ? 'on' : ''}`} title="金蝶导进来的期初欠款单，不算进上面订单的状态数" onClick={() => setLight(light === 'opening' ? '' : 'opening')}><Pill tone="gray">金蝶期初欠款</Pill> <b>{counts.opening}</b></button>}
         </div><div className="seg sm ord-mode"><button type="button" className={mode === 'orders' ? 'on' : ''} onClick={() => setMode('orders')}>按订单看</button><button type="button" className={mode === 'models' ? 'on' : ''} onClick={() => setMode('models')}>按机型看</button></div><ScopeChip kind="deal" /></div>
         {mode === 'models' ? (
           <>
@@ -207,6 +205,7 @@ export default function Orders() {
           <button type="button" className="btn sm" onClick={() => { setFcust([]); setFmodel([]); setFcat(''); setFemp(''); setFtier([]); setFpay([]); setText(''); setLight(''); setStepF(''); setGrp(''); setFromAsk(false); }}>清除全部筛选</button></div>}
         {stepF && <div className="banner" style={{ marginBottom: 8 }}>只看现在卡在「{STEPS.find((x) => x.key === stepF)?.label}」这一步的单（{rows.length} 张） <button type="button" className="btn sm ghost" onClick={() => setStepF('')}>看全部 ×</button></div>}
         {mode === 'orders' && <Grid id="orders3" table="deals" selectable={{ selected: sel, onChange: setSel }}
+          rowActions={light === 'cancelled' && can(role, 'restore') ? [{ label: '↺ 恢复这张单', tone: '', run: async (d) => { try { await call(role, `select app.restore_deal($1)`, [d.id]); toast(`${d.biz_no} 已恢复为报价`); refresh(); } catch (er) { toast(friendlyError(er), 'err'); } } }] : undefined}
           selActions={kdRole ? [{ label: '去录金蝶', title: '跳到「金蝶同步 → 出库单录金蝶」，只看选中的这几张', when: (d) => kdOf(d) === 'todo', run: (rs) => { try { sessionStorage.setItem('la9s.kd.deals', JSON.stringify(rs.map((d) => d.id))); } catch { /* ignore */ } setSel(new Set()); go('kingdee'); } }] : undefined}
           mFirst={['customer_name', 'status', 'amount', 'due']} columns={light ? cols.filter((c) => c.key !== 'light') : cols} rows={rows} onShown={(rs, conds, qq) => { const ms = conds.filter((c) => c.key === 'models').flatMap((c) => (c.op === 'in' ? c.vals || [] : c.op === 'contains' ? [c.a] : [])).map((v) => String(v || '').toUpperCase()).filter(Boolean); setPeekHighlight([...ms, qq]); setGridShown({ rows: rs, models: (conds.find((c) => c.key === 'models' && c.op === 'in')?.vals || []).map((v) => String(v).toUpperCase()) }); }} onRowClick={(d) => go('deal/' + d.id)} empty={!data ? '加载中…' : light ? `${custom && period === 'custom' ? `${custom[0]} 至 ${custom[1]} ` : '这个时间段'}没有「${LIGHT_LABEL[light] || '待录金蝶'}」的订单` : (data.length ? '没有符合条件的订单' : '这个时间段还没有订单')}
           foot={(rows) => ({ biz_no: `合计 ${rows.length} 单`, qty: `${qty(rows.reduce((a, d) => a + Number(['quoted', 'hotline_ok'].includes(d.status) ? d.qty_req : d.qty_supply), 0))} 件`,

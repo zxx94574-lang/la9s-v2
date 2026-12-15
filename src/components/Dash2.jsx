@@ -43,12 +43,12 @@ export function fmtN(v, cur, short) {
   return Math.round(v).toLocaleString('en-US');
 }
 // 每段自己的币种 + 全数开关 (记住上次选的)
-function useSec(key, defCur) {
+export function useSec(key, defCur) {
   const [st, set] = useLs(`la9s.d2.${key}`, { cur: defCur, short: true });
   return { cur: st.cur, short: st.short, setCur: (c) => set({ ...st, cur: c }), flip: () => set({ ...st, short: !st.short }), f: (v) => fmtN(v, st.cur, st.short) };
 }
 // 现在的记账汇率 (库存 / 账款这种「现在的数」用它换币种)
-function useRates() {
+export function useRates() {
   const { org, tick } = useApp();
   const { data } = useData(() => q(`select rmb_per_xof, xof_per_usd from app.price_settings where org_id = $1`, [org]), [org, tick]);
   const p = data?.[0];
@@ -56,12 +56,12 @@ function useRates() {
 }
 const toXof = (amt, cur, p) => (cur === 'XOF' ? amt : cur === 'CNY' ? (N(p?.rmb_per_xof) ? amt / N(p.rmb_per_xof) : 0) : amt * N(p?.xof_per_usd));
 
-const Tog = ({ s }) => (
+export const Tog = ({ s }) => (
   <span className="d2-tog">{CURS.map((c) => <button type="button" key={c} className={s.cur === c ? 'on' : ''} onClick={() => s.setCur(c)}>{c}</button>)}
     <i /><button type="button" className={s.short ? '' : 'on'} onClick={s.flip} data-tip={s.short ? '现在是简写（M / K），点一下看完整数字' : '现在是完整数字，点一下回到简写'}>全数</button></span>);
 
 // 一格: 标题 (悬停看算法) + 数 + 下面一行小字
-function Cell({ label, tip, main, cur, unit, tone, block, sub, onClick, children }) {
+export function Cell({ label, tip, main, cur, unit, tone, block, sub, onClick, children }) {
   const ref = useRef(null);
   useLayoutEffect(() => {      // 全数时数字太长就自动缩小, 不许出格
     const v = ref.current; if (!v) return; const b = v.querySelector('b'); if (!b) return;
@@ -77,7 +77,7 @@ function Cell({ label, tip, main, cur, unit, tone, block, sub, onClick, children
     </C>);
 }
 // to = [页面, 名字]：看板 ↔ 清单联动（11-25 Frank）—— 标题旁「订单总览 →」直接到那一页（那一页顶上同一套总数）
-function DCard({ title, sub, tog, gear, children, foot, open, onFold, small, to }) {
+export function DCard({ title, sub, tog, gear, children, foot, open, onFold, small, to }) {
   const { go } = useApp();
   return (
     <div className={`d2-card ${small ? 'sub' : ''}`}>

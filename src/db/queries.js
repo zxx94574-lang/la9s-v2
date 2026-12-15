@@ -444,6 +444,22 @@ group by 1, 2 order by sum(u.qty_unmet) desc`;
 
 // ── 0013 FOB / 员工工资 / SOP / 金蝶 / 客户下单端 ──
 export const fobList = `select * from app.v_fob where org_id = $1 order by (status in ('closed','cancelled')), created_at desc`;
+// 12-15 Frank：FOB 一单三个日子（接单 / 交付 / 结清）+ 各段天数，都从操作记录里取
+export const fobMilestones = `
+select p.id,
+  (select min(fp.on_date) from app.fob_payments fp where fp.project_id = p.id and fp.kind = 'deposit') as dep_on,
+  (select max(fp.on_date) from app.fob_payments fp where fp.project_id = p.id) as paid_last,
+  (select min(e.at) from app.fob_events e where e.project_id = p.id and e.action = 'purchasing') as purch_at,
+  (select min(e.at) from app.fob_events e where e.project_id = p.id and e.action = 'in_transit') as transit_at,
+  (select min(coalesce((e.detail->>'on')::date::timestamptz, e.at)) from app.fob_events e where e.project_id = p.id and e.action in ('port', 'arrived')) as arrive_at,
+  (select min(coalesce((e.detail->>'on')::date::timestamptz, e.at)) from app.fob_events e where e.project_id = p.id and e.action = 'pickup') as pickup_at,
+  (select min(e.at) from app.fob_events e where e.project_id = p.id and e.action = 'received') as recv_at,
+  (select min(e.at) from app.fob_events e where e.project_id = p.id and e.action = 'released') as rel_at,
+  (select min(e.at) from app.fob_events e where e.project_id = p.id and e.action = 'shipped') as ship_at,
+  (select min(e.at) from app.fob_events e where e.project_id = p.id and e.action = 'kd_in') as kd_at,
+  (select min(e.at) from app.fob_events e where e.project_id = p.id and e.action = 'to_local') as local_at,
+  (select coalesce(sum(l.qty_local), 0) from app.fob_lines l where l.project_id = p.id) as qty_local
+from app.fob_projects p where p.org_id = $1`;
 export const fobById = `select * from app.v_fob where id = $1`;
 export const fobLines = `
 select l.*, p.code, c.name as category, p.variant,

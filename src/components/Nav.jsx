@@ -64,6 +64,7 @@ export const ITEMS = {
 };
 // 11-25 Frank「能合并的就直接合并」: 同一件事的几页并成一个侧栏入口, 进去上面一排页签切换 (原来的地址照样能打开)
 export const HUBS = {
+  orders: [['orders', '订单'], ['inquiry', '询单']],   // 12-15 Frank：询单并进「订单」入口
   stock: [['stock', '库存'], ['bins', '库位与盘点']],
   replenish: [['replenish', '备货看板'], ['unmet', '未满足需求'], ['purchase', '物资申请'], ['po', '采购单与到货']],
   customers: [['customers', '客户档案'], ['stores', '门店']],
@@ -73,7 +74,7 @@ export const HUBS = {
   report: [['report', '月报'], ['margin', '毛利分析'], ['poprofit', '按采购单利润'], ['kpi', '时效与准确率']],
   rules: [['rules', '规则参数'], ['options', '选项设置'], ['accounts', '账号管理'], ['decisions', '审批'], ['changes', '变更记录'], ['health', '系统健康']],
 };
-export const HUB_LABEL = { stock: '库存与库位', replenish: '备货与采购', customers: '客户档案', hotline: '热线与拜访', receipts: '收款与总账', pricing: '物料与定价', report: '报告', rules: '规则与系统' };
+export const HUB_LABEL = { orders: '订单', stock: '库存与库位', replenish: '备货与采购', customers: '客户档案', hotline: '热线与拜访', receipts: '收款与总账', pricing: '物料与定价', report: '报告', rules: '规则与系统' };
 const HUB_CHILD = Object.fromEntries(Object.entries(HUBS).flatMap(([h, xs]) => xs.filter(([r]) => r !== h).map(([r]) => [r, h])));
 export const hubOf = (route) => (HUBS[route] ? route : HUB_CHILD[route] || null);
 // 12-03 Frank：合并入口里的页签顺序中方可拖（nav.tabOrder['hub:客户档案…']），侧栏点进去先到排第一的那页

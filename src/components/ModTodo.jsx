@@ -15,7 +15,7 @@ const L3 = ['admin', 'manager', 'sales_manager'];
 // k = 查询里的名字；slot = 「⚙ 归谁」里的名字（中方改了归谁，这里跟着变）；hub = 侧栏哪个入口；to = 点了去哪页；sec = 待办里放哪一段
 export const LINES = [
   // 0161：新客户两道关（等我批的 + 我提交了有结果的；函数里已经按人筛过）
-  { k: 'nc_inq', slot: 'nc_inq', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales', 'recycler', 'recycle_manager'], hub: 'inquiry', to: 'inquiry', sec: 'red', own: true, text: (n) => `${n} 张询单等批 / 有结果（新客户定档）` },
+  { k: 'nc_inq', slot: 'nc_inq', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales', 'recycler', 'recycle_manager'], hub: 'orders', to: 'inquiry', sec: 'red', own: true, text: (n) => `${n} 张询单等批 / 有结果（新客户定档）` },
   { k: 'nc_ship', slot: 'nc_ship', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales', 'finance', 'picker'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 张新客户首次出货等批 / 有结果` },
   { k: 'debt_rel', slot: 'debt_rel', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'sales', 'finance'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 条放行申请 / 回复` },
   { k: 'returns', slot: 'returns', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'finance'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张退货没走完（等对清 / 等中方确认 / 等检验）` },
@@ -40,7 +40,7 @@ export const LINES = [
   { k: 'grn_ready', slot: 'kd', roles: ['finance'], hub: 'kingdee', to: 'kingdee', sec: 'amber', text: (n) => `${n} 张收货单要录金蝶采购入库` },
   // 609：打卡申诉等中方批（侧栏「打卡」红块 + 待办 + 打卡页顶上，同一个数）
   // 621：询单没人跟进（同询单页 / 待办里那一块，app.inq_stale，按账号收窄）
-  { k: 'inq_stale', slot: 'inquiry', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales'], hub: 'inquiry', to: 'inquiry', sec: 'red', own: true, text: (n) => `${n} 张询单没人跟进（超时没联系 / 联系了没下推）` },
+  { k: 'inq_stale', slot: 'inquiry', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales'], hub: 'orders', to: 'inquiry', sec: 'red', own: true, text: (n) => `${n} 张询单没人跟进（超时没联系 / 联系了没下推）` },
   // 622：通用性导入后对不上的屏，等中方点（编码甄别 → 通用性）
   { k: 'compat_pending', slot: 'compat_pending', roles: ['admin'], hub: 'pricing', to: 'codes', sec: 'green', text: (n) => `${n} 组通用机型等你确认写进哪个屏（编码甄别 → 通用性）` },
   { k: 'att_appeal', slot: 'att_appeal', roles: ['admin'], hub: 'attendance', to: 'attendance', sec: 'amber', text: (n) => `${n} 条打卡申诉等你批（打卡 → 申诉）` },

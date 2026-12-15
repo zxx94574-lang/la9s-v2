@@ -31,7 +31,10 @@ import { WantLines, inqText, CopyInq } from '../components/WantLines.jsx';
 import { VisitModal } from './Visits.jsx';
 import { workMinutes, fmtMin } from '../lib/worktime.js';
 
-export const INQ_STATUS = { new: ['新询单', 'red'], contacted: ['已联系', 'amber'], quoted: ['已报价', 'blue'], converted: ['已转订单', 'green'], lost: ['没成交', 'gray'], invalid: ['无效', 'gray'] };
+export const INQ_STATUS = { new: ['① 新询单', 'red'], contacted: ['② 已联系', 'amber'], quoted: ['③ 已报价', 'blue'], converted: ['④ 已转订单', 'green'], lost: ['没成交', 'gray'], invalid: ['无效', 'gray'] };
+// 12-15 Frank：系统状态（上面那排按钮按它筛）≠ 实际阶段（INQ_STATUS）。成交 = 已经变成订单
+export const INQ_SYS = { open: ['进行中', 'amber'], won: ['成交', 'green'], lost: ['没成交', 'gray'], void: ['作废', 'red'] };
+export const inqSys = (i) => (i.status === 'invalid' ? 'void' : i.status === 'lost' ? 'lost' : (i.status === 'converted' || i.deal_id) ? 'won' : 'open');
 export const INQ_SOURCE = { guest: ['游客', 'amber'], customer: ['客户账号', 'blue'], staff: ['员工', 'gray'] };
 const LOST = ['客户不想要了', '价格谈不拢', '没货', '联系不上'];
 const INVALID = ['恶意刷单', '重复的', '测试', '填错了'];
@@ -77,7 +80,8 @@ function InqPeek({ inq, byId, catName }) {
 
 export default function Inquiry({ embedded, from, to } = {}) {   // from / to：嵌在订单总览里时跟右上角的时间段（按建单日期）；没处理的条数（页签上的数）不受时间段影响
   const { org, role, toast, refresh, tick } = useApp();
-  const [tab, setTab] = useState(role === 'admin' ? 'list' : 'new');
+  const [tab, setTab] = useState('list');   // 12-15：进来先看列表，建询单是页头按钮
+  const [sysF, setSysF] = useState('');
   // 12-03 Frank：填一项存一项，换手机 / 断网回来接着填；没填完不能开新的（要么提交，要么作废写原因）
   const W = useWip('inquiry', { cust: '', lines: [], note: '', wantOn: '', yango: 'customer', wave: '' }, (v) => !v.cust && !(v.lines || []).length && !v.note);
   const { cust, lines, note, wantOn, yango, wave } = W.v;
@@ -139,7 +143,9 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
   const inRange = (i) => { const from = f0, to = t0; if (!from) return true; const d = new Date(i.created_at); const s = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; return s >= from && s <= to; };
   const personOf = (i) => i.owner_employee_id || i.creator_emp || '';
   const inPer = data.list.filter((i) => inRange(i));
-  const rows = inPer.filter((i) => (!mineOnly || !data.me || i.owner_employee_id === data.me || i.creator_emp === data.me) && (!who || personOf(i) === who));
+  const rows0 = inPer.filter((i) => (!mineOnly || !data.me || i.owner_employee_id === data.me || i.creator_emp === data.me) && (!who || personOf(i) === who));
+  const sysN = rows0.reduce((a, i) => { a[inqSys(i)] += 1; return a; }, { open: 0, won: 0, lost: 0, void: 0 });
+  const rows = sysF ? rows0.filter((i) => inqSys(i) === sysF) : rows0;
   // 607 按人看：按建询单的日期归时间段；人 = 跟单销售，没有就算建单的人；无效的不算
   const people = (() => {
     const m = new Map(); const nm = Object.fromEntries((data.list || []).filter((i) => i.owner_employee_id).map((i) => [i.owner_employee_id, i.owner_name]));
@@ -166,7 +172,8 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
     foot: { name: `${people.length} 人合计`, n: T.n, won: T.won, lost: T.lost, open: T.open, rate: pc(T.won, T.n), frate: pc(T.fast, T.q) } } : null;
   const cols = [
     { key: 'iq_no', label: '询单号', w: 130, mono: true, value: (i) => i.iq_no, render: (i) => <InqLink id={i.id} no={i.iq_no} onOpen={() => setConv(i)} /> },
-    { key: 'status', label: '状态', w: 110, value: (i) => (pendingOf(i) ? '等审批' : INQ_STATUS[i.status][0]),
+    { key: 'sys', label: '询单状态', w: 96, value: (i) => INQ_SYS[inqSys(i)][0], render: (i) => <Pill tone={INQ_SYS[inqSys(i)][1]}>{INQ_SYS[inqSys(i)][0]}</Pill> },
+    { key: 'status', label: '阶段', w: 130, value: (i) => (pendingOf(i) ? '等审批' : INQ_STATUS[i.status][0]),
       render: (i) => (pendingOf(i) ? <Pill tone="amber">等审批 · {TIERS[i.push_req_tier] || i.push_req_tier}</Pill> : <>{<Pill tone={INQ_STATUS[i.status][1]}>{INQ_STATUS[i.status][0]}</Pill>}{i.push_dec_ok === false && ['new', 'contacted'].includes(i.status) ? <Pill tone="gray">审批没过</Pill> : null}</>) },
     { key: 'source', label: '谁建的', w: 110, value: (i) => (i.visit_id ? '拜访' : i.hotline_call_id ? '回访' : INQ_SOURCE[i.source][0]), render: (i) => <><Pill tone={INQ_SOURCE[i.source][1]}>{INQ_SOURCE[i.source][0]}</Pill>{i.visit_id ? <span className="small muted"> · 拜访</span> : i.hotline_call_id ? <span className="small muted"> · 回访</span> : null}</> },
     { key: 'who', label: '客户', w: 220, value: whoOf, render: (i) => (i.customer_id
@@ -185,10 +192,9 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
     <>
       {!embedded && <div className="pagehead"><div><div className="eyebrow">Demandes</div>
         <h1>询单 <Info>询单 = 客户想要什么、还没成报价。游客、开了账号的大客户、外跑销售、热线、主管都从这里进。建了之后在「询单列表」点这张的「下推成报价」：客户档位定了（老客户、Repair / Retail）直接成报价，价格按档位自动带；新客户要定 Wholesale 的交审批。改价、特价还是中方定。</Info> <RuleGear anchor="inquiry-rules" title="询单规则" ids={['inq.fast_min', 'inq.push_hours']} /> <ScopeChip kind="own" /></h1></div>
-        <PeriodBar p={P} all><button type="button" className="btn primary" onClick={() => setNewP(true)}><Icon name="userplus" size={16} /> 新客户（潜客）</button></PeriodBar></div>}
+        <PeriodBar p={P} all><button type="button" className="btn primary" onClick={() => setTab('new')}>＋ 建询单</button><button type="button" className="btn" onClick={() => setNewP(true)}><Icon name="userplus" size={16} /> 新客户（潜客）</button></PeriodBar></div>}
       {!embedded && <MetricStrip tag={tag} ids={['inq.win', 'inq.fast']} from={P.from} to={P.to} people={peopleCfg} />}
-      <div className="tabs"><button type="button" className={tab === 'new' ? 'on' : ''} onClick={() => setTab('new')}>＋ 建询单</button>
-        <button type="button" className={tab === 'list' ? 'on' : ''} onClick={() => setTab('list')}>询单列表 <b>{data.list.filter((i) => ['new', 'contacted'].includes(i.status)).length}</b></button></div>
+      {tab === 'new' && <div className="row" style={{ margin: '4px 0 8px' }}><button type="button" className="btn sm ghost" onClick={() => setTab('list')}>← 回到询单列表</button></div>}
       {tab === 'new' && <div className="card">
         {done && <div className="card-b inq-done">✓ 询单已提交，单号 <b className="mono">{done.iq_no}</b>。下一步：在「询单列表」点这张的「下推成报价」。
           <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}><CopyInq text={done.text} /><button type="button" className="btn sm" onClick={() => setVisitFor(done)}>顺便记一次拜访</button><button type="button" className="btn sm ghost" onClick={() => { setDone(null); setTab('list'); }}>看询单列表 →</button></div></div>}
@@ -207,7 +213,11 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
         </div>
       </div>}
       {tab === 'list' && <div className="card">
-        <Grid id="inquiries" columns={cols} rows={rows} empty="还没有询单"
+        <div className="light-wrap"><div className="row light-bar">
+          <button type="button" className={`chip ${!sysF ? 'on' : ''}`} onClick={() => setSysF('')}>全部 <b>{rows0.length}</b></button>
+          {Object.entries(INQ_SYS).map(([k, [l, tone]]) => <button type="button" key={k} className={`chip ${sysF === k ? 'on' : ''}`} onClick={() => setSysF(sysF === k ? '' : k)}><Pill tone={tone}>{l}</Pill> <b>{sysN[k]}</b></button>)}
+        </div></div>
+        <Grid id="inquiries" columns={cols} rows={rows} empty={sysF ? `这段时间没有「${INQ_SYS[sysF][0]}」的询单` : '还没有询单'}
           tools={<label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />只看我跟的</label>}
           rowActions={[
             { label: '转成报价（定价）', tone: 'primary', when: (i) => role === 'admin' && ['new', 'contacted'].includes(i.status), run: (i) => setConv(i) },
