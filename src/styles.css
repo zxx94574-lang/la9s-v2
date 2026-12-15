@@ -3014,3 +3014,8 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .mt-people .pp-box { overflow: auto; resize: vertical; min-height: 120px; max-height: 80dvh; border-radius: 8px; }
 .mt-people .pp-find { width: 140px; margin-left: auto; }
 .mt-people .pp-sub { padding: 0 16px 8px; }
+
+/* 12-15 Frank：指标卡的 ☰ 明细 —— 一排共用一个按钮，打开即「进到表里」（鼠标放上去只滑表） */
+.mt-det { margin-top: 8px; }
+.mt-det-empty { padding: 14px 4px; }
+.mt-det .tw.tw-on { box-shadow: none; }

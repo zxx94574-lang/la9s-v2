@@ -20,6 +20,8 @@ function blockedIn(target, dy) {
   const layer = target?.closest?.(LAYERS);
   if (!layer) return document.querySelector(COVERS) ? 'cover' : false;   // 上层开着时点到外面（不在任何一层里）也不许滚后面
   if (!dy) return false;
+  // 12-15：表格自己的滚动区内容没超出（几行的小明细）= 不算一层，照常滑页面
+  if (layer.classList.contains('tw-on') && layer.scrollHeight <= layer.clientHeight + 1) return false;
   for (let el = target; el; el = el.parentElement) { if (canScroll(el, dy)) return false; if (el === layer) break; }
   return true;
 }

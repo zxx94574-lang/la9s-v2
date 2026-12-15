@@ -5,7 +5,9 @@
 //  · drag column grip to reorder (neighbours slide) · drag the header edge to resize, double-click it to auto-fit
 //  · ▲▼ sort · funnel filter (text: 包含/不包含/等于/…; number: 等于/大于/小于/介于/…) · totals follow the filter
 //  · alignment: money right, quantities centre, everything else left
-import React, { useEffect, useMemo, useRef, useState, useCallback } from 'react';
+import React, { useEffect, useMemo, useRef, useState, useCallback, createContext, useContext } from 'react';
+// 12-15 Frank：点开的明细里的表（指标 ☰、看板 ☰）= 进到表里：鼠标放上去就只滑表。明细外层包 <DetailScroll.Provider value>
+export const DetailScroll = createContext(false);
 import { createPortal } from 'react-dom';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { useOutside, DateCalendar, useApp, copyToClipboard, Info, Modal, SortList } from './ui.jsx';
@@ -158,7 +160,7 @@ function CardEdit({ ed, align, onCommit }) {
 }
 
 export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyProp = (r) => r.id, rowClass, onRowClick, onDelete, selectable: selectableProp, foot, tools, empty = '暂无数据', maxHeight, noTools,
-  onSelChange, onPasteSel, onCellOpen, onClearSel, onReorder, api, table, attrsEditable, errors, onShown, compactTools, slimTools, rowActions, selActions, parentOf, pin, mFirst }) {
+  onSelChange, onPasteSel, onCellOpen, onClearSel, onReorder, api, table, attrsEditable, errors, onShown, compactTools, slimTools, rowActions, selActions, parentOf, pin, mFirst, ownScroll }) {
   // 行没有 id 的表 (汇总表): 退到 key / employee_id / deal_id, 免得 React 报 key 重复、选区错位
   const rowKey = (r) => rowKeyProp(r) ?? r?.key ?? r?.employee_id ?? r?.deal_id ?? r?.code;
   // ── 每张表的自定义列 (Frank 11-08): 传 table="xxx" 就自动长出「选项设置」里加的列, 值存 row_attrs ──
@@ -986,14 +988,16 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     if (end) { toEnd.current = true; if (lim < shown.length) setLim(shown.length); else { toEnd.current = false; t.scrollIntoView({ block: 'end' }); } }
     else window.scrollTo({ top: Math.max(0, window.scrollY + t.getBoundingClientRect().top - 170) }); };
   // 11-26 Frank：有自己上下滚动条的表（maxHeight），点中表格后上下滑才滑表格；点外面就恢复成滑页面
-  const [twOn, setTwOn] = useState(false);
+  // 12-15 Frank：ownScroll = 这块明细一打开就算「进到表里」，鼠标在上面滑只滑表、滑到头也不带页面（指标 ☰ 明细用）
+  const inDetail = useContext(DetailScroll); const own = ownScroll || inDetail;
+  const [twOnS, setTwOn] = useState(false); const twOn = own || twOnS;
   useEffect(() => {
-    if (!maxHeight || !twOn) return undefined;
+    if (!maxHeight || !twOnS || own) return undefined;
     const off = (e) => { if (!twRef.current?.closest('.grid')?.contains(e.target)) setTwOn(false); };
     const esc = (e) => { if (e.key === 'Escape') setTwOn(false); };
     document.addEventListener('pointerdown', off, true); window.addEventListener('keydown', esc);
     return () => { document.removeEventListener('pointerdown', off, true); window.removeEventListener('keydown', esc); };
-  }, [maxHeight, twOn]);
+  }, [maxHeight, twOnS, own]);
   useEffect(() => {
     const w = twRef.current; if (!w) return undefined;
     const onWheel = (e) => {

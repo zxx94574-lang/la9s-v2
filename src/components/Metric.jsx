@@ -7,6 +7,7 @@ import { q, call, myUid } from '../db/client.js';
 import { hasAny } from '../lib/domain.js';
 import { useApp, useData, Info, Choice, usePopBus } from './ui.jsx';
 import Grid from './Grid.jsx';
+import { useBackClose } from '../lib/backStack.js';
 import { Fold } from './DashBlocks.jsx';
 import { DealLink, CustLink } from './Archives.jsx';
 import { workMinutes, fmtMin } from '../lib/worktime.js';
@@ -145,10 +146,13 @@ export function useMetricData(from, to, extra = {}, emp = null) {   // emp：12-
 }
 
 // ───────── 一张指标卡 ─────────
-export function MetricCard({ id, d, cfg, tag }) {
+export function MetricCard({ id, d, cfg, tag, det: detP, onDet, fold = true }) {
   const { role } = useApp();
   const m = cfg.get(id); const v = d?.value ?? null; const tone = metricTone(m, v);
-  const [open, setOpen] = useState(false); const [gear, setGear] = useState(false); const btn = useRef(null);
+  const [openS, setOpenS] = useState(false); const [gear, setGear] = useState(false); const btn = useRef(null);
+  // 12-15 Frank：一排指标卡共用一个 ☰（由 MetricStrip 管），单独用的卡自己管
+  const open = onDet ? !!detP : openS; const setOpen = onDet || setOpenS;
+  useBackClose(!onDet && openS, () => setOpenS(false));
   if (m.hidden) return null;
   const isPct = m.unit === '%';
   const lo = 0; const hi = isPct ? 100 : Math.max(Number(m.warn) * 1.6, Number(m.target) * 2, (v || 0) * 1.15, 1);
@@ -164,8 +168,10 @@ export function MetricCard({ id, d, cfg, tag }) {
       <div className="mt-v">{fmtMetric(m, v)}</div>
       <div className="mt-band" style={{ background: bg }}>{v != null && Number.isFinite(v) && <i style={{ left: pos(Math.min(v, hi)) }} />}</div>
       <div className="mt-line"><span>{m.dir === 'down' ? `目标 ${fmtMetric(m, t)} · 警戒 ${fmtMetric(m, w)} · 越低越好` : `警戒 ${fmtMetric(m, w)} · 目标 ${fmtMetric(m, t)} · 越高越好`}</span>
-        <span className="grow" />{d?.sub && <span className="mt-sub">{d.sub}</span>}{d?.rows?.length > 0 && <Fold open={open} onClick={() => setOpen(!open)} />}</div>
-      {open && d?.rows?.length > 0 && <div style={{ marginTop: 8 }}><Grid id={`mt-${id}`} noTools maxHeight={320} rows={d.rows.map((r, i) => ({ ...r, _k: i }))} rowKey={(r) => r._k} columns={d.cols} /></div>}
+        <span className="grow" />{d?.sub && <span className="mt-sub">{d.sub}</span>}{fold && (d?.rows?.length > 0 || onDet) && <Fold open={open} onClick={() => setOpen(!open)} />}</div>
+      {open && (d?.rows?.length > 0
+        ? <div className="mt-det"><Grid id={`mt-${id}`} noTools maxHeight={320} ownScroll rows={d.rows.map((r, i) => ({ ...r, _k: i }))} rowKey={(r) => r._k} columns={d.cols} /></div>
+        : <div className="mt-det mt-det-empty small muted">这段时间没有明细</div>)}
       {gear && <MetricGear id={id} anchor={btn.current} onClose={() => setGear(false)} cfg={cfg} />}
     </div>);
 }
@@ -217,13 +223,17 @@ export function MetricStrip({ ids, from, to, extra, tag, emp, people }) {   // t
   const cfg = useMetricCfg(); const data = useMetricData(from, to, extra, emp);
   const { role } = useApp();
   const [open, setOpen] = useStripOpen(role);
+  // 12-15 Frank：并排的几张卡只留一个 ☰（放在最后一张有明细的卡上），点一下整排一起展开 / 收起，左右明细一样高；「← 返回」/ Esc 先收它
+  const [det, setDet] = useState(false);
+  useBackClose(det && open, () => setDet(false));
   const list = ids.filter((id) => METRIC[id] && !cfg.get(id).hidden && (id !== 'cust.price' || role === 'admin'));
   if (!data || !cfg.ready || !list.length) return null;
   const head = `${tag || ''}指标`;
+  const lastRows = [...list].reverse().find((id) => data[id]?.rows?.length > 0);
   if (!open) return <button type="button" className="mt-fold" onClick={() => setOpen(true)}>{head}{people ? ' · 按人看' : ''} <b>›</b>
     <span className="mt-fold-v">{list.map((id) => { const m = cfg.get(id); const v = data[id]?.value ?? null; return <span key={id} className={`t-${metricTone(m, v)}`}>{m.name} {fmtMetric(m, v)}</span>; })}</span></button>;
   return <div className="mt-wrap">
-    <div className="mt-strip">{list.map((id) => <MetricCard key={id} id={id} d={data[id]} cfg={cfg} tag={tag} />)}</div>
+    <div className={`mt-strip${det ? ' det-on' : ''}`}>{list.map((id) => <MetricCard key={id} id={id} d={data[id]} cfg={cfg} tag={tag} det={det} onDet={setDet} fold={id === lastRows} />)}</div>
     {people && <PeopleBoard {...people} tag={tag} />}
     <button type="button" className="mt-hide" onClick={() => setOpen(false)}>收起{head} ‹</button>
   </div>;

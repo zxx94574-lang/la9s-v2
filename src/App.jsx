@@ -65,6 +65,7 @@ import Kingdee from './pages/Kingdee.jsx';
 import { StoresHq, PortalShop, PortalOrders, PortalBalance, PortalStores } from './pages/Portal.jsx';
 import { ShopPos, ShopStock } from './components/Shop.jsx';
 import { buildNav, NavEditor, HubTabs, hubOf, ITEMS, visibleTo } from './components/Nav.jsx';
+import { popBack, backDepth } from './lib/backStack.js';
 
 const store = {
   get: (k, d) => { try { return JSON.parse(localStorage.getItem(k)) ?? d; } catch { return d; } },
@@ -137,6 +138,8 @@ export default function App() {
   const hist = useRef({ list: [{ hash: location.hash, y: 0, arch: null }], i: 0 });
   const archRef = useRef(null); const navIntent = useRef(0);
   const [navPos, setNavPos] = useState({ back: false, fwd: false });
+  const [backN, setBackN] = useState(0);   // 12-15：开着的明细数，「← 返回」先收明细
+  useEffect(() => { const h = () => setBackN(backDepth()); window.addEventListener('la9s:backstack', h); return () => window.removeEventListener('la9s:backstack', h); }, []);
   useEffect(() => {
     const f = () => {
       const h = hist.current; const cur = h.list[h.i]; const to = location.hash;
@@ -157,7 +160,7 @@ export default function App() {
     window.addEventListener('hashchange', f); window.addEventListener('scroll', sc, { passive: true });
     return () => { window.removeEventListener('hashchange', f); window.removeEventListener('scroll', sc); };
   }, []);
-  const navBack = useCallback(() => { const h = hist.current; if (h.i > 0) { navIntent.current = -1; location.hash = h.list[h.i - 1].hash || '#/'; } }, []);
+  const navBack = useCallback(() => { if (popBack()) return; const h = hist.current; if (h.i > 0) { navIntent.current = -1; location.hash = h.list[h.i - 1].hash || '#/'; } }, []);
   const navFwd = useCallback(() => { const h = hist.current; if (h.i < h.list.length - 1) { navIntent.current = 1; location.hash = h.list[h.i + 1].hash || '#/'; } }, []);
   useEffect(() => store.set('la9s.navgroups3', openGroups), [openGroups]);
   // 543 (Frank 11-28)：整页 Esc = 返回上一步。有弹窗 / 抽屉 / 下拉 / 搜索开着、或光标在输入框 / 表格里时不管（那时 Esc 是关那一层 / 取消编辑）
@@ -169,6 +172,7 @@ export default function App() {
       if (sc) { sc.click(); return; }
       if (document.querySelector('.overlay, .drawer-scrim, .menu, .per-menu, .dp-pop, .cell-pop, .ask-veil, .msheet, .ob-pal, .scrim, .pe-win, .pe-tb')) return;
       const a = document.activeElement;
+      if (a?.closest?.('.mt-det, .d2-detail') && popBack()) return;   // 12-15：光标在明细表里，Esc 收明细
       if (a && (a.closest('input, textarea, select, [contenteditable="true"]') || a.closest('.tw, .grid-wrap, .gtable'))) return;
       navBack();
     };
@@ -409,7 +413,7 @@ export default function App() {
               <img className="mlogo" src="./la9s-logo.png" alt="LA&9S" onClick={() => go(home)} />
               <span className="brand">LA&9S<small>{portal ? 'Commande client · 客户下单' : '科特迪瓦 · 中方管理'}</small></span>{TEST && <span className="pill red" style={{ marginLeft: 8 }} title="这里的单据都是测试数据，和真实版完全分开">测试版</span>}
               {!portal && <span className="navhist">
-                <button type="button" className="btn sm" disabled={!navPos.back} onClick={navBack} title="回到上一页（档案、滚到哪都照原样）">←<span className="nh-l"> 返回</span></button>
+                <button type="button" className="btn sm" disabled={!navPos.back && !backN} onClick={navBack} title="回到上一页（档案、滚到哪都照原样）">←<span className="nh-l"> 返回</span></button>
                 <button type="button" className="btn sm hide-m" disabled={!navPos.fwd} onClick={navFwd} title="回到刚才那一页"><span className="nh-l">前进 </span>→</button>
               </span>}
             </div>

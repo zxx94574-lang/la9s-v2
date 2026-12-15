@@ -11,7 +11,8 @@ import { useMarginRules } from './Margin.jsx';
 import { usePublicHeld } from './PublicHeld.jsx';
 import { useRemits, useRemitRules, remitFlag, remitCols } from './Remit.jsx';
 import { RuleGear, useRuleValues, ruleNum, useBudget } from './Rules.jsx';
-import Grid from './Grid.jsx';
+import Grid, { DetailScroll } from './Grid.jsx';
+import { useBackClose } from '../lib/backStack.js';
 import { Fold, total, pctTone, Pct, ShareBar } from './DashBlocks.jsx';
 import PLTable from './PLTable.jsx';
 import { money, qty, dDate, today } from '../lib/format.js';
@@ -92,10 +93,10 @@ function Cmp({ now, base, goodUp = true, f, what = '比前 3 期平均' }) {
   return <span className={`d2-dl ${good ? 'up' : 'dn'}`} data-tip={`${what}：${up ? '+' : '−'}${f ? f(Math.abs(d)) : Math.abs(d)}`}>{up ? '▲' : '▼'} {Math.abs(p).toFixed(1)}%</span>;
 }
 const Seg = ({ value, onChange, options }) => <span className="d2-seg">{options.map(([k, l]) => <button type="button" key={k} className={value === k ? 'on' : ''} onClick={() => onChange(k)}>{l}</button>)}</span>;
-const Detail = ({ title, right, children }) => <div className="d2-detail"><div className="d2-dh"><b>{title}</b>{right}</div>{children}</div>;
+const Detail = ({ title, right, children }) => <div className="d2-detail"><div className="d2-dh"><b>{title}</b>{right}</div><DetailScroll.Provider value>{children}</DetailScroll.Provider></div>;
 const Share = ShareBar;
 // 同一排共用一个明细位
-const useSlot = (key) => { const [o, set] = useLs(`la9s.d2.open.${key}`, null); return [o, (id) => set(o === id ? null : id)]; };
+const useSlot = (key) => { const [o, set] = useLs(`la9s.d2.open.${key}`, null); useBackClose(!!o, () => set(null)); return [o, (id) => set(o === id ? null : id)]; };   // 12-15：「← 返回」/ Esc 先收明细
 
 // ───────────────────────── 销售 ─────────────────────────
 // 前 3 期: 一个月以内的范围按月往回挪 (11-01 → 11-23 比 10 / 9 / 8 月的 1–23 号), 更长的按同样天数往回挪
