@@ -13,7 +13,7 @@ import { useDealMargin, DealMarginChip, DealMarginCard } from '../components/Mar
 import { DealLastPrice } from '../components/LastPrice.jsx';
 import { usePromos, useDealPromos } from '../components/LineEntry.jsx';
 import { ShipGates } from '../components/ShipGates.jsx';
-import { FirstShipBanner } from '../components/NewCustGate.jsx';
+import { FirstShipBanner, openInquiry } from '../components/NewCustGate.jsx';
 import { dealLight, stuckOf, hasAny } from '../lib/domain.js';
 import { useAddons, AddonBranch, AddonPanel, AddonStartModal, canStartAddon, addonOpen, ADDON_STATUS } from '../components/Addons.jsx';
 import React, { useEffect, useRef, useState } from 'react';
@@ -146,6 +146,7 @@ export default function Deal({ id }) {
       {/* 287 (Frank 11-13): 往下滑 = 整排步骤块原样冻结在顶上, 不再缩成一行字. 手机上只冻结步骤块那一排 (下面那行按钮跟着滑走, 不挡半屏) */}
       <div className={`flow2 ${stuck ? 'stuck' : ''}`} >
         <div className="flow2-steps">
+          <InqStep dealId={deal.id} />
           {STEPS.map((s, i) => {
             const done = !cancelled && i <= reached;
             const now = !cancelled && i === current && !allDone;
@@ -422,4 +423,17 @@ function ResubmitBanner({ deal, act, role }) {
       </>}
     </div>
   );
+}
+
+// 12-15 Frank：流程最前面多一步「⓪ 询单」—— 从询单转来的单 = 打勾、点了打开那张询单；熟客直接报价 = 灰色虚线「跳过」
+function InqStep({ dealId }) {
+  const { go } = useApp();
+  const { data } = useData(() => q(`select id, iq_no from app.inquiries where deal_id = $1 order by created_at limit 1`, [dealId]).catch(() => []), [dealId]);
+  const iq = data?.[0];
+  return (<>
+    <button type="button" className={`flow2-step inq0 ${iq ? 'done' : 'skip'}`} disabled={!iq} onClick={() => iq && openInquiry(go, iq.id)} title={iq ? `从询单 ${iq.iq_no} 转来，点开看` : '熟客：没走询单，直接报价'}>
+      <span className="c">{iq ? '✓' : '↷'}</span><span className="l">询单</span><span className="d">{iq ? iq.iq_no : '熟客 · 跳过'}</span>
+    </button>
+    <span className={`flow2-line ${iq ? 'done' : 'dash'}`} />
+  </>);
 }

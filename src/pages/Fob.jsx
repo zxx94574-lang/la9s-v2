@@ -3,12 +3,14 @@
 // 常规 30% 订金 70% 尾款; 放货由中方人工决定, 没收齐也能放, 但要写原因.
 import { FobPortSteps, FobTodo } from '../components/FobPort.jsx';
 import { useDirectForm, DirectFields, rememberDirect, FobDirectCard } from '../components/FobDirect.jsx';
-import React, { useState } from 'react';
+import React, { useMemo, useState } from 'react';
 import FreeItem from '../components/FreeItem.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, Pill, Modal, PhotoInput, DatePicker, Thumb, BigNum, Choice, MoneyIn, usePeriod, PeriodBar, Info } from '../components/ui.jsx';
-import { useSec, useRates, Tog, Cell, DCard } from '../components/Dash2.jsx';
+import { useSec, useRates, Tog, Cell, DCard, Cmp, Detail, useSlot, baseWindows } from '../components/Dash2.jsx';
+import { total, pctTone, Pct, useDashAll } from '../components/DashBlocks.jsx';
+import { useMarginRules } from '../components/Margin.jsx';
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';
 import ModelPicker from '../components/ModelPicker.jsx';
@@ -65,72 +67,116 @@ function fobMeta(f, m) {
   };
 }
 function FobList() {
-  const { org, role, go } = useApp();
+  const { org, role, go } = useApp(); const { lowPct } = useMarginRules();
   const [nw, setNw] = useState(false);
   const [sysF, setSysF] = useState('');
+  const [o0, tg0] = useSlot('fob0'); const [o1, tg1] = useSlot('fob1');
   const P = usePeriod('fob', 'quarter');
   const s = useSec('fob', 'CNY'); const cv = useRates();
   const { data } = useData(() => q(Q.fobList, [org]), [org]);
   const ms = useData(() => q(Q.fobMilestones, [org]), [org]).data;
-  if (!data) return <div className="empty">加载中…</div>;
   const price = seesPrice(role);
-  const M = new Map((ms || []).map((m) => [m.id, m]));
-  const all = data.map((f) => ({ ...f, _m: fobMeta(f, M.get(f.id)) }));
-  const inP = (d) => { if (!d) return false; const x = dDate(d); return x >= P.from && x <= P.to; };
-  // 金额统一换成右上角选的币种（默认人民币）
+  // 能看成本的才有「能赚多少」（整单预计）；「交付」的实际利润用经营总览同一份数（dash_rows）
+  const ex = useData(() => (price ? call(role, `select * from app.fob_expected($1)`, [org]).catch(() => null) : Promise.resolve(null)), [org, role]).data;
+  const dash = useDashAll();
+  const all = useMemo(() => {
+    const M = new Map((ms || []).map((m) => [m.id, m])); const E = new Map((ex || []).map((e) => [e.project_id, e]));
+    return (data || []).map((f) => ({ ...f, _m: fobMeta(f, M.get(f.id)), _e: E.get(f.id) || null }));
+  }, [data, ms, ex]);
+  if (!data) return <div className="empty">加载中…</div>;
+  const hasEx = !!ex;
+  const inR = (d, a, b) => { if (!d) return false; const x = dDate(d); return x >= a && x <= b; };
+  const inP = (d) => inR(d, P.from, P.to);
   const amt = (v, cur) => { const x = N(v); if (cur === s.cur) return x; const xof = cur === 'XOF' ? x : cur === 'CNY' ? (cv(1, 'CNY') ? x / cv(1, 'CNY') : 0) : x * (cv(1, 'USD') ? 1 / cv(1, 'USD') : 0); return cv(xof, s.cur); };
   const sum = (rs, k = 'total') => rs.reduce((a, f) => a + amt(f[k], f.currency), 0);
-  const took = all.filter((f) => f.status !== 'cancelled' && inP(f._m.took));
-  const deliv = all.filter((f) => inP(f._m.delivered));
+  const gp = (rs) => { const r = rs.reduce((a, f) => a + N(f._e?.rev_xof), 0), c = rs.reduce((a, f) => a + N(f._e?.cost_xof), 0); return { profit: cv(r - c, s.cur), pct: r ? (r - c) / r * 100 : null }; };
+  const pq = (rs) => rs.reduce((a, f) => a + N(f.qty), 0);
+  const tookIn = (a, b) => all.filter((f) => f.status !== 'cancelled' && inR(f._m.took, a, b));
+  const took = tookIn(P.from, P.to); const tg = gp(took);
+  const W = baseWindows(P.from, P.to);
+  const avg3 = (fn) => { const xs = W.map(([a, b]) => fn(tookIn(a, b))); return xs.some((x) => x) ? xs.reduce((x, y) => x + y, 0) / 3 : null; };
   const settled = all.filter((f) => inP(f._m.settled));
-  const avgDays = settled.length ? Math.round(settled.reduce((a, f) => a + (f._m.settled - f._m.took) / DAY, 0) / settled.length) : null;
-  const live = all.filter((f) => f._m.sys === 'active');
-  const stage = (re) => live.filter((f) => re.test(f._m.st[0]));
-  const inSea = stage(/在海上/); const atPort = stage(/到港|提了货/); const inWh = stage(/FOB 仓|到了|已放货/); const making = stage(/生产|申请|等订金|等定价/);
-  const unpaidDel = all.filter((f) => f._m.sys === 'unpaid');
-  const tailAll = all.filter((f) => ['active', 'unpaid'].includes(f._m.sys)).reduce((a, f) => a + Math.max(0, amt(N(f.total) - N(f.paid), f.currency)), 0);
+  const sDays = settled.map((f) => (f._m.settled - f._m.took) / DAY);
+  // 交付 = 已出库 / 放货，和经营总览「FOB」卡同一份数
+  const dRows = (dash || []).filter((r) => r.supply === 'fob' && inR(r.shipped_on, P.from, P.to));
+  const D = total(dRows, { target: s.cur });
+  const live = all.filter((f) => f._m.sys === 'active' || f._m.sys === 'unpaid');
+  const lg = gp(live);
+  const stage = (re) => all.filter((f) => f._m.sys === 'active' && re.test(f._m.st[0]));
+  const PIPE = [['生产 / 等订金', stage(/生产|申请|等订金|等定价/)], ['在海上', stage(/在海上/)], ['到港没提', stage(/到港|提了货/)], ['FOB 仓 / 等放货', stage(/FOB 仓|到了|已放货/)], ['交付了 · 尾款没齐', all.filter((f) => f._m.sys === 'unpaid')]];
+  const tail = live.reduce((a, f) => a + Math.max(0, amt(N(f.total) - N(f.paid), f.currency)), 0);
+  const tailLate = all.filter((f) => f._m.sys === 'unpaid');
   const cnt = all.reduce((a, f) => { a[f._m.sys] += 1; if (f._m.kdTodo) a.kd += 1; return a; }, { active: 0, unpaid: 0, done: 0, cancelled: 0, local: 0, kd: 0 });
   const rows = sysF === 'kd' ? all.filter((f) => f._m.kdTodo) : sysF ? all.filter((f) => f._m.sys === sysF) : all;
-  const showDone = !sysF || sysF === 'done' || sysF === 'unpaid';
   const dayCell = (v, open, warn) => (v == null ? <span className="muted">—</span> : <span className={warn ? 'red-t2' : ''}>{open ? `已 ${v} 天` : `${v} 天`}</span>);
+  const exP = (f) => (f._e ? { p: cv(N(f._e.rev_xof) - N(f._e.cost_xof), s.cur), pct: N(f._e.rev_xof) ? (N(f._e.rev_xof) - N(f._e.cost_xof)) / N(f._e.rev_xof) * 100 : null } : null);
   const cols = [
     { key: 'fob_no', label: 'FOB 单号', w: 140, render: (f) => <button type="button" className="linkbtn mono" onClick={(e) => { e.stopPropagation(); go('fob/' + f.id); }}>{f.fob_no}</button> },
     { key: 'customer_name', label: '客户', w: 170, value: (f) => `${f.customer_code} ${f.customer_name}`, render: (f) => <span className="cell2"><span className="cell2-a one"><CustLink id={f.customer_id} name={f.customer_name} /></span><span className="cell2-b">{[f.customer_code, f.country, ctrl[f.control]].filter(Boolean).join(' · ')}</span></span> },
     { key: 'sys', label: 'FOB 状态', w: 96, value: (f) => FOB_SYS[f._m.sys][0], render: (f) => <Pill tone={FOB_SYS[f._m.sys][1]}>{FOB_SYS[f._m.sys][0]}</Pill> },
     { key: 'stage', label: '阶段', w: 190, value: (f) => f._m.st[0], render: (f) => <Pill tone={f._m.st[1]}>{f._m.st[0]}</Pill> },
-    { key: 'qty', label: '片数', w: 80, type: 'number', value: (f) => N(f.qty) },
+    { key: 'qty', label: '片数', w: 80, type: 'number', value: (f) => N(f.qty), sum: true },
     { key: 'ship_d', label: '发货天数', w: 90, type: 'number', value: (f) => f._m.shipD ?? '', render: (f) => dayCell(f._m.shipD, f._m.shipOpen) },
     { key: 'transit_d', label: '在途天数', w: 90, type: 'number', value: (f) => f._m.transitD ?? '', render: (f) => dayCell(f._m.transitD, f._m.transitOpen, f._m.transitOpen && f.eta && dDate(f.eta) < today()) },
     { key: 'port_d', label: '到港天数', w: 90, type: 'number', value: (f) => f._m.portD ?? '', render: (f) => dayCell(f._m.portD, f._m.portOpen, f._m.portOpen && f._m.portD > 3) },
-    ...(price ? [{ key: 'total', label: `总额 ${s.cur}`, w: 120, type: 'number', value: (f) => amt(f.total, f.currency), render: (f) => (N(f.unpriced) ? <Pill tone="amber">{f.unpriced} 行待定价</Pill> : money(amt(f.total, f.currency), s.cur)) },
-      { key: 'paid', label: '已收', w: 110, type: 'number', value: (f) => amt(f.paid, f.currency), render: (f) => money(amt(f.paid, f.currency), s.cur) },
-      { key: 'due', label: '待收', w: 110, type: 'number', value: (f) => (['active', 'unpaid'].includes(f._m.sys) ? Math.max(0, amt(N(f.total) - N(f.paid), f.currency)) : 0), render: (f) => (['active', 'unpaid'].includes(f._m.sys) && N(f.total) - N(f.paid) > 0.5 ? <b className={f._m.sys === 'unpaid' ? 'red-t2' : ''}>{money(amt(N(f.total) - N(f.paid), f.currency), s.cur)}</b> : '') }] : []),
+    ...(price ? [{ key: 'total', label: `总额 ${s.cur}`, w: 120, type: 'number', sum: true, value: (f) => amt(f.total, f.currency), render: (f) => (N(f.unpriced) ? <Pill tone="amber">{f.unpriced} 行待定价</Pill> : money(amt(f.total, f.currency), s.cur)) },
+      ...(hasEx ? [{ key: 'gp', label: `利润 ${s.cur}`, w: 110, type: 'number', sum: true, value: (f) => exP(f)?.p ?? 0, render: (f) => { const x = exP(f); return x ? <span className={x.p < 0 ? 'red-t2' : ''}>{money(x.p, s.cur)}</span> : ''; } },
+        { key: 'gpp', label: '毛利率', w: 86, type: 'number', value: (f) => exP(f)?.pct ?? '', render: (f) => <Pct p={exP(f)?.pct ?? null} low={lowPct} /> }] : []),
+      { key: 'paid', label: '已收', w: 110, type: 'number', sum: true, value: (f) => amt(f.paid, f.currency), render: (f) => money(amt(f.paid, f.currency), s.cur) },
+      { key: 'due', label: '待收', w: 110, type: 'number', sum: true, value: (f) => (['active', 'unpaid'].includes(f._m.sys) ? Math.max(0, amt(N(f.total) - N(f.paid), f.currency)) : 0), render: (f) => (['active', 'unpaid'].includes(f._m.sys) && N(f.total) - N(f.paid) > 0.5 ? <b className={f._m.sys === 'unpaid' ? 'red-t2' : ''}>{money(amt(N(f.total) - N(f.paid), f.currency), s.cur)}</b> : '') }] : []),
     { key: 'eta', label: '预计到港', w: 100, render: (f) => dDate(f.eta) },
     { key: 'kd', label: '金蝶', w: 80, value: (f) => (f._m.kdTodo ? '待录' : ''), render: (f) => (f._m.kdTodo ? <Pill tone="amber">待录</Pill> : '') },
     { key: 'po_no', label: '采购单', w: 130 },
   ];
+  const detCols = cols.filter((c) => ['fob_no', 'customer_name', 'stage', 'qty', 'total', 'gp', 'gpp', 'due'].includes(c.key));
+  const pipeGo = (rs) => { if (!rs.length) return; setSysF(rs[0]._m.sys); };
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Projets FOB</div><h1>FOB 项目 <Info>一客一单：申请 → 定价 → 收订金下采购 → 工厂发货 → 在途 → 到港 → 提货 / 放货（交付）→ 收齐（结束）。科特迪瓦仓库控货（到货进 FOB 仓），多哥、布基纳物流控货。</Info></h1></div>
         <PeriodBar p={P}>{can(role, 'fob_create') && <button type="button" className="btn primary" onClick={() => setNw(true)}>＋ 新 FOB</button>}</PeriodBar>
       </div>
       <div className="xmod"><FobTodo go={go} /></div>
-      {price && showDone && <DCard title="这段时间" sub={`按日子算 · ${P.label}`} tog={<Tog s={s} />}>
-        <div className="d2-sub c3">
-          <Cell main label="接单" tip="按「确定 + 收到订金」那天算；汇报里的「本期 FOB 订单」" sub={`${qty(took.reduce((a, f) => a + N(f.qty), 0))} 片 · 订金 ${s.f(sum(took, 'paid'))}`}>{took.length} 单 · {s.f(sum(took))}</Cell>
-          <Cell label="交付" tip="按「货交给客户 / 放货」那天算；销售额也按这天算" sub={`${qty(deliv.reduce((a, f) => a + N(f.qty), 0))} 片`}>{deliv.length} 单 · {s.f(sum(deliv))}</Cell>
-          <Cell label="结清" tip="按「尾款收齐」那天算 = 这单真正结束" sub={avgDays != null ? `平均从接单到结清 ${avgDays} 天` : '这段时间还没有收齐的单'}>{settled.length} 单 · {s.f(sum(settled))}</Cell>
+      {price && <div className="d2-sec">
+        <DCard title="FOB 生意" sub="按接单算 · 这批单能赚多少" tog={<Tog s={s} />} open={o0 === 'took'} onFold={() => tg0('took')}
+          foot={<><span>{took.length} 单 · {new Set(took.map((f) => f.customer_id)).size} 位客户</span><span>订金已收 {s.f(sum(took, 'paid'))} {s.cur}</span>{ex === null && <span className="muted">利润只有能看成本的岗位看得到</span>}</>}>
+          {!took.length ? <div className="muted small" style={{ padding: '8px 0' }}>{P.label}没有新接的 FOB 单</div> : <div className="d2-hero">
+            <Cell main label="接单额" cur={s.cur} tip="按「确定 + 收到订金」那天算；汇报里的「本期 FOB 订单」" sub={<Cmp now={sum(took)} base={avg3((rs) => sum(rs))} f={s.f} />}>{s.f(sum(took))}</Cell>
+            <Cell label="片数" unit="片" sub={<Cmp now={pq(took)} base={avg3(pq)} f={qty} />}>{qty(pq(took))}</Cell>
+            {hasEx && <Cell label="预计利润" tone={tg.profit < 0 ? 'num-red' : ''} tip="整单预计 = 金额 − 到岸成本（工厂价 ÷ FOB 汇率 + 运费），和经营总览 FOB 同一种算法；货交付后看下面「交付」的实际数" sub={<Cmp now={tg.profit} base={avg3((rs) => gp(rs).profit)} f={s.f} />}>{s.f(tg.profit)}</Cell>}
+            {hasEx && <Cell label="毛利率" block={pctTone(tg.pct, lowPct)} tip={`毛利率 = 利润 ÷ 金额。负数红，低于 ${lowPct}% 黄，其余绿。`}>{tg.pct == null ? '—' : `${tg.pct.toFixed(1)}%`}</Cell>}
+          </div>}
+        </DCard>
+        {o0 === 'took' && <Detail title={`${P.label}接的单`}><Grid id="fob-took" noTools maxHeight={360} columns={detCols} rows={took} onRowClick={(f) => go('fob/' + f.id)} empty="没有" /></Detail>}
+        <div className="d2-row">
+          <DCard small title="交付" sub="出库 / 放货 · 实际" to={['margin', '毛利']} foot={<span>{D.n} 单 · {D.c} 位客户</span>}>
+            {!dash ? <div className="muted small">只有中方看得到</div> : <div className="d2-sub">
+              <Cell label="销售额">{s.f(D.rev)}</Cell>
+              <Cell label="销量" unit="片">{qty(D.qty)}</Cell>
+              <Cell label="利润" tone={D.profit < 0 ? 'num-red' : ''}>{s.f(D.profit)}</Cell>
+              <Cell label="毛利率" block={pctTone(D.pct, lowPct)}>{D.pct == null ? '—' : `${D.pct.toFixed(1)}%`}</Cell>
+            </div>}
+          </DCard>
+          <DCard small title="结清" sub="尾款收齐 = 这单真正结束" open={o1 === 'set'} onFold={settled.length ? () => tg1('set') : undefined} foot={<span>{sDays.length ? `最慢 ${Math.round(Math.max(...sDays))} 天` : '这段时间还没有收齐的单'}</span>}>
+            <div className="d2-sub c3">
+              <Cell label="金额">{s.f(sum(settled))}</Cell>
+              <Cell label="单数" unit="单">{settled.length}</Cell>
+              <Cell label="接单 → 结清" unit="天" tip="平均从收订金到尾款收齐用了几天">{sDays.length ? Math.round(sDays.reduce((a, b) => a + b, 0) / sDays.length) : '—'}</Cell>
+            </div>
+          </DCard>
         </div>
-      </DCard>}
-      {sysF !== 'done' && sysF !== 'cancelled' && sysF !== 'local' && <DCard title="进行中" sub="现在的状态 · 不跟日期走">
-        <div className="d2-sub fob5">
-          <Cell label="生产 / 等订金" sub="还没从工厂发出" onClick={() => setSysF('active')}>{making.length} 单</Cell>
-          <Cell label="在海上" tone={inSea.some((f) => /过了/.test(f._m.st[0])) ? 'red' : ''} sub={`${qty(inSea.reduce((a, f) => a + N(f.qty), 0))} 片${inSea.some((f) => /过了/.test(f._m.st[0])) ? ` · ${inSea.filter((f) => /过了/.test(f._m.st[0])).length} 单过了预计日期` : ''}`}>{inSea.length} 单</Cell>
-          <Cell label="到港没提" tone={atPort.length ? 'red' : ''} sub={atPort.length ? `最久 ${Math.max(...atPort.map((f) => f._m.portD || 0))} 天` : ''}>{atPort.length} 单</Cell>
-          <Cell label="FOB 仓 / 到了等放货" sub={price ? `货值 ${s.f(sum(inWh))} · ${inWh.length} 单` : `${inWh.length} 单`}>{qty(inWh.reduce((a, f) => a + N(f.qty), 0))} 片</Cell>
-          {price && <Cell label="尾款待收" tone={unpaidDel.length ? 'red' : ''} sub={unpaidDel.length ? `其中已交付没收齐 ${s.f(unpaidDel.reduce((a, f) => a + amt(N(f.total) - N(f.paid), f.currency), 0))} · ${unpaidDel.length} 单` : ''} onClick={unpaidDel.length ? () => setSysF('unpaid') : undefined}>{s.f(tailAll)}</Cell>}
-        </div>
-      </DCard>}
+        {o1 === 'set' && <Detail title="结清的单"><Grid id="fob-set" noTools maxHeight={360} columns={detCols} rows={settled} onRowClick={(f) => go('fob/' + f.id)} empty="没有" /></Detail>}
+      </div>}
+      <div className="d2-sec">
+        <DCard title="进行中" sub="现在的状态 · 不跟日期走"
+          foot={<span className="fob-pipe">{PIPE.map(([l, rs], i) => <React.Fragment key={l}>{i > 0 && <i>→</i>}<button type="button" className={`d2-link ${rs.length ? '' : 'muted'} ${i === 4 && rs.length ? 'red-t2' : ''}`} onClick={() => pipeGo(rs)}>{l} <b>{rs.length}</b>{rs.length ? ` · ${qty(pq(rs))} 片` : ''}</button></React.Fragment>)}</span>}>
+          <div className="d2-hero">
+            <Cell main label="进行中" cur={price ? s.cur : null} unit={price ? null : '单'} tip="还没结束的单（没交付的 + 交付了尾款没收齐的）" sub={`${live.length} 单 · ${qty(pq(live))} 片`}>{price ? s.f(sum(live)) : live.length}</Cell>
+            {price && hasEx && <Cell label="预计利润" tone={lg.profit < 0 ? 'num-red' : ''}>{s.f(lg.profit)}</Cell>}
+            {price && <Cell label="尾款待收" tone={tailLate.length ? 'num-red' : ''} onClick={tailLate.length ? () => setSysF('unpaid') : undefined} sub={tailLate.length ? <span className="red-t2">已交付没收齐 {tailLate.length} 单</span> : '交付前收齐才放货'}>{s.f(tail)}</Cell>}
+            {price && hasEx && <Cell label="毛利率" block={pctTone(lg.pct, lowPct)}>{lg.pct == null ? '—' : `${lg.pct.toFixed(1)}%`}</Cell>}
+          </div>
+        </DCard>
+      </div>
       <div className="card">
         <div className="light-wrap"><div className="row light-bar">
           <button type="button" className={`chip ${!sysF ? 'on' : ''}`} onClick={() => setSysF('')}>全部 <b>{all.length}</b></button>

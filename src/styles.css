@@ -3021,3 +3021,20 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .mt-det { margin-top: 8px; }
 .mt-det-empty { padding: 14px 4px; }
 .mt-det .tw.tw-on { box-shadow: none; }
+
+/* 12-15 FOB 进行中：一条流水线（点哪段筛哪段） */
+.fob-pipe{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px}.fob-pipe>i{font-style:normal;color:var(--muted,#94a3b8)}.fob-pipe .d2-link b{font-weight:700;margin-left:2px}.fob-pipe .d2-link.muted{color:var(--muted,#94a3b8)}
+/* 12-15 Frank：最上面那排页签（订单 / 询单 …）太不显眼，被下面的待办压住 → 改成一组胶囊按钮，大一号、选中的蓝底白字 */
+.hub-tabs{display:inline-flex;gap:4px;flex-wrap:wrap;margin:2px 0 14px;padding:4px;border:0;border-radius:12px;background:#e9eef7}
+.hub-tabs button{font-size:15px;font-weight:600;padding:8px 22px;border:0;border-radius:9px;margin:0;color:#334155;min-height:38px}
+.hub-tabs button.on{background:var(--brand);color:#fff;border:0;box-shadow:0 2px 6px rgba(4,71,176,.25)}
+.hub-tabs button:hover:not(.on){color:var(--brand);background:rgba(255,255,255,.7)}
+.hub-tabs .tab-gear{background:transparent;min-height:0;padding:0}
+@media (max-width:560px){.hub-tabs button{padding:7px 14px;font-size:14px}}
+
+/* 12-15 第 0 步「询单」：熟客跳过 = 灰色虚线圈 */
+.flow2-step.skip .c{border:1.5px dashed #b6c0cf;color:#94a3b8;background:#fff}
+.flow2-step.skip .l{color:#94a3b8}
+.flow2-step.inq0:disabled{opacity:1;cursor:default}
+.newcust-inq{margin-top:10px;display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:10px;background:#eef4ff;border:1px solid #c9dafb;color:#0b2e6f}
+.newcust-inq b{font-size:14.5px}.newcust-inq span{font-size:13px;color:#334155}

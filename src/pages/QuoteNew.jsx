@@ -22,12 +22,13 @@ export default function QuoteNew() {
   const { org, role, go, toast, refresh } = useApp();
   const edit = useLayoutEdit();
   const { data } = useData(async () => {
-    const [customers, catalog, categories, [ord]] = await Promise.all([q(Q.customers, [org]), q(Q.catalog, [org]), q(Q.categories, [org]),
-      q(`select value from app.org_settings where org_id = $1 and key = 'cat_order'`, [org])]);
+    const [customers, catalog, categories, [ord], dealt] = await Promise.all([q(Q.customers, [org]), q(Q.catalog, [org]), q(Q.categories, [org]),
+      q(`select value from app.org_settings where org_id = $1 and key = 'cat_order'`, [org]),
+      q(`select customer_id from app.dealt_customers($1)`, [org]).catch(() => null)]);
     // 种类条顺序 (Frank 11-09 第 1 条): 中方排, 所有人同款; 没排的按原顺序接在后面
     const order = Array.isArray(ord?.value) ? ord.value : [];
     const sorted = [...categories].sort((a, b) => { const ia = order.indexOf(a.id), ib = order.indexOf(b.id); return (ia < 0 ? 1e9 : ia) - (ib < 0 ? 1e9 : ib) || 0; });
-    return { customers, catalog, categories: sorted };
+    return { customers, catalog, categories: sorted, dealt: dealt ? new Set(dealt.map((r) => r.customer_id)) : null };
   }, [org]);
 
   const [date, setDate] = useState(today());
@@ -84,7 +85,25 @@ export default function QuoteNew() {
   // 员工看不到价格清单, 但能看本单档位价 + 申请改价 (Frank 11-09: 他们也可以改, 要审批)
   const showPrice = seesPriceList(role) || (priceMode === 'request' && can(role, 'see_tier_price'));
 
+  // 12-15 Frank：新订单默认先当「询单」—— 成交过的客户（系统出过货 / 金蝶、飞书历史里买过 / 有 FOB 单）自动走报价；
+  // 没成交过的新客户：这张直接记成询单（档位、价格中方定），跟进成交后在询单里一键转报价
+  const isNew = !!customer && !!data.dealt && !data.dealt.has(customer);
+  const submitInq = async () => {
+    setErrs(true);
+    if (!customer) return toast('请先选择客户', 'err');
+    const ls = lines.filter((l) => (l.product || l.model) && Number(l.qty_req) > 0);
+    if (!ls.length) return toast('至少加一个型号、填数量', 'err');
+    setBusy(true);
+    try {
+      const payload = ls.map((l) => (l.product ? { product_id: l.product.id, qty: Number(l.qty_req) } : { category_id: l.category_id, model: l.model, qty: Number(l.qty_req), note: l.note || null }));
+      await call(role, `select app.submit_inquiry($1,$2,$3,$4) as id`, [org, customer, JSON.stringify(payload), note || null]);
+      refresh(); clearWip(); resetAll();
+      toast('新客户 → 已记成询单；跟进成交后在询单里「转成报价」');
+      go('inquiry');
+    } catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(false); }
+  };
   const submit = async () => {
+    if (isNew) return submitInq();
     setErrs(true);
     if (!customer) return toast('请先选择客户', 'err');
     const fin = finalizeLines(lines);
@@ -170,7 +189,8 @@ export default function QuoteNew() {
           <RateInput a={currency} b="XOF" value={fxIn} onChange={(v) => setFxIn(v === '' ? '' : String(v))} invalid={!fx && errs} /></span>}
         <span className="pill gray" title="由账号决定，不能改">🇨🇮 科特迪瓦 · 账号固定</span>
       </div>
-      {customer && <div style={{ marginTop: 10 }}><DebtBanner customerId={customer} /></div>}</>) },
+      {isNew && <div className="newcust-inq"><b>🆕 {cust?.name} 还没成交过 → 这张先记成「询单」</b><span>档位、价格由中方定；成交后在「订单 → 询单」里一键转成报价。下面照样输型号、数量。</span></div>}
+      {customer && !isNew && <div style={{ marginTop: 10 }}><DebtBanner customerId={customer} /></div>}</>) },
     { id: 'lines', title: '询单明细', span: 12, locked: true, render: () => (
       <div className={`card ${!customer && !lines.some((l) => l.product || l.model) ? 'need-first' : ''}`}>
         {!customer && !lines.some((l) => l.product || l.model) && <div className="need-first-tip">① 先在上面选客户（价格按客户档位带出）　② 再在这里输型号加货</div>}
@@ -207,7 +227,7 @@ export default function QuoteNew() {
         </div>}
         <div className="actionbar">
         <span className="hint">{can(role, 'quote') ? (directOk ? '新客户、大单或要先给客户看价，就先报价。' : '') : `当前岗位不能报价（${whoCan('quote')}）`}</span>
-        <button type="button" className={`btn ${directOk ? '' : 'primary'} lg`} disabled={busy || !can(role, 'quote')} onClick={submit}>{busy ? '保存中…' : priceOk ? '改价核对过，保存报价单 →' : directOk ? '先报价 →' : '保存报价单 →'}</button>
+        <button type="button" className={`btn ${directOk ? '' : 'primary'} lg`} disabled={busy || !can(role, 'quote')} onClick={submit}>{busy ? '保存中…' : isNew ? '保存成询单 →' : priceOk ? '改价核对过，保存报价单 →' : directOk ? '先报价 →' : '保存报价单 →'}</button>
       </div></div>) },
   ];
   return (
@@ -216,16 +236,20 @@ export default function QuoteNew() {
       {/* Frank 11-09 第 8 条: 不再是独立页, 就是新订单的第 1 步 (报价·确认) 编辑态; 保存即进流程, 下面接确认 */}
       <div className="flow2">
         <div className="flow2-steps">
+          <button type="button" className={`flow2-step inq0 ${!customer || isNew ? 'now viewing' : 'skip'}`} disabled title="⓪ 询单：新客户先记询单；成交过的客户自动跳过，直接报价">
+            <span className="c">{customer && !isNew ? '↷' : 0}</span><span className="l"><span className="hide-m">询单</span><span className="show-m">询单</span></span><span className="d">{!customer ? '先选客户' : isNew ? '新客户' : '熟客 · 跳过'}</span>
+          </button>
+          <span className="flow2-line dash" />
           {STEPS.map((s, i) => (
             <React.Fragment key={s.key}>
               {i > 0 && <span className="flow2-line" />}
-              <button type="button" className={`flow2-step ${i === 0 ? 'now viewing' : ''}`} disabled={i > 0}>
+              <button type="button" className={`flow2-step ${i === 0 && customer && !isNew ? 'now viewing' : ''}`} disabled={i > 0 || isNew}>
                 <span className="c">{i + 1}</span><span className="l"><span className="hide-m">{s.label}</span><span className="show-m">{s.short}</span></span><span className="d">{i === 0 ? '新订单' : ''}</span>
               </button>
             </React.Fragment>))}
         </div>
         <div className="flow2-now">
-          <span>新订单 · <b>第 1 步 报价</b> <Info>选客户、选货{canPrice ? '、给价' : ''} → 保存 → 下面接着联系客户确认。报价不预占库存，确认下推找货时才预占。填一项自动存一项；走开、断网回来还是这个界面。一个人只有一张没建完的订单：有急单就点上面「作废这张」写原因，再开新的。</Info></span>
+          <span>新订单 · <b>{isNew ? '第 0 步 询单（新客户）' : !customer ? '先选客户' : '第 1 步 报价'}</b> <Info>选客户、选货{canPrice ? '、给价' : ''} → 保存 → 下面接着联系客户确认。报价不预占库存，确认下推找货时才预占。填一项自动存一项；走开、断网回来还是这个界面。一个人只有一张没建完的订单：有急单就点上面「作废这张」写原因，再开新的。</Info></span>
           <span className="grow" />
           {role === 'admin' && <PageGear items={[[edit ? '退出调整版面' : '调整版面', () => setLayoutEdit(!edit)]]} />}
         </div>
