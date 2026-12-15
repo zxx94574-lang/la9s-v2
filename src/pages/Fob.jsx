@@ -104,7 +104,7 @@ function FobList() {
     { key: 'port_d', label: '到港天数', w: 90, type: 'number', value: (f) => f._m.portD ?? '', render: (f) => dayCell(f._m.portD, f._m.portOpen, f._m.portOpen && f._m.portD > 3) },
     ...(price ? [{ key: 'total', label: `总额 ${s.cur}`, w: 120, type: 'number', value: (f) => amt(f.total, f.currency), render: (f) => (N(f.unpriced) ? <Pill tone="amber">{f.unpriced} 行待定价</Pill> : money(amt(f.total, f.currency), s.cur)) },
       { key: 'paid', label: '已收', w: 110, type: 'number', value: (f) => amt(f.paid, f.currency), render: (f) => money(amt(f.paid, f.currency), s.cur) },
-      { key: 'due', label: '待收', w: 110, type: 'number', value: (f) => Math.max(0, amt(N(f.total) - N(f.paid), f.currency)), render: (f) => (N(f.total) - N(f.paid) > 0.5 ? <b className={f._m.sys === 'unpaid' ? 'red-t2' : ''}>{money(amt(N(f.total) - N(f.paid), f.currency), s.cur)}</b> : '') }] : []),
+      { key: 'due', label: '待收', w: 110, type: 'number', value: (f) => (['active', 'unpaid'].includes(f._m.sys) ? Math.max(0, amt(N(f.total) - N(f.paid), f.currency)) : 0), render: (f) => (['active', 'unpaid'].includes(f._m.sys) && N(f.total) - N(f.paid) > 0.5 ? <b className={f._m.sys === 'unpaid' ? 'red-t2' : ''}>{money(amt(N(f.total) - N(f.paid), f.currency), s.cur)}</b> : '') }] : []),
     { key: 'eta', label: '预计到港', w: 100, render: (f) => dDate(f.eta) },
     { key: 'kd', label: '金蝶', w: 80, value: (f) => (f._m.kdTodo ? '待录' : ''), render: (f) => (f._m.kdTodo ? <Pill tone="amber">待录</Pill> : '') },
     { key: 'po_no', label: '采购单', w: 130 },
@@ -116,14 +116,14 @@ function FobList() {
       </div>
       <div className="xmod"><FobTodo go={go} /></div>
       {price && showDone && <DCard title="这段时间" sub={`按日子算 · ${P.label}`} tog={<Tog s={s} />}>
-        <div className="d2-row">
+        <div className="d2-sub c3">
           <Cell main label="接单" tip="按「确定 + 收到订金」那天算；汇报里的「本期 FOB 订单」" sub={`${qty(took.reduce((a, f) => a + N(f.qty), 0))} 片 · 订金 ${s.f(sum(took, 'paid'))}`}>{took.length} 单 · {s.f(sum(took))}</Cell>
           <Cell label="交付" tip="按「货交给客户 / 放货」那天算；销售额也按这天算" sub={`${qty(deliv.reduce((a, f) => a + N(f.qty), 0))} 片`}>{deliv.length} 单 · {s.f(sum(deliv))}</Cell>
           <Cell label="结清" tip="按「尾款收齐」那天算 = 这单真正结束" sub={avgDays != null ? `平均从接单到结清 ${avgDays} 天` : '这段时间还没有收齐的单'}>{settled.length} 单 · {s.f(sum(settled))}</Cell>
         </div>
       </DCard>}
       {sysF !== 'done' && sysF !== 'cancelled' && sysF !== 'local' && <DCard title="进行中" sub="现在的状态 · 不跟日期走">
-        <div className="d2-row">
+        <div className="d2-sub fob5">
           <Cell label="生产 / 等订金" sub="还没从工厂发出" onClick={() => setSysF('active')}>{making.length} 单</Cell>
           <Cell label="在海上" tone={inSea.some((f) => /过了/.test(f._m.st[0])) ? 'red' : ''} sub={`${qty(inSea.reduce((a, f) => a + N(f.qty), 0))} 片${inSea.some((f) => /过了/.test(f._m.st[0])) ? ` · ${inSea.filter((f) => /过了/.test(f._m.st[0])).length} 单过了预计日期` : ''}`}>{inSea.length} 单</Cell>
           <Cell label="到港没提" tone={atPort.length ? 'red' : ''} sub={atPort.length ? `最久 ${Math.max(...atPort.map((f) => f._m.portD || 0))} 天` : ''}>{atPort.length} 单</Cell>
