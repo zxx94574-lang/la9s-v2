@@ -1,3 +1,4 @@
+import { clearDataCache } from '../lib/dataCache.js';
 // Browser database: PGlite (real PostgreSQL in WebAssembly) running the SAME migrations as production.
 // Stored in IndexedDB so the demo survives reloads; falls back to memory if the browser blocks storage.
 import { PGlite } from '@electric-sql/pglite';
@@ -291,6 +292,7 @@ export async function q(sql, params = []) {
 let custUid = null;
 try { custUid = JSON.parse(localStorage.getItem('la9s.cust') || sessionStorage.getItem('la9s.cust') || 'null')?.user_id || null; } catch { /* */ }
 export const setCustomerSession = (s, remember) => {
+  clearDataCache();
   custUid = s?.user_id || null;
   try {
     localStorage.removeItem('la9s.cust'); sessionStorage.removeItem('la9s.cust');

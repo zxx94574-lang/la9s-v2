@@ -6,6 +6,7 @@ import { installScrollLayers } from './lib/scrollLayers.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { openDb, resetDemo, q, call, isPersistent, REAL, TEST, SERVER, serverMe, setCustomerSession, customerSession, setCurrentRole } from './db/client.js';
 import { logout } from './db/server.js';
+import { clearDataCache } from './lib/dataCache.js';
 import { StaffLogin, ChangePassword, doLogout } from './components/StaffLogin.jsx';
 import { checkDevice, DeviceLock, PendingDevices } from './components/Devices.jsx';
 import { CustomerLogin, GuestShop, MustChange } from './pages/Guest.jsx';
@@ -261,6 +262,7 @@ export default function App() {
   // quiet = 客户自己登录 (不清登录状态, 不弹提示); 右上角手动切岗位 = 演示身份, 退出客户登录
   const setRole = useCallback((r, quiet) => {
     if (!quiet) setCustomerSession(null);
+    clearDataCache();
     setRoleState(r); store.set('la9s.role', r);
     if (!quiet) toast(`已切换为「${ROLES[r].label}」岗位`);
     setTick((x) => x + 1);

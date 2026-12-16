@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import { dcGet, dcSet, dcKey } from '../lib/dataCache.js';
 import { createPortal } from 'react-dom';
 import { ymd, today, pad, periodRange, periodGroup, periodLabel, monthWeeks, weekOf } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
@@ -54,7 +55,7 @@ export function Modal({ title, onClose, children, footer, wide, risk, center }) 
       <div ref={zoomRef} className={`modal ${wide ? 'wide' : ''}`} role="dialog" aria-label={title}>
         <div className="modal-h"><h2>{title}</h2><button className="close-x" onClick={onClose} aria-label="关闭">×</button></div>
         {risk && <div className={`risk-strip ${risk}`}>{risk === 'red' ? '大变动：确认之后会自动通知中方（红色事件），留在记录里。' : '小变动：确认前再核对一遍。'}</div>}
-        <div className="modal-b">{children}</div>
+        <div className="modal-b"><NoCache.Provider value>{children}</NoCache.Provider></div>
         {footer && <div className="modal-f">{footer}</div>}
       </div>
     </div>
@@ -569,7 +570,7 @@ export function Drawer({ title, onClose, children, actions }) {
     <div className="drawer-scrim" onClick={onClose}>
       <aside ref={zoomRef} className="drawer" onClick={(e) => e.stopPropagation()}>
         <div className="drawer-h"><h2>{title}</h2><span className="grow" />{actions}<button type="button" className="close-x" onClick={onClose} aria-label="关闭">×</button></div>
-        <div className="drawer-b">{children}</div>
+        <div className="drawer-b"><NoCache.Provider value>{children}</NoCache.Provider></div>
       </aside>
     </div>, document.body);
 }
@@ -617,15 +618,22 @@ export function useKeep(scope, field, init) {
 }
 export function clearKeep(scope) { try { for (const k of Object.keys(localStorage)) if (k.startsWith(`${KEEP}${scope}|`)) localStorage.removeItem(k); } catch { /* ignore */ } }
 
+export const NoCache = createContext(false);
 export function useData(fn, deps) {
-  const { tick } = useApp();
-  const [state, set] = useState({ data: null, loading: true, error: null });
+  const { tick, role } = useApp();
+  // 12-16：先显示上次取到的（lib/dataCache.js），后台取新的；条件变了（deps）没有存过的就照旧显示「加载中」
+  const off = useContext(NoCache); const me = useRef(null); if (!me.current) me.current = {};
+  const key = off ? null : dcKey(fn, [role, ...deps]);
+  const hit = dcGet(key);
+  const [state, set] = useState(() => (hit !== undefined ? { data: hit, loading: false, error: null, key } : { data: null, loading: true, error: null, key }));
   useEffect(() => {
     let alive = true;
-    fn().then((data) => alive && set({ data, loading: false, error: null }), (error) => alive && set({ data: null, loading: false, error }));
+    const c = dcGet(key);
+    if (c !== undefined) set((s) => (s.key === key && s.data === c ? s : { data: c, loading: false, error: null, key }));
+    fn().then((data) => { dcSet(key, data, me.current); if (alive) set({ data, loading: false, error: null, key }); }, (error) => alive && set({ data: null, loading: false, error, key }));
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [tick, ...deps]);
+  }, [tick, key]);
   return state;
 }
 

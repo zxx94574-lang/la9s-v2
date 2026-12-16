@@ -1,3 +1,4 @@
+import { clearDataCache } from '../lib/dataCache.js';
 // 服务器版 (VITE_SERVER=1): 数据在 Supabase 上, 前端用登录账号的身份读写.
 // 通道: public.exec_sql (只读 SELECT / 调 app.* 业务函数, 受 RLS 和函数里的权限检查管) —— 线上演示环境用; 上线前换成具体接口.
 import { createClient } from '@supabase/supabase-js';
@@ -70,7 +71,8 @@ export async function openServer() {
   const { data } = await sbc().auth.getSession();
   if (!data?.session) { const e = new Error('请先登录'); e.needLogin = true; throw e; }
   hadSession = true;
-  sbc().auth.onAuthStateChange((ev) => { if (ev === 'SIGNED_OUT') toLogin(); });   // 别的标签页退出 / 续不上：这边也回登录页
+  let lastUid = data?.session?.user?.id || '';
+  sbc().auth.onAuthStateChange((ev, se) => { const u = se?.user?.id || ''; if (u !== lastUid) { lastUid = u; clearDataCache(); } if (ev === 'SIGNED_OUT') toLogin(); });   // 别的标签页退出 / 续不上：这边也回登录页
   const rows = await exec('select org_id, roles, active from app.members where user_id = auth.uid()');
   if (!rows.length) { const e = new Error('这个账号还没有加入公司，请联系中方'); e.noMember = true; throw e; }
   const me = data.session.user;
