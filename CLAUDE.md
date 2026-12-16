@@ -92,6 +92,7 @@ LA&9S 在科特迪瓦做手机配件批发零售，要建一套自有的业务�
 **要什么货 + 复制到 WhatsApp 群**：`components/WantLines.jsx`（`WantLines` / `inqText` / `CopyInq`），询单、拜访、回访共用；拜访 / 回访填了型号数量就同时建询单并互相挂上（`app.inquiry_link`）。
 
 **底层组件速查（新做东西先找这里，有就复用）**
+- **换页面先显示上次的数（12-16，`lib/dataCache.js` + `useData`）**：key = 页面地址 + 取数函数的写法 + role + deps；再进同一页立刻显示上次取到的、后台取新的换上。换账号 / `setViewAs` / `setRole` / 客户登录 / 登录人变了 → 全清。弹窗、侧边档案里（`NoCache`）不存；同一个 key 两处取回来不一样 → 永不存。**所以 `useData` 的取数函数用到的会变的东西（id、筛选条件）必须写进 deps**，否则会先闪一下别的那条的数。第一次进某页仍要等（服务器在法兰克福，一句 0.2–0.5 秒，一页 10–19 句）——再要快就得把一页的多句并成一句。
 - **☰ 明细（12-15 Frank，底层）**：① 并排的指标卡只留一个 ☰（`MetricStrip` 放在最后一张有明细的卡上），点一下整排一起开 / 收；② 明细里的表一打开就算「进到表里」：鼠标放上去只滑表、滑到头也不带页面（Grid `ownScroll`，或外层包 `<DetailScroll.Provider value>`——看板 `Detail` 已包；内容没超出的小表不拦）；③「← 返回」/ Esc 先收开着的明细，没有再回上一页（`lib/backStack.js` 的 `useBackClose(open, close)`，App `navBack` 先 `popBack()`）。新做的「点开看明细」都接这三样。
 - **表格搜索框 = 智能搜索（617，12-12）**：`lib/gridAsk.js`（纯函数，认 单号 / 日期 / 列里的值 + 近义词 SYN / 型号带通用 / 分组说法，中英法）→ Grid 里实时当条件筛、回车固定成筛选；新页面不用接，列有 `value` 或行里有这个字段就能被认。日期列 = key 以 `_at/_on/date` 结尾或列名带「时间 / 日期」。加近义词改 SYN + `tests/gridask.test.mjs`。表头 ▾ 精简、列名 / 必填 / 岗位 都在 ⋯「列设置」（616）。Grid 勾选后的批量按钮用 `selActions=[{label, when(row), run(rows)}]`。
 - **型号 / 编码 / 通用机型搜索一律 `lib/compat.js`（622）**：`prodHit(p, q)`（几个词都包含，忽略大小写空格横杠括号）、`compatHits`（靠通用性搜到的是哪条，结果里写「通用：…」）、`hitRank`；SQL 里用 `app.tight()`。通用性原样存（「infinix Smart8（X6525B）」），导入 / 待确认 / 撤回在「编码甄别 → 通用性」（`CompatBoard`，`lib/compatImport.js`）；金蝶采购订单导入时「物料兼容性」列自动并进来（`poCompatRows`）。
