@@ -33,6 +33,7 @@ export default function QuoteNew() {
 
   const [date, setDate] = useState(today());
   const [customer, setCustomer] = useState(() => { try { const v = sessionStorage.getItem('la9s.quote.customer'); sessionStorage.removeItem('la9s.quote.customer'); return v || ''; } catch { return ''; } });   // 402: 已出库的单「客户还要加货 → 开新单」带客户过来
+  const [custOk, setCustOk] = useState(customer);   // 12-16 Frank：选了客户先核对是不是这位（同名 / 选错），带着客户进来的算已确认
   const [currency, setCurrency] = useState('XOF');
   const [fxIn, setFxIn] = useState('');   // 外币报价: 汇率每张单手填 (1 CNY / USD = ? XOF), 不自动带
   const fx = currency !== 'XOF' && Number(fxIn) > 0 ? Number(fxIn) : null;
@@ -88,6 +89,8 @@ export default function QuoteNew() {
   // 12-15 Frank：新订单默认先当「询单」—— 成交过的客户（系统出过货 / 金蝶、飞书历史里买过 / 有 FOB 单）自动走报价；
   // 没成交过的新客户：这张直接记成询单（档位、价格中方定），跟进成交后在询单里一键转报价
   const isNew = !!customer && !!data.dealt && !data.dealt.has(customer);
+  const sameName = cust ? data.customers.filter((c) => c.id !== cust.id && (c.name || '').trim().toLowerCase() === (cust.name || '').trim().toLowerCase()) : [];
+  const needOk = !!customer && custOk !== customer;
   const submitInq = async () => {
     setErrs(true);
     if (!customer) return toast('请先选择客户', 'err');
@@ -103,6 +106,7 @@ export default function QuoteNew() {
     } catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(false); }
   };
   const submit = async () => {
+    if (needOk) return toast('先在上面确认是不是这位客户', 'err');
     if (isNew) return submitInq();
     setErrs(true);
     if (!customer) return toast('请先选择客户', 'err');
@@ -189,10 +193,16 @@ export default function QuoteNew() {
           <RateInput a={currency} b="XOF" value={fxIn} onChange={(v) => setFxIn(v === '' ? '' : String(v))} invalid={!fx && errs} /></span>}
         <span className="pill gray" title="由账号决定，不能改">🇨🇮 科特迪瓦 · 账号固定</span>
       </div>
-      {isNew && <div className="newcust-inq"><b>🆕 {cust?.name} 还没成交过 → 这张先记成「询单」</b><span>档位、价格由中方定；成交后在「订单 → 询单」里一键转成报价。下面照样输型号、数量。</span></div>}
-      {customer && !isNew && <div style={{ marginTop: 10 }}><DebtBanner customerId={customer} /></div>}</>) },
+      {needOk && cust && <div className="cust-ok">
+        <div><b>确认是这位客户？</b> <span className="mono">{cust.code || cust.temp_code || '没编码'}</span> · <b>{cust.name}</b>{cust.city ? ` · ${cust.city}` : ''}{cust.market ? ` · ${cust.market}` : ''}{cust.phone ? ` · ${cust.phone}` : ''}{cust.owner ? ` · 归 ${cust.owner}` : ''}
+          <span className={`pill ${isNew ? 'amber' : 'green'}`} style={{ marginLeft: 8 }}>{isNew ? '没成交过 → 记询单' : '成交过 → 直接报价'}</span></div>
+        {sameName.length > 0 && <div className="red-t2 small">⚠ 还有 {sameName.length} 位同名客户：{sameName.map((c) => `${c.code || c.temp_code || '没编码'}${c.city ? ' ' + c.city : ''}`).join('、')}，看清编码和城市再确认。</div>}
+        <div className="row" style={{ gap: 8 }}><button type="button" className="btn primary" onClick={() => setCustOk(customer)}>对，是这位 →</button><button type="button" className="btn" onClick={() => { setCustomer(''); setCustOk(''); }}>选错了，重选</button><button type="button" className="btn ghost" onClick={() => go('inquiry')}>← 回询单列表</button></div>
+      </div>}
+      {isNew && !needOk && <div className="newcust-inq"><b>🆕 {cust?.name} 还没成交过 → 这张先记成「询单」</b><span>档位、价格由中方定；成交后在「订单 → 询单」里一键转成报价。下面照样输型号、数量。</span></div>}
+      {customer && !isNew && !needOk && <div style={{ marginTop: 10 }}><DebtBanner customerId={customer} /></div>}</>) },
     { id: 'lines', title: '询单明细', span: 12, locked: true, render: () => (
-      <div className={`card ${!customer && !lines.some((l) => l.product || l.model) ? 'need-first' : ''}`}>
+      <div className={`card ${!customer && !lines.some((l) => l.product || l.model) ? 'need-first' : ''} ${needOk ? 'wait-ok' : ''}`}>
         {!customer && !lines.some((l) => l.product || l.model) && <div className="need-first-tip">① 先在上面选客户（价格按客户档位带出）　② 再在这里输型号加货</div>}
         {showPrice && tier && priced && lpDiffs.length > 0 && <div style={{ padding: '10px 10px 0' }}>
           <LastPriceBar diffs={lpDiffs} currency={currency}
@@ -236,7 +246,7 @@ export default function QuoteNew() {
       {/* Frank 11-09 第 8 条: 不再是独立页, 就是新订单的第 1 步 (报价·确认) 编辑态; 保存即进流程, 下面接确认 */}
       <div className="flow2">
         <div className="flow2-steps">
-          <button type="button" className={`flow2-step inq0 ${!customer || isNew ? 'now viewing' : 'skip'}`} disabled title="⓪ 询单：新客户先记询单；成交过的客户自动跳过，直接报价">
+          <button type="button" className={`flow2-step inq0 ${!customer || isNew ? 'now viewing' : 'skip'}`} onClick={() => go('inquiry')} title="⓪ 询单：新客户先记询单；成交过的客户自动跳过，直接报价">
             <span className="c">{customer && !isNew ? '↷' : 0}</span><span className="l"><span className="hide-m">询单</span><span className="show-m">询单</span></span><span className="d">{!customer ? '先选客户' : isNew ? '新客户' : '熟客 · 跳过'}</span>
           </button>
           <span className="flow2-line dash" />

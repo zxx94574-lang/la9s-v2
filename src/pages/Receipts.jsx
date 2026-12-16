@@ -8,6 +8,7 @@ import { useApp, useData, Pill, Thumb, usePeriod, PeriodBar } from '../component
 import { CustLink } from '../components/Archives.jsx';
 import Grid from '../components/Grid.jsx';
 import CustomerSelect from '../components/CustomerSelect.jsx';
+import { FobReceiptHint } from '../components/FobFees.jsx';
 import { BalanceCopy } from '../components/Doc.jsx';
 import ReceiptForm, { DealDrawer, DealChip, BalanceLine, VoidReceiptModal, RcvStatus, rcvState, ReallocModal, verifyRcvAction , ReceiptDone } from '../components/ReceiptForm.jsx';
 import { can, PAY_METHODS } from '../lib/domain.js';
@@ -89,6 +90,7 @@ export default function Receipts({ preset }) {
           {customer && data.bal && <div className="row" style={{ gap: 12 }}><BalanceLine balance={data.bal.balance} currency={acc} size={22} />
             <button type="button" className="btn sm" onClick={() => go('customer/' + customer)}>客户总账 →</button></div>}
         </div>
+        {customer && <FobReceiptHint customerId={customer} customerName={data.customers.find((c) => c.id === customer)?.name} />}
         {customer && (
           <>
             <div className="tabs">

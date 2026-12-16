@@ -2,6 +2,7 @@
 // 科特迪瓦 = 仓库控货 (到货进 FOB 仓, 我们出库); 多哥等 = 物流控货 (货在物流手上, 放货 = 通知物流放).
 // 常规 30% 订金 70% 尾款; 放货由中方人工决定, 没收齐也能放, 但要写原因.
 import { FobPortSteps, FobTodo } from '../components/FobPort.jsx';
+import { FobMoneyCard, FobLogiCard } from '../components/FobFees.jsx';
 import { useDirectForm, DirectFields, rememberDirect, FobDirectCard } from '../components/FobDirect.jsx';
 import React, { useMemo, useState } from 'react';
 import FreeItem from '../components/FreeItem.jsx';
@@ -202,14 +203,15 @@ function NewFob({ onClose }) {
   const [lines, setLines] = useState([]);
   const [free, setFree] = useState({ model: '', qty: '' });
   const [note, setNote] = useState('');
+  const [fcur, setFcur] = useState('CNY');   // 12-15 Frank：FOB 货款默认人民币
   if (!data) return null;
   // 389: 选型号 = 全站标准下拉 —— 点了变绿打勾 = 已选, 再点 = 取消; 同机型不同编码 (HD / QHD) 各占一行、分别选
   const add = (p) => setLines((l) => (l.some((x) => x.product_id === p.id) ? l : [...l, { product_id: p.id, model: p.model, category: p.category, code: p.code, variant: p.variant, qty: '' }]));
   const picked = new Set(lines.filter((l) => l.product_id).map((l) => l.product_id));
   const go2 = async () => {
     try {
-      const [{ id }] = await call(role, `select app.create_fob($1,$2,$3,$4,'XOF',$5,$6) as id`, [org, cust, country, control,
-        JSON.stringify(lines.filter((l) => Number(l.qty) > 0).map((l) => ({ product_id: l.product_id, model: l.model, qty: Number(l.qty) }))), [note, ...lines.filter((l) => l.free_note).map((l) => `${l.model}：${l.free_note}`)].filter(Boolean).join('；') || null]);
+      const [{ id }] = await call(role, `select app.create_fob($1,$2,$3,$4,$7,$5,$6) as id`, [org, cust, country, control,
+        JSON.stringify(lines.filter((l) => Number(l.qty) > 0).map((l) => ({ product_id: l.product_id, model: l.model, qty: Number(l.qty) }))), [note, ...lines.filter((l) => l.free_note).map((l) => `${l.model}：${l.free_note}`)].filter(Boolean).join('；') || null, fcur]);
       toast('FOB 申请已提交，等中方定价'); onClose(); go('fob/' + id);
     } catch (e) { toast(friendlyError(e), 'err'); }
   };
@@ -222,6 +224,7 @@ function NewFob({ onClose }) {
           <div className="field req"><label>目的国</label><div className="row" style={{ gap: 6 }}>
             <Choice value={country} onChange={(v) => { setCountry(v); setControl(v === 'CI' ? 'warehouse' : 'logistics'); }} options={data.countries.map((c) => [c.code, `${c.code} ${c.name_zh}`])} flat={false} style={{ width: 170 }} />
             <div className="seg">{Object.entries(ctrl).map(([k, l]) => <button type="button" key={k} className={control === k ? 'on' : ''} onClick={() => setControl(k)}>{l}</button>)}</div></div></div>
+          <div className="field"><label>货款币种</label><Choice value={fcur} onChange={setFcur} options={['CNY', 'XOF', 'USD']} /></div>
         </div>
         <ModelPicker catalog={data.catalog} categories={data.categories} onPick={add} picked={picked} onUnpick={(p) => setLines((l) => l.filter((x) => x.product_id !== p.id))} showPrice={false} />
         <Grid id="fob-new-lines" noTools rowKey={(l) => l._k} rows={lines.map((l, i) => ({ ...l, _k: String(i) }))} onDelete={(l, i, rs) => { const ks = new Set((rs || [l]).map((y) => y._k)); setLines((x) => x.filter((_, j) => !ks.has(String(j)))); }} empty="从上面选型号，或在下面填没编码的新货" columns={[
@@ -305,6 +308,8 @@ function FobDetail({ id }) {
               {i === 1 && N(f.total) > 0 && (N(f.paid) >= deposit ? <Pill tone="green">订金已到</Pill> : <Pill tone="amber">订金还差 {money(deposit - N(f.paid), f.currency)}</Pill>)}</div>))}
         </div>)}
       <div className="card"><Grid id="fob-lines" columns={cols} rows={lines} foot={(rs) => ({ code: `${rs.length} 行`, qty: rs.reduce((a, l) => a + N(l.qty), 0) })} /></div>
+      <FobMoneyCard f={f} />
+      <FobLogiCard f={f} />
       <div className="grid2" style={{ marginTop: 12 }}>
         <div className="card card-b"><h3 style={{ marginTop: 0 }}>收款</h3>
           {pays.length === 0 ? <div className="muted small">还没收款</div> : <Grid id="fob-pays" table="fob_payments" noTools rows={pays} columns={[

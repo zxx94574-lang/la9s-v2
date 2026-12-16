@@ -26,6 +26,8 @@ import { ModelLink, CustLink, EmpLink, DealLink } from '../components/Archives.j
 import { fmtPhone } from '../lib/phone.js';
 import { GUEST_LEVELS } from './Guest.jsx';
 import { MetricStrip } from '../components/Metric.jsx';
+import SumBar from '../components/SumBar.jsx';
+import { useBackClose } from '../lib/backStack.js';
 import { useWip, WipBar } from '../components/Wip.jsx';
 import { WantLines, inqText, CopyInq } from '../components/WantLines.jsx';
 import { VisitModal } from './Visits.jsx';
@@ -79,7 +81,7 @@ function InqPeek({ inq, byId, catName }) {
 }
 
 export default function Inquiry({ embedded, from, to } = {}) {   // from / to：嵌在订单总览里时跟右上角的时间段（按建单日期）；没处理的条数（页签上的数）不受时间段影响
-  const { org, role, toast, refresh, tick } = useApp();
+  const { org, role, toast, refresh, tick, go } = useApp();
   const [tab, setTab] = useState('list');   // 12-15：进来先看列表，建询单是页头按钮
   const [sysF, setSysF] = useState('');
   // 12-03 Frank：填一项存一项，换手机 / 断网回来接着填；没填完不能开新的（要么提交，要么作废写原因）
@@ -89,6 +91,7 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
   const setNote = (x) => W.set({ note: x }); const setWantOn = (x) => W.set({ wantOn: x }); const setYango = (x) => W.set({ yango: x }); const setWave = (x) => W.set({ wave: x });
   const [inv, setInv] = useState(null); const [visitFor, setVisitFor] = useState(null);
   const [newP, setNewP] = useState(false); const [done, setDone] = useState(null);
+  const [kpi, setKpi] = useState(false); useBackClose(kpi, () => setKpi(false));   // 12-16 Frank：指标默认只看一行总览，☰ 点开才是指标条 + 按人看的表
   const RV = useRuleValues(['inq.fast_min', 'inq.push_hours']); const FM = ruleNum(RV, 'inq.fast_min') || 30;
   const [why, setWhy] = useState(null);
   const [conv, setConv] = useState(null); const [lost, setLost] = useState(null); const [mineOnly, setMineOnly] = useState(role === 'sales');
@@ -192,8 +195,15 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
     <>
       {!embedded && <div className="pagehead"><div><div className="eyebrow">Demandes</div>
         <h1>询单 <Info>询单 = 客户想要什么、还没成报价。游客、开了账号的大客户、外跑销售、热线、主管都从这里进。建了之后在「询单列表」点这张的「下推成报价」：客户档位定了（老客户、Repair / Retail）直接成报价，价格按档位自动带；新客户要定 Wholesale 的交审批。改价、特价还是中方定。</Info> <RuleGear anchor="inquiry-rules" title="询单规则" ids={['inq.fast_min', 'inq.push_hours']} /> <ScopeChip kind="own" /></h1></div>
-        <PeriodBar p={P} all><button type="button" className="btn primary" onClick={() => setTab('new')}>＋ 建询单</button><button type="button" className="btn" onClick={() => setNewP(true)}><Icon name="userplus" size={16} /> 新客户（潜客）</button></PeriodBar></div>}
-      {!embedded && <MetricStrip tag={tag} ids={['inq.win', 'inq.fast']} from={P.from} to={P.to} people={peopleCfg} />}
+        <PeriodBar p={P}><button type="button" className="btn primary" onClick={() => go('quote/new')}>＋ 建询单</button><button type="button" className="btn" onClick={() => setNewP(true)}><Icon name="userplus" size={16} /> 新客户（潜客）</button></PeriodBar></div>}
+      {!embedded && <div className="inq-sum"><SumBar items={[
+        { k: '询单', v: qty(rows0.length), unit: '张', tip: '按建询单的日期算，时间段就是右上角选的那段', on: !sysF, onClick: () => setSysF('') },
+        { k: '成交', v: qty(sysN.won), unit: '张', tone: sysN.won ? 'green' : null, on: sysF === 'won', onClick: () => setSysF(sysF === 'won' ? '' : 'won') },
+        { k: '没成交', v: qty(sysN.lost), unit: '张', on: sysF === 'lost', onClick: () => setSysF(sysF === 'lost' ? '' : 'lost') },
+        { k: '还在跟', v: qty(sysN.open), unit: '张', tone: sysN.open ? 'amber' : null, on: sysF === 'open', onClick: () => setSysF(sysF === 'open' ? '' : 'open') },
+        { k: '成交率', v: rows0.length - sysN.void ? `${Math.round(sysN.won / (rows0.length - sysN.void) * 100)}%` : '—', tip: '成交 ÷（询单 − 作废）' },
+      ]} /><button type="button" className={`fold-btn inq-kpi-btn ${kpi ? 'on' : ''}`} title="指标明细：成交率 / 出价速度 / 按人看" onClick={() => setKpi(!kpi)}>☰</button></div>}
+      {!embedded && kpi && <MetricStrip tag={tag} ids={['inq.win', 'inq.fast']} from={P.from} to={P.to} people={peopleCfg} />}
       {tab === 'new' && <div className="row" style={{ margin: '4px 0 8px' }}><button type="button" className="btn sm ghost" onClick={() => setTab('list')}>← 回到询单列表</button></div>}
       {tab === 'new' && <div className="card">
         {done && <div className="card-b inq-done">✓ 询单已提交，单号 <b className="mono">{done.iq_no}</b>。下一步：在「询单列表」点这张的「下推成报价」。

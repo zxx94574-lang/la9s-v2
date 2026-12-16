@@ -1,5 +1,6 @@
 import ScopeChip from '../components/ScopeChip.jsx';
 import SumBar from '../components/SumBar.jsx';
+import { MetricStrip } from '../components/Metric.jsx';
 import { readIntent, useIntent } from '../components/MobileSheet.jsx';
 import { RuleGear } from '../components/Rules.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
@@ -148,7 +149,7 @@ export default function Orders() {
   return (
     <>
       <div className="pagehead">
-        <div><div className="eyebrow">Commandes</div><h1>订单总览</h1><div className="sub">一行一个业务号，点开看完整工作流</div></div>
+        <div><div className="eyebrow">Commandes</div><h1>订单总览 <ScopeChip kind="deal" /></h1><div className="sub">一行一个业务号，点开看完整工作流</div></div>
         <div className="row">
           {can(role, 'quote') || can(role, 'inquiry') ? <button type="button" className="btn primary lg" onClick={() => go('quote/new')}>＋ 新订单</button> : null}
           <PeriodBar p={P} />
@@ -165,6 +166,7 @@ export default function Orders() {
           price && { k: '出了库还没收清', v: money(unpaid.reduce((a, d) => a + Number(d.due || 0), 0)), unit: 'XOF', sub: `${unpaid.length} 张单`, tone: unpaid.length ? 'red' : null, on: grp === 'unpaid', onClick: () => setGrp(grp === 'unpaid' ? '' : 'unpaid') },
         ]} />;
       })()}
+      {tab === 'all' && <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['quote.open', 'pay.days']} from={P.from} to={P.to} />}
       {<div className="card">
         {/* 615 (Frank 12-12)：种类那一排拿掉（按种类看订单从经营总览跳过来，带的种类在下面「只看」条里，点 × 去掉）；按订单 / 按机型看挪到状态这一排右边 */}
         <div className="light-wrap"><div className="row light-bar">
@@ -172,7 +174,7 @@ export default function Orders() {
             <button type="button" key={k || 'all'} className={`chip ${light === k ? 'on' : ''}`} onClick={() => setLight(k)}>{k ? <Light v={k} /> : l} <b>{k ? counts[k] : counts.all}</b></button>))}
           {kdRole && <button type="button" className={`chip ${light === 'kdtodo' ? 'on' : ''}`} title="已经签收、还没录进金蝶的单（不等收完钱）" onClick={() => setLight(light === 'kdtodo' ? '' : 'kdtodo')}><Pill tone="amber">待录金蝶</Pill> <b>{counts.kdtodo}</b></button>}
           {counts.opening > 0 && <button type="button" className={`chip ${light === 'opening' ? 'on' : ''}`} title="金蝶导进来的期初欠款单，不算进上面订单的状态数" onClick={() => setLight(light === 'opening' ? '' : 'opening')}><Pill tone="gray">金蝶期初欠款</Pill> <b>{counts.opening}</b></button>}
-        </div><div className="seg sm ord-mode"><button type="button" className={mode === 'orders' ? 'on' : ''} onClick={() => setMode('orders')}>按订单看</button><button type="button" className={mode === 'models' ? 'on' : ''} onClick={() => setMode('models')}>按机型看</button></div><ScopeChip kind="deal" /></div>
+        </div><div className="seg sm ord-mode"><button type="button" className={mode === 'orders' ? 'on' : ''} onClick={() => setMode('orders')}>按订单看</button><button type="button" className={mode === 'models' ? 'on' : ''} onClick={() => setMode('models')}>按机型看</button></div></div>
         {mode === 'models' ? (
           <>
             <div className="bigsum">
