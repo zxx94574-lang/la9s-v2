@@ -287,7 +287,7 @@ function RouteModal({ cur, onClose }) {
   const save = async () => { try { await call(role, `select app.set_org_setting($1,$2,$3)`, [org, 'todo_route', JSON.stringify(v)]); toast('已保存，所有人的待办马上按这个来'); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
     <Modal title="待办里每类事归谁" wide onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" onClick={save}>保存</button></>}>
-      <div className="hint">订单按流程自动走到下一个人，不用在这里设。这里只管订单以外的事：归哪个岗位，就只出现在哪个岗位的待办里。<Assumed>现在只能按岗位分（例：录金蝶 → 财务）。按具体的人分（例：只给王振宇）要等工号登录做好，一人一个账号以后才分得出来。</Assumed></div>
+      <div className="hint hi">订单按流程自动走到下一个人，不用在这里设。这里只管订单以外的事：归哪个岗位，就只出现在哪个岗位的待办里。<Assumed>现在只能按岗位分（例：录金蝶 → 财务）。按具体的人分（例：只给王振宇）要等工号登录做好，一人一个账号以后才分得出来。</Assumed></div>
       <div className="route-grid">{Object.entries(SLOTS).map(([k, x]) => (
         <div key={k} className="field"><label>{x.label}</label><MultiChoice value={v[k]} onChange={(nv) => setV({ ...v, [k]: nv })} options={staff} /></div>))}</div>
     </Modal>);

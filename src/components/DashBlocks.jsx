@@ -243,7 +243,7 @@ function MergeDlg({ groups, merge, def, org, onClose, onSet }) {
         {mode === 'manual' && src.map((c) => (
           <div className="field req" key={c}><label>1 {c} = 多少 {target}{c === 'XOF' && !groups.some((g) => g[0] === 'XOF') ? '（成本是 XOF，要用它折）' : ''}</label>
             <MoneyIn className={`in ${N(rates[c]) > 0 ? '' : 'err-in'}`} inputMode="decimal" value={rates[c] ?? ''} placeholder={hint(c) ? `记账汇率约 ${hint(c)}` : ''} onChange={(e) => setRates((x) => ({ ...x, [c]: e.target.value.replace(/[^\d.]/g, '') }))} /></div>))}
-        <div className="hint">只影响这一块怎么显示，不改任何单据和账。关掉页面就回到默认。</div>
+        <div className="hint hi">只影响这一块怎么显示，不改任何单据和账。关掉页面就回到默认。</div>
       </div>
     </Modal>);
 }

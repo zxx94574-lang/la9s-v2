@@ -67,9 +67,9 @@ export function CustomerLogin() {
             <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={f.remember} onChange={(e) => setF({ ...f, remember: e.target.checked })} />{T('记住我，下次不用再登录', 'Rester connecté')}</label>
             <button type="button" className="btn primary lg" disabled={busy || !f.login || !f.pw} onClick={login}>{busy ? '…' : '登录 · Se connecter'}</button>
             <button type="button" className="btn ghost sm" onClick={() => setForgot(true)}>{T('忘记密码 / 改密码', 'Mot de passe oublié')}</button>
-            <div className="hint">还没有账号？先用「游客」询价，成为我们的客户后，LA&9S 会给你开账号。</div>
+            <div className="hint hi">还没有账号？先用「游客」询价，成为我们的客户后，LA&9S 会给你开账号。</div>
             {SERVER && <button type="button" className="btn ghost sm" onClick={() => { window.location.hash = '#/'; }}>← 员工：回系统</button>}
-            {!REAL && !SERVER && <div className="hint">演示账号：CAMARA <b className="mono">0700112233</b> / <b className="mono">demo1234</b></div>}
+            {!REAL && !SERVER && <div className="hint hi">演示账号：CAMARA <b className="mono">0700112233</b> / <b className="mono">demo1234</b></div>}
           </div>
         ) : (
           <div className="stack" style={{ gap: 10, marginTop: 14 }}>
@@ -106,7 +106,7 @@ export function ChangePassword({ initialLogin = '', onClose, embedded }) {
       <div className="field"><label>验证码</label><input className="in mono" inputMode="numeric" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, ''))} /></div>
       <div className="field"><label>新密码（至少 6 位）</label><input className="in" type="password" autoComplete="new-password" value={pw[0]} onChange={(e) => setPw([e.target.value, pw[1]])} /></div>
       <div className="field"><label>再输一次</label><input className="in" type="password" autoComplete="new-password" value={pw[1]} onChange={(e) => setPw([pw[0], e.target.value])} /></div>
-      <div className="hint">改好马上生效；LA&9S 会收到通知，必要时会跟你确认是不是本人操作。</div>
+      <div className="hint hi">改好马上生效；LA&9S 会收到通知，必要时会跟你确认是不是本人操作。</div>
       <button type="button" className="btn primary" disabled={code.length !== 6 || pw[0].length < 6} onClick={save}>改密码</button>
     </div>);
   return embedded ? body : <Modal title="忘记密码 / 改密码" onClose={onClose}>{body}</Modal>;
@@ -260,7 +260,7 @@ function SubmitModal({ org, salesId, lines, onClose, onDone }) {
             <button type="button" key={o.v} className={`btn ${f.level === o.v ? 'primary' : ''}`} onClick={() => setF({ ...f, level: o.v })}>{o.l}</button>))}</div></div>
         {inp('shop', '店名', 'Boutique')}
         {inp('note', '备注', 'Note')}
-        <div className="hint">提交后热线会联系你报价。价格只在联系时告诉你。· Notre équipe vous contacte avec les prix.</div>
+        <div className="hint hi">提交后热线会联系你报价。价格只在联系时告诉你。· Notre équipe vous contacte avec les prix.</div>
       </div>
     </Modal>
   );

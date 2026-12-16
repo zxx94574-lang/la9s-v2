@@ -65,7 +65,7 @@ export function KdAll() {
       <Grid id="kd-all" rows={rows} rowKey={(r) => `${r.kind}:${r.row_id}`} empty="没有" maxHeight={520} selectable={can ? { selected: sel, onChange: setSel } : undefined}
         tools={<><div className="al-seg"><button type="button" className={show === 'todo' ? 'on' : ''} onClick={() => setShow('todo')}>待录</button><button type="button" className={show === 'done' ? 'on' : ''} onClick={() => setShow('done')}>已录</button><button type="button" className={show === 'all' ? 'on' : ''} onClick={() => setShow('all')}>全部</button></div>
           {can && <button type="button" className="btn sm primary" disabled={!picked.length} title={picked.length ? '' : '先勾选要填单号的行'} onClick={() => setFill({ rows: picked, same: false, no: '', nos: {} })}>填金蝶单号（{picked.length}）</button>}
-          <span className="hint">在金蝶里录完，回来勾选 → 填单号。搜索框里输金蝶单号可以反查是系统哪张单。<Assumed>价格调整单、冻结 / 解冻不进这张表（之前定的不录金蝶）。出库单也可以照旧在「出库单录金蝶」页签里走 保存 → 提交 → 审核 三步。</Assumed></span></>}
+          <span className="hint hi">在金蝶里录完，回来勾选 → 填单号。搜索框里输金蝶单号可以反查是系统哪张单。<Assumed>价格调整单、冻结 / 解冻不进这张表（之前定的不录金蝶）。出库单也可以照旧在「出库单录金蝶」页签里走 保存 → 提交 → 审核 三步。</Assumed></span></>}
         columns={[
           { key: 'kind_name', label: '类型', w: 110 },
           { key: 'label', label: '系统单据', w: 220, render: (r) => (r.deal_id ? <DealLink id={r.deal_id} no={r.label} /> : r.label) },
@@ -82,7 +82,7 @@ export function KdAll() {
             : fill.rows.map((r) => { const k = `${r.kind}:${r.row_id}`; return (
               <div key={k} className="row" style={{ gap: 10, flexWrap: 'wrap' }}><span className="pill gray">{r.kind_name}</span><b style={{ minWidth: 160 }}>{r.label}</b><span className="small muted">{r.customer_name || ''} · {dDate(r.at)}</span><span className="grow" />
                 <input className="in mono" style={{ width: 200 }} value={fill.nos[k] || ''} onChange={(e) => setFill({ ...fill, nos: { ...fill.nos, [k]: e.target.value } })} placeholder="金蝶单号" /></div>); })}
-          <div className="hint">只是把金蝶生成的单号记回系统这张单上，系统不会去改金蝶。填了 = 这张单算「已录」。</div>
+          <div className="hint hi">只是把金蝶生成的单号记回系统这张单上，系统不会去改金蝶。填了 = 这张单算「已录」。</div>
         </div>
       </Modal>}
     </div>);
@@ -152,7 +152,7 @@ export function KdRecon() {
   const tmax = Math.max(1, ...trend.map((t) => t.n));
   return (
     <div className="stack">
-      <div className="hint">从金蝶导出这几张表，直接拖进来（可以一次拖多张）：<b>销售出库单、采购入库单、采购订单、销售订单、即时库存</b>。系统按列名认是哪张表；先按金蝶单号对，没填单号的按「日期差 1 天以内 + 客户 + 编码数量」找最像的。只读，不碰金蝶。
+      <div className="hint hi">从金蝶导出这几张表，直接拖进来（可以一次拖多张）：<b>销售出库单、采购入库单、采购订单、销售订单、即时库存</b>。系统按列名认是哪张表；先按金蝶单号对，没填单号的按「日期差 1 天以内 + 客户 + 编码数量」找最像的。只读，不碰金蝶。
         <Assumed>列名按金蝶云星空常见的中文导出写的（单据编号 / 日期 / 客户 / 物料编码 / 实发数量 / 实收数量 / 采购数量 / 库存量 / 仓库）。<b>还没拿你真实的金蝶导出文件试过</b>；认不出来的表可以手动选类型，还是不行把文件给 Claude 调列名。销售订单先按出库单的口径比。</Assumed></div>
       <FileDrop multiple accept=".xls,.xlsx,.csv" label="把金蝶导出的 Excel 拖到这里，或点这里选（可多个）" onFiles={add} />
       {files.length > 0 && <div className="card card-b stack" style={{ gap: 8 }}>

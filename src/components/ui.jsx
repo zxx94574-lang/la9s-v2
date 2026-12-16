@@ -619,11 +619,12 @@ export function useKeep(scope, field, init) {
 export function clearKeep(scope) { try { for (const k of Object.keys(localStorage)) if (k.startsWith(`${KEEP}${scope}|`)) localStorage.removeItem(k); } catch { /* ignore */ } }
 
 export const NoCache = createContext(false);
+export const WarmPage = createContext(null);   // 后台预取时 = 那一页的地址（'#/orders'），平时空
 export function useData(fn, deps) {
   const { tick, role } = useApp();
   // 12-16：先显示上次取到的（lib/dataCache.js），后台取新的；条件变了（deps）没有存过的就照旧显示「加载中」
-  const off = useContext(NoCache); const me = useRef(null); if (!me.current) me.current = {};
-  const key = off ? null : dcKey(fn, [role, ...deps]);
+  const off = useContext(NoCache); const warm = useContext(WarmPage); const me = useRef(null); if (!me.current) me.current = { warm: !!warm };
+  const key = off ? null : dcKey(fn, [role, ...deps], warm);
   const hit = dcGet(key);
   const [state, set] = useState(() => (hit !== undefined ? { data: hit, loading: false, error: null, key } : { data: null, loading: true, error: null, key }));
   useEffect(() => {
@@ -1207,10 +1208,24 @@ export function useInstantTips() {
       let top = r.bottom + 4; if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
       tip.style.left = `${left}px`; tip.style.top = `${top}px`;
     };
+    // 630 (Frank 12-16)：非必要的说明字（.hint.hi）平时只是一个 ⓘ，点一下才在它旁边出来；框挂在 body 上、按屏幕坐标放，窗口怎么缩放都贴着图标、不出屏
+    let hiPop = null; let hiSrc = null;
+    const hiClose = () => { if (hiPop) { hiPop.remove(); hiPop = null; } if (hiSrc) { hiSrc.classList.remove('hi-open'); hiSrc = null; } };
+    const hiOpen = (el) => {
+      hiClose(); hiSrc = el; el.classList.add('hi-open');
+      hiPop = document.createElement('div'); hiPop.className = 'info-tip hi-pop'; hiPop.innerHTML = el.innerHTML; document.body.appendChild(hiPop);
+      const r = el.getBoundingClientRect(); const w = hiPop.offsetWidth; const h = hiPop.offsetHeight;
+      let left = r.left; if (left + w > window.innerWidth - 8) left = Math.max(8, window.innerWidth - w - 8);
+      let top = r.bottom + 4; if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
+      hiPop.style.left = `${left}px`; hiPop.style.top = `${top}px`;
+    };
     const toggle = (ic) => { const on = !ic.classList.contains('open'); closeAll(on ? ic : null); ic.classList.toggle('open', on); if (on) place(ic); };
     const click = (e) => {
       const t = e.target instanceof Element ? e.target : null; if (!t) return;
-      if (t.closest('.info-tip')) { e.stopPropagation(); return; }           // 点说明框里面（选字、复制）不收起，也不触发后面的卡片
+      if (t.closest('.info-tip')) { e.stopPropagation(); return; }
+      const hi = t.closest('.hint.hi');
+      if (hi) { e.preventDefault(); e.stopPropagation(); const was = hiSrc === hi; closeAll(); hiClose(); if (!was) hiOpen(hi); return; }
+      hiClose();           // 点说明框里面（选字、复制）不收起，也不触发后面的卡片
       const ic = t.closest('.info-i');
       if (ic && ic.querySelector(':scope > .info-tip')) { e.preventDefault(); e.stopPropagation(); toggle(ic); return; }
       // 每页标题旁的 ⓘ（标题下面那行说明收起来的）：同样点一下才出
@@ -1220,11 +1235,12 @@ export function useInstantTips() {
       closeAll();
     };
     const key = (e) => {
+      if (e.key === 'Escape' && hiPop) { hiClose(); e.preventDefault(); e.stopImmediatePropagation(); return; }
       if (e.key === 'Escape') { if (document.querySelector('.info-i.open, .pagehead h1.open')) { closeAll(); e.preventDefault(); e.stopImmediatePropagation(); } return; }   // 只收起说明，不触发「Esc = 返回」
       const ic = (e.key === 'Enter' || e.key === ' ') && e.target instanceof Element && e.target.classList.contains('info-i') ? e.target : null;
       if (ic) { e.preventDefault(); toggle(ic); }
     };
-    const scroll = (e) => { if (!(e.target instanceof Element && e.target.closest('.info-tip'))) closeAll(); };
+    const scroll = (e) => { if (!(e.target instanceof Element && e.target.closest('.info-tip'))) { closeAll(); hiClose(); } };
     document.addEventListener('click', click, true); window.addEventListener('keydown', key, true);
     window.addEventListener('scroll', scroll, true); window.addEventListener('resize', scroll);
     return () => { document.removeEventListener('click', click, true); window.removeEventListener('keydown', key, true); window.removeEventListener('scroll', scroll, true); window.removeEventListener('resize', scroll); };

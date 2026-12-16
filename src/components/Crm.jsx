@@ -115,7 +115,7 @@ export function ProspectModal({ onClose, onDone, kind = 'spare' }) {
         <div className="field"><label>客户类型</label><div className="seg">{Object.entries(KIND).map(([v, l]) => <button type="button" key={v} className={f.kind === v ? 'on' : ''} onClick={() => set('kind')(v)}>{l}</button>)}</div></div>
         <div className="field req"><label>档位（店铺类型）</label><div className="chips">{[['REPAIR', 'Repair shop'], ['RETAIL', 'Retail shop'], ['WHOLESALE', 'Wholesale shop'], ...(role === 'admin' ? [['S', 'S']] : [])].map(([v, l]) =>
           <button type="button" key={v} className={`chip ${f.shop_type === v ? 'on' : ''}`} onClick={() => set('shop_type')(v)}>{l}</button>)}</div>
-          <span className="hint">Repair / Retail 选了直接生效，询单能直接下推成报价（新客户第一次出货要批）。Wholesale 要审批，批之前按 Repair 价。S 档只有中方能给。</span></div>
+          <span className="hint hi">Repair / Retail 选了直接生效，询单能直接下推成报价（新客户第一次出货要批）。Wholesale 要审批，批之前按 Repair 价。S 档只有中方能给。</span></div>
         <div className="field"><label>店铺照片（中方定档位要看，有就传）</label><PhotoInput value={f.shop_photo || ''} onChange={set('shop_photo')} label="拍店面" /></div>
       </div>
     </Modal>

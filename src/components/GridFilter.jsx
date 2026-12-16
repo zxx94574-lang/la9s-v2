@@ -101,7 +101,7 @@ export function Schemes({ id, current, onApply, hideButton, openKey, anchor }) {
       <div className="menu gf-schemes gf-keep" ref={ref} style={{ position: 'fixed', left: at.left, top: at.top, width: 340, zIndex: 430 }}>
         {shared.length > 0 && <><div className="gf-sub">公司共用</div>{shared.map((s) => <div key={'s' + s.name} className="row" style={{ gap: 4 }}><button type="button" className="mi grow" onClick={() => { onApply(s); setOpen(false); }}><span>🏢 {s.name}</span></button>{role === 'admin' && <button type="button" className="btn sm ghost" title="取消共用" onClick={() => share(s, false)}>✕</button>}</div>)}</>}
         <div className="gf-sub">我的方案 <span className="muted">（拖动调顺序）</span></div>
-        {!mine.length && <div className="hint" style={{ padding: 8 }}>还没有。先把筛选条件 / 分组选好，再在下面起个名字存起来；切换方案时筛选和分组一起恢复。</div>}
+        {!mine.length && <div className="hint hi" style={{ padding: 8 }}>还没有。先把筛选条件 / 分组选好，再在下面起个名字存起来；切换方案时筛选和分组一起恢复。</div>}
         <SortList items={sorted} keyOf={(s) => s.name} onChange={(next) => save(next)} render={(s) => (
           <div className="row" style={{ gap: 2, flex: 1, minWidth: 0 }}>
             {ren === s.name ? <input className="in sm" autoFocus defaultValue={s.name} style={{ flex: 1 }} onBlur={(e) => { const v = e.target.value.trim(); if (v && v !== s.name) save(mine.map((x) => (x.name === s.name ? { ...x, name: v } : x))); setRen(null); }} onKeyDown={(e) => e.key === 'Enter' && e.target.blur()} />
@@ -140,7 +140,7 @@ export function GroupPanel({ at, cols, groups, setGroups, onClose, schemes, valu
           {g.dir === 'custom' && g.key && valuesOf && (() => { const all = valuesOf(g.key); const cur = [...(g.order || []).filter((v) => all.includes(v)), ...all.filter((v) => !(g.order || []).includes(v))]; return (
             <div className="gf-order" onPointerDown={(e) => e.stopPropagation()}><div className="small muted">拖动排组的先后，最上面的排第一个：</div>
               <SortList items={cur.map((v) => ({ v }))} keyOf={(x) => 'v:' + x.v} onChange={(xs) => upd(i, { order: xs.map((x) => x.v) })} render={(x) => <div className="gf-ord-it">{x.v === '' ? '（空）' : x.v}</div>} /></div>); })()}
-        </div>)} /> : <div className="hint">现在没有分组。点「＋ 添加字段」选一列，表格就按这一列分成一组一组，组头显示行数和小计。</div>}
+        </div>)} /> : <div className="hint hi">现在没有分组。点「＋ 添加字段」选一列，表格就按这一列分成一组一组，组头显示行数和小计。</div>}
       <div className="gf-foot"><button type="button" className="btn sm" disabled={groups.length >= GROUP_MAX || groups.some((g) => !g.key)} onClick={() => setGroups([...groups, { key: '', dir: 'asc' }])}>＋ 添加字段</button>
         {groups.length > 0 && <button type="button" className="btn sm ghost" onClick={() => setGroups([])}>不分组</button>}<span className="grow" />{schemes}</div>
     </div>, document.body);

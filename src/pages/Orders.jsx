@@ -228,7 +228,7 @@ function VoidedList({ rows }) {
         { key: 'updated_at', label: '作废时间', w: 130, render: (d) => dt(d.updated_at) },
         { key: 'reason', label: '原因', w: 160 },
       ]} />
-      <div className="card-b hint">作废的单不删除：恢复后回到「已报价」，需要重新下推找货单（重新预占库存）。</div>
+      <div className="card-b hint hi">作废的单不删除：恢复后回到「已报价」，需要重新下推找货单（重新预占库存）。</div>
     </div>
   );
 }

@@ -84,7 +84,7 @@ function KdSoFixedModal({ onClose }) {
   return (
     <Modal title="金蝶销售订单 · 每张单都一样的值" onClose={onClose} footer={<><span className="grow" /><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" onClick={save}>保存</button></>}>
       <div className="stack">
-        <div className="hint">导出金蝶销售订单 Excel 时，这些值每一行都照填。前面一组是从 12-03 的金蝶单里读到的；标红的四个还不知道，要照金蝶里的编码填。</div>
+        <div className="hint hi">导出金蝶销售订单 Excel 时，这些值每一行都照填。前面一组是从 12-03 的金蝶单里读到的；标红的四个还不知道，要照金蝶里的编码填。</div>
         {KD_SO_FIELDS.map(([k, label, tip]) => <div key={k} className="field" style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1fr)', gap: 8, alignItems: 'center' }}>
           <label style={{ margin: 0 }}>{label}{tip && <div className={`small ${!String(cur[k] ?? '').trim() ? 'red-t2' : 'muted'}`}>{tip}</div>}</label>
           <input className="in mono" value={cur[k] ?? ''} onChange={(e) => setV({ ...cur, [k]: e.target.value })} /></div>)}
@@ -232,7 +232,7 @@ function SnapModal({ onClose, onDone }) {
         <button type="button" className="btn primary" disabled={!rows.length} onClick={go}>保存快照</button></>}>
       <div className="stack">
         <DatePicker value={d} onChange={setD} label="金蝶导出日期" />
-        <div className="hint">金蝶「即时库存」导出后，从表头那一行（序号 / 物料分类 / 物料 / … / 库存数量 / 仓库）开始整块复制，粘进来。仓库名自动对到 LA / 9S / FOB / 待检 / 回收 / 报废。</div>
+        <div className="hint hi">金蝶「即时库存」导出后，从表头那一行（序号 / 物料分类 / 物料 / … / 库存数量 / 仓库）开始整块复制，粘进来。仓库名自动对到 LA / 9S / FOB / 待检 / 回收 / 报废。</div>
         <textarea className="in mono" rows={8} value={text} onChange={(e) => setText(e.target.value)} />
       </div>
     </Modal>
@@ -253,7 +253,7 @@ function GrnList({ rows }) {
   return (
     <div className="card-b stack">
       {ready.length > 0 && can(role, 'kd_save') && <div><button type="button" className="btn sm soft" onClick={exportGrn}>导出待录 {ready.length} 张（金蝶引入 Excel）</button></div>}
-      <div className="hint">按仓库分好了，照着在金蝶「采购入库单」里录（关联原采购订单）：FOB 部分入 <b>CI LA FOB Material WH</b>，本地部分入 LA / 9S 仓。录完填金蝶单号。</div>
+      <div className="hint hi">按仓库分好了，照着在金蝶「采购入库单」里录（关联原采购订单）：FOB 部分入 <b>CI LA FOB Material WH</b>，本地部分入 LA / 9S 仓。录完填金蝶单号。</div>
       {rows.map((g) => {
         const parts = [];
         for (const l of g.lines) {
@@ -372,7 +372,7 @@ function KdOpening() {
   const sumOpen = all.filter((r) => !r.cleared_at).reduce((a, r) => a + diff(r), 0);
   return (
     <div className="card-b stack" style={{ gap: 8 }}>
-      <div className="hint">金蝶「应收款余额表」导出后，把<b>客户编码、余额（、币别）</b>两三列复制粘进来，系统按那天比对每个客户。<b>这里的差额不进客户 Balance</b>（期间以系统 = 飞书为准）；跑通后中方逐个调平、写怎么调的，最后以金蝶为准。</div>
+      <div className="hint hi">金蝶「应收款余额表」导出后，把<b>客户编码、余额（、币别）</b>两三列复制粘进来，系统按那天比对每个客户。<b>这里的差额不进客户 Balance</b>（期间以系统 = 飞书为准）；跑通后中方逐个调平、写怎么调的，最后以金蝶为准。</div>
       <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>
         {data.days.length ? <select className="in" style={{ maxWidth: 200 }} value={data.d || ''} onChange={(e) => setAsOf(e.target.value)}>{data.days.map((x) => <option key={dDate(x.as_of)} value={dDate(x.as_of)}>比对日 {dDate(x.as_of)}</option>)}</select> : <span className="muted small">还没粘过金蝶应收</span>}
         {data.d && <><Pill tone={all.some((r) => !r.cleared_at) ? 'amber' : 'green'}>{all.filter((r) => !r.cleared_at).length} 个客户没调平 · 合计差 {money(sumOpen)}</Pill>

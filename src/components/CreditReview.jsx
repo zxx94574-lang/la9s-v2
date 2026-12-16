@@ -117,7 +117,7 @@ function CreditRulesModal({ rules, onClose }) {
       <FRow label="涨 / 跌多少算数">{num('up', 1, 100)} <span className="small muted">%（后半段比前半段）</span></FRow>
       <FRow label="连着几单晚付就提醒">{num('streak', 2, 10)} <span className="small muted">单</span></FRow>
       <FRow label="多少月份有单算稳定">{num('stable', 10, 100)} <span className="small muted">%</span></FRow>
-      <div className="hint">提醒的时间点固定在第一单之后满 1 / 3 / 6 个月。</div>
+      <div className="hint hi">提醒的时间点固定在第一单之后满 1 / 3 / 6 个月。</div>
     </Modal>);
 }
 

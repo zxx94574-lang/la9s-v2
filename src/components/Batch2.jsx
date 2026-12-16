@@ -28,7 +28,7 @@ export function FreezeModal({ row, onClose }) {
     <Modal title={`暂停出库 · ${row.model}（${row.warehouse_name || row.warehouse} · 可售 ${qty(row.qty_available)}）`} onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" />{why && <span className="why">{why}</span>}<button type="button" className="btn primary" disabled={!!why} onClick={go}>暂停出库</button></>}>
       <div className="stack">
-        <div className="hint">货还在原仓，实存不变、金蝶不用动；<b>可售立刻扣掉</b>，报价和找货都选不到。评估完再决定：没问题 → 解冻；有问题 → 转待检仓。</div>
+        <div className="hint hi">货还在原仓，实存不变、金蝶不用动；<b>可售立刻扣掉</b>，报价和找货都选不到。评估完再决定：没问题 → 解冻；有问题 → 转待检仓。</div>
         <FRow label="冻结多少" req><div className="chips"><button type="button" className={`chip ${whole ? 'on' : ''}`} onClick={() => setWhole(true)}>整个编码（已经给订单留的也不许发）</button><button type="button" className={`chip ${!whole ? 'on' : ''}`} onClick={() => setWhole(false)}>只冻一部分</button></div></FRow>
         {!whole && <FRow label="片数" req><MoneyIn className="in" style={{ width: 120 }} inputMode="numeric" value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ''))} /></FRow>}
         <FRow label="原因" req><input className="in" style={{ width: '100%', maxWidth: 420 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="例如 老库存软件没升级 / 客户反馈这批有亮点" /></FRow>
@@ -49,7 +49,7 @@ function CloseHoldModal({ h, onClose }) {
         <FRow label="评估结果" req><div className="chips"><button type="button" className={`chip ${action === 'release' ? 'on' : ''}`} onClick={() => setAction('release')}>没问题 → 解冻</button><button type="button" className={`chip ${action === 'to_pending' ? 'on' : ''}`} onClick={() => setAction('to_pending')}>有问题 → 转待检仓</button></div></FRow>
         <FRow label="评估结论" req><input className="in" style={{ width: '100%', maxWidth: 420 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如 升级完成，抽检 10 片正常" /></FRow>
         <FRow label="凭证" req><div className="proofbox-wrap" style={{ flex: 1 }}><PhotoInput value={proof} onChange={setProof} label={action === 'to_pending' ? '货已搬到待检仓的照片' : '检测 / 升级完成的照片'} /></div></FRow>
-        {action === 'to_pending' && <div className="hint">转待检仓是实物移动：货要真的搬过去，金蝶同步做一张调拨。之后在待检仓检验，好货回原仓、坏货进报废仓。</div>}
+        {action === 'to_pending' && <div className="hint hi">转待检仓是实物移动：货要真的搬过去，金蝶同步做一张调拨。之后在待检仓检验，好货回原仓、坏货进报废仓。</div>}
       </div>
     </Modal>
   );
@@ -107,7 +107,7 @@ export function PriceAdjust({ deal }) {
           <FRow label="原因" req><input className="in" style={{ width: '100%', maxWidth: 420 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="例如 BG6M 单价按 3,300 算成了 3,600" /></FRow>
           <FRow label="凭证" req><div className="proofbox-wrap" style={{ flex: 1 }}><PhotoInput value={proof} onChange={setProof} label="客户同意的截图" /></div></FRow>
           <ImpactFor dealId={deal.id} delta={dir === 'less' ? -N(amt) : N(amt)} note={`价格调整 ${dir === 'less' ? '−' : '＋'}${money(N(amt), deal.currency)}`} />
-          <div className="hint">金蝶那边也要补录一张对应的调整。</div>
+          <div className="hint hi">金蝶那边也要补录一张对应的调整。</div>
         </div>
       </Modal>}
     </div>

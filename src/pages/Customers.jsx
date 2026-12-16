@@ -327,7 +327,7 @@ function TermsModal({ c, emps, onClose }) {
     <Modal title={`欠款上限 / 账期 · ${c.name}`} onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" onClick={go}>保存</button></>}>
       <div className="stack">
-        <div className="hint"><b>两个都空着 = 现金客户</b>：当天出的货当天结清，过夜没结清（差 1 块也算）就标红、不再出货，中方也不能放行。设了账期 / 上限：超了出库会被拦，中方可以在订单上放行。</div>
+        <div className="hint hi"><b>两个都空着 = 现金客户</b>：当天出的货当天结清，过夜没结清（差 1 块也算）就标红、不再出货，中方也不能放行。设了账期 / 上限：超了出库会被拦，中方可以在订单上放行。</div>
         <div className="grid2">
           <div className="field"><label>欠款上限 XOF</label><MoneyIn className="in" inputMode="numeric" value={f.limit} onChange={num('limit')} placeholder="不限" /></div>
           <div className="field"><label>账期（天）</label><div className="row" style={{ gap: 6 }}><MoneyIn className="in" inputMode="numeric" value={f.days} onChange={num('days')} placeholder="不限" style={{ maxWidth: 90 }} />
@@ -416,7 +416,7 @@ function TransferModal({ emps, onClose }) {
         {from && <><div className="row" style={{ gap: 8 }}><Choice value={all ? 'all' : 'pick'} onChange={(v) => setAll(v === 'all')} options={[['all', `名下全部（${(list || []).length} 个）`], ['pick', '只移交勾选的']]} /></div>
           <Grid id="transfer-list" noTools rows={list || []} maxHeight={300} empty="他名下没有客户" selectable={all ? undefined : { selected: sel, onChange: setSel }} columns={[
             { key: 'code', label: '编码', w: 90, mono: true }, { key: 'name', label: '客户', w: 200 }, { key: 'city', label: '城市', w: 110 }, { key: 'tier', label: '档位', w: 110 }, { key: 'status', label: '状态', w: 80, value: (c) => (c.status === 'active' ? '正式' : '潜客') }]} /></>}
-        <div className="hint">移交以后：客户的归属销售换人，没结束的询单跟着走；<b>已经出库的单提成不变</b>（按出库那一刻的归属人算）。每个客户的档案里会留一条归属历史。</div>
+        <div className="hint hi">移交以后：客户的归属销售换人，没结束的询单跟着走；<b>已经出库的单提成不变</b>（按出库那一刻的归属人算）。每个客户的档案里会留一条归属历史。</div>
       </div>
     </Modal>);
 }
@@ -441,7 +441,7 @@ function ByOwner() {
     foot={(rs) => ({ owner: `${rs.length} 人`, qty: rs.reduce((a, r) => a + Number(r.qty || 0), 0), amount: money(rs.reduce((a, r) => a + Number(r.amount || 0), 0)) })}
     tools={<><MonthPicker value={month} onChange={setMonth} label="月份" />
       {role === 'admin' && <button type="button" className="btn sm" onClick={() => setXfer(true)}>⇄ 移交客户</button>}
-      <span className="hint">归属按出库当时的单据归属算（激励口径），后来把客户划给别人不影响历史。</span>
+      <span className="hint hi">归属按出库当时的单据归属算（激励口径），后来把客户划给别人不影响历史。</span>
       {xfer && <TransferModal emps={emps} onClose={() => setXfer(false)} />}</>} />;
 }
 

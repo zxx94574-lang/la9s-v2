@@ -73,7 +73,7 @@ export function RepBanner({ customerId, deal }) {
         <Modal title={`申诉：${deal.biz_no} 客户说已经付了`} onClose={() => setAppeal(false)}
           footer={<><button type="button" className="btn" onClick={() => setAppeal(false)}>取消</button><span className="grow" /><button type="button" className="btn primary" disabled={!note.trim() || !proof} onClick={send}>提交申诉</button></>}>
           <div className="stack">
-            <div className="hint">钱已经付了、只是我们还没核对登记时用。写清楚谁付的、付了多少、怎么付的，传付款截图。中方会优先处理，核对到了就放行这张单。</div>
+            <div className="hint hi">钱已经付了、只是我们还没核对登记时用。写清楚谁付的、付了多少、怎么付的，传付款截图。中方会优先处理，核对到了就放行这张单。</div>
             <div className="field req"><label>情况（必填）</label><textarea className="in" rows={3} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：CAMARA 昨晚 Wave 付了 55,000，截图发在客户群" /></div>
             <div className="field req"><label>付款截图（必传）</label><PhotoInput value={proof} onChange={setProof} label="付款截图" /></div>
           </div>

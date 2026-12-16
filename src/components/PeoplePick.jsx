@@ -35,7 +35,7 @@ export default function PeoplePick({ step, label, employees, value, onChange, er
         : <div className="hint" style={{ color: errs ? 'var(--red)' : undefined }}>{ids ? `还没有勾选可以当${name}的人` : `员工档案里还没有仓库的人`}{canSet ? '：点上面 ⚙ 勾选' : '：请中方在 ⚙ 里设置'}</div>}
       {!ids && list.length > 0 && <span className="small muted">默认 = 仓库的人{canSet ? '，⚙ 里可以改' : ''}</span>}
       {open && <Modal title={`谁可以当${name}`} onClose={() => setOpen(false)} footer={<><button type="button" className="btn" onClick={() => setOpen(false)}>取消</button><button type="button" className="btn primary" onClick={save}>保存</button></>}>
-        <div className="hint" style={{ marginBottom: 8 }}>从员工档案里勾。勾选顺序 = 显示顺序；离职的自动不显示。</div>
+        <div className="hint hi" style={{ marginBottom: 8 }}>从员工档案里勾。勾选顺序 = 显示顺序；离职的自动不显示。</div>
         <div className="stack" style={{ gap: 4 }}>{staffOrder(active).map((e) => <label key={e.id} className="row" style={{ gap: 8, cursor: 'pointer' }}>
           <input type="checkbox" checked={sel?.includes(e.id)} onChange={(ev) => setSel((s) => (ev.target.checked ? [...s, e.id] : s.filter((x) => x !== e.id)))} />
           <b>{e.short_name}</b><span className="muted small">{e.full_name} · {e.position || ''}{e.emp_no ? ` · ${e.emp_no}` : ''}</span></label>)}</div>

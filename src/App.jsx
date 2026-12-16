@@ -24,7 +24,7 @@ import PoProfit from './pages/PoProfit.jsx';
 import Bins from './pages/Bins.jsx';
 import { DirectiveGate, DirBar } from './components/Directives.jsx';
 import { PortalPreviewBar } from './lib/portalPreview.jsx';
-import { resetPeriods, Ctx, Modal, useToasts, Info, useStickyPagehead, useInstantTips, useExplainDisabled } from './components/ui.jsx';
+import { resetPeriods, Ctx, WarmPage, Modal, useToasts, Info, useStickyPagehead, useInstantTips, useExplainDisabled } from './components/ui.jsx';
 import { ArchiveHost } from './components/Archives.jsx';
 import { ExportPanel } from './components/SettingsPanels.jsx';
 import MePanel, { ViewAsBar, Avatar, useViewAs, currentUid, useMe, meName } from './components/MePanel.jsx';
@@ -371,6 +371,7 @@ export default function App() {
 
   return (
     <Ctx.Provider value={ctx}>
+      {SERVER && org && !portal && !pv && <Warmer ctx={ctx} role={role} navCfg={navCfg} current={page} />}
       {role === 'admin' && <CreditCount onN={setCreditN} />}
       {org && !['boss', 'clerk'].includes(role) && <ModCount onN={setModN} />}
       <div className="app" style={{ gridTemplateColumns: `${sideW}px minmax(0, 1fr)` }}>
@@ -558,4 +559,40 @@ function LockScreen({ lock, demoSwitch }) {
 function MeButton({ role, onClick }) {
   const uid = currentUid(role); const me = useMe(uid); const name = meName(me, role);
   return <button type="button" className="me-btn" onClick={onClick} aria-label="我的" title={`我的：${name}`}><Avatar uid={uid} name={name} size={30} /><span className="me-btn-t">{name}</span></button>;
+}
+
+// 627 (12-16 Frank「点哪页就是哪页，后台默默加载」)：登录后空闲时，把常用的清单页一页一页在后台（看不见的地方）开一下，
+// 它们取到的数进 lib/dataCache（内存 + 本机磁盘）；之后第一次点进去也立刻有数。只取数：跳转 / 提示 / 刷新在这里都是空动作。
+const WARM = { dashboard: () => <Dashboard />, orders: () => <Orders />, inquiry: () => <Inquiry />, fob: () => <Fob key="list" />, receipts: () => <Receipts key="r" />, balances: () => <Balances />, ar: () => <Ar />,
+  customers: () => <Customers />, stock: () => <Stock />, cash: () => <Cash />, hotline: () => <Hotline />, visits: () => <Visits />, po: () => <PoPage />, purchase: () => <Purchase /> };
+function Warmer({ ctx, role, navCfg, current }) {
+  const [i, setI] = useState(-1);
+  const list = useMemo(() => Object.keys(WARM).filter((k) => ITEMS[k] && visibleTo(k, role, navCfg)), [role, navCfg]);
+  const cur = useRef(current); cur.current = current;
+  const lastNav = useRef(Date.now());
+  useEffect(() => { lastNav.current = Date.now(); }, [current]);
+  useEffect(() => {
+    let done = false; try { done = sessionStorage.getItem('la9s.warm') === role; } catch { /* 读不了就再取一遍 */ }
+    if (done) return undefined;
+    let n = -1; let t = null;
+    const step = () => {
+      if (document.hidden || Date.now() - lastNav.current < 2500 || document.querySelector('.overlay, .drawer-scrim')) { t = setTimeout(step, 1500); return; }   // 你正在点 / 开着弹窗时先让路
+      n += 1;
+      while (n < list.length && list[n] === cur.current) n += 1;
+      if (n >= list.length) { setI(-1); try { sessionStorage.setItem('la9s.warm', role); } catch { /* 没存上：下次再取 */ } return; }
+      setI(n); t = setTimeout(step, 3500);
+    };
+    t = setTimeout(step, 4000);
+    return () => clearTimeout(t);
+  }, [list, role]);
+  const wctx = useMemo(() => ({ ...ctx, go: () => {}, toast: () => {}, refresh: () => {}, openArchive: () => {}, setRole: () => {}, tick: 0 }), [ctx]);
+  const k = list[i];
+  if (!k || k === current) return null;
+  return <div hidden aria-hidden="true" style={{ display: 'none' }}><WarmBoundary key={k}><WarmPage.Provider value={`#/${k}`}><Ctx.Provider value={wctx}>{WARM[k]()}</Ctx.Provider></WarmPage.Provider></WarmBoundary></div>;
+}
+class WarmBoundary extends React.Component {
+  constructor(p) { super(p); this.state = { bad: false }; }
+  static getDerivedStateFromError() { return { bad: true }; }
+  componentDidCatch() { /* 后台预取出错不影响前台 */ }
+  render() { return this.state.bad ? null : this.props.children; }
 }

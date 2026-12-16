@@ -3038,3 +3038,19 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .flow2-step.inq0:disabled{opacity:1;cursor:default}
 .newcust-inq{margin-top:10px;display:flex;flex-direction:column;gap:2px;padding:10px 14px;border-radius:10px;background:#eef4ff;border:1px solid #c9dafb;color:#0b2e6f}
 .newcust-inq b{font-size:14.5px}.newcust-inq span{font-size:13px;color:#334155}
+
+/* 630 (12-16 Frank)：非必要的说明字收成 ⓘ，点了才出（ui.jsx useInstantTips 里的 hiOpen）。带变量 / 按钮的 .hint 不动 */
+.hint.hi { display: inline-grid !important; place-items: center; width: 18px; height: 18px; min-width: 18px; padding: 0 !important; margin: 2px 6px; border: 1px solid var(--line) !important; border-radius: 50%; font-size: 0 !important; line-height: 0; overflow: hidden; cursor: help; vertical-align: middle; flex: none; background: #fff; color: var(--muted); }
+.hint.hi > * { display: none !important; }
+.hint.hi::before { content: 'i'; font-size: 11px; line-height: 1; font-weight: 600; color: var(--muted); }
+.hint.hi:hover, .hint.hi.hi-open { border-color: var(--brand) !important; } .hint.hi:hover::before, .hint.hi.hi-open::before { color: var(--brand); }
+.card-b.hint.hi { margin: 6px 12px; }
+.info-tip.hi-pop { display: block; position: fixed; max-width: min(380px, calc(100vw - 16px)); width: max-content; }
+.info-tip.hi-pop > * { display: revert; }
+/* 631 (12-16 Frank)：小窗口一律屏幕正中、大一号；手机上也不再从底下升 */
+.modal { width: min(640px, 100%); }
+.modal.wide { width: min(1000px, 100%); }
+@media (max-width: 720px) {
+  .overlay { padding: 10px; place-items: center; }
+  .modal, .modal.wide { width: 100% !important; max-height: 90dvh; border-radius: 16px; }
+}

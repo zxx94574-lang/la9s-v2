@@ -289,7 +289,7 @@ export function VoidReceiptModal({ rc, onClose }) {
     <Modal title={`撤销收款 ${rc.rcv_no}`} risk="red" onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>不撤了</button><span className="grow" /><button type="button" className="btn danger" disabled={busy || !why.trim()} onClick={go}>确认撤销 {money(rc.amount, rc.currency)} {rc.currency}</button></>}>
       <div className="stack">
-        <div className="hint">撤销后：这笔钱冲到各单的金额全部收回、客户总账加回去、公户认领退回「待认领」。收款单不删，标「已撤销」留记录。撤完在下面重新登记正确的金额。</div>
+        <div className="hint hi">撤销后：这笔钱冲到各单的金额全部收回、客户总账加回去、公户认领退回「待认领」。收款单不删，标「已撤销」留记录。撤完在下面重新登记正确的金额。</div>
         <div className="chips">{voidWhy.map(([x]) => <button type="button" key={x} className={`chip ${why === x ? 'on' : ''}`} onClick={() => setWhy(x)}>{x}</button>)}<OptGear optKey="note_void_receipt" title="撤销收款的原因" options={VOID_WHY} /></div>
         <input className="in" value={why} onChange={(e) => setWhy(e.target.value)} placeholder="撤销原因（必填）" />
         <ImpactFor customerId={rc.customer_id} cur={rc.currency} delta={N(rc.amount_base ?? rc.amount)} pending={`撤销收款 ＋${money(rc.amount, rc.currency)}（冲到各单的也一起收回）`} />
@@ -337,7 +337,7 @@ export function ReallocModal({ r, onClose, onDone }) {
     <Modal title={`改冲账 · ${r.rcv_no}`} onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" />{!ok && <span className="why">{!reason.trim() ? '要写原因' : f && N(amt) > f.max ? `最多挪 ${money(f.max)}` : t && N(amt) > t.max ? `目标单只欠 ${money(t.max)}` : '选好挪出 / 挪入和金额'}</span>}<button type="button" className="btn primary" disabled={!ok} onClick={go}>确认改冲账</button></>}>
       <div className="stack">
-        <div className="hint">收款本身不动（金额、日期、凭证都不变），只改「这笔钱算在哪张单」。客户总欠款不变。</div>
+        <div className="hint hi">收款本身不动（金额、日期、凭证都不变），只改「这笔钱算在哪张单」。客户总欠款不变。</div>
         <FRow label="从" req><Choice value={from} onChange={(v) => { setFrom(v); setTo(''); }} options={froms.map((x) => [x.id, x.label])} flat={false} /></FRow>
         <FRow label="挪到" req><Choice value={to} onChange={setTo} options={tos.map((x) => [x.id, x.label])} flat={false} /></FRow>
         <FRow label="金额" req><MoneyIn className="in" inputMode="decimal" style={{ width: 140 }} value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ''))} />{f && <button type="button" className="btn sm ghost" onClick={() => setAmt(String(Math.min(f.max, t?.max ?? Infinity)))}>全部</button>}</FRow>

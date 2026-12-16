@@ -346,7 +346,7 @@ function RulesModal({ st, onClose }) {
         <div className="field"><label>迟到超过几分钟按旷工（当天不算出勤）</label><MoneyIn className="in" inputMode="numeric" value={f.late_absent_min} onChange={num('late_absent_min')} /></div>
         <div className="field"><label>市场打卡多少米内算同一个地点</label><MoneyIn className="in" inputMode="numeric" value={f.cluster_m} onChange={num('cluster_m')} /></div>
       </div>
-      <div className="hint">工资的实到工作日 = 当月有上班打卡的天（迟到超过上面分钟数的那天不算）+ 批准的申诉天。</div>
+      <div className="hint hi">工资的实到工作日 = 当月有上班打卡的天（迟到超过上面分钟数的那天不算）+ 批准的申诉天。</div>
     </Modal>
   );
 }

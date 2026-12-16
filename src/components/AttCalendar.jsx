@@ -143,7 +143,7 @@ function SchedModal({ e, sched, onClose }) {
   return (
     <Modal title={`排班 · ${e.short_name}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={() => go(null)}>用公司默认</button><span className="grow" /><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" onClick={() => go(s)}>保存</button></>}>
       <div className="stack">
-        <div className="hint">公司默认：周一到周五全天、周六上午、周日休息。个别人不一样的在这里改（例：主管周五上午、周六全天；热线周六休息）。半天班上满算 1 天出勤。</div>
+        <div className="hint hi">公司默认：周一到周五全天、周六上午、周日休息。个别人不一样的在这里改（例：主管周五上午、周六全天；热线周六休息）。半天班上满算 1 天出勤。</div>
         {[1, 2, 3, 4, 5, 6, 0].map((k) => <FRow key={k} label={WD[k]}><div className="chips">{Object.entries(SHIFT).map(([v, l]) => <button type="button" key={v} className={`chip ${s[k] === v ? 'on' : ''}`} onClick={() => setS({ ...s, [k]: v })}>{l}</button>)}</div></FRow>)}
       </div>
     </Modal>

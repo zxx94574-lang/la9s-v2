@@ -70,7 +70,7 @@ function CatPrefsModal({ categories, prefs, onClose }) {
   };
   return (
     <Modal title="种类：顺序 / 放外面 / 不卖" onClose={onClose} footer={<><span className="small muted">放外面 {[...main].filter((id) => !hidden.has(id)).length} 个 · 不卖 {hidden.size} 个</span><span className="grow" /><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" onClick={save}>保存</button></>}>
-      <div className="hint" style={{ marginBottom: 8 }}>按住一行上下拖调顺序。<b>放外面</b> = 常卖的，一排直接点；其余收进「更多」。<b>不卖</b> = 选货、报价、询单里不出现（库存、盘点、物料里照样有，随时可以改回来）。</div>
+      <div className="hint hi" style={{ marginBottom: 8 }}>按住一行上下拖调顺序。<b>放外面</b> = 常卖的，一排直接点；其余收进「更多」。<b>不卖</b> = 选货、报价、询单里不出现（库存、盘点、物料里照样有，随时可以改回来）。</div>
       <SortList items={list} keyOf={(x) => x.id} onChange={setList} render={(x, i) => (
         <><span className="mono muted small" style={{ width: 24 }}>{i + 1}</span><span className="grow" style={{ opacity: hidden.has(x.id) ? 0.45 : 1 }}>{x.name}</span>
           <label className="row small" style={{ gap: 4 }}><input type="checkbox" disabled={hidden.has(x.id)} checked={main.has(x.id) && !hidden.has(x.id)} onChange={() => tog(main, setMain, x.id)} />放外面</label>

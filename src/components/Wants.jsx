@@ -106,7 +106,7 @@ function Allocate({ rows, onClose, onOk }) {
   return (
     <Modal wide title="分配到货" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button>
       <button type="button" className="btn primary" onClick={() => onOk(rows.filter((w) => Number(v[w.id]) > 0).map((w) => ({ want_id: w.id, qty: Number(v[w.id]) })), note)}>确认分配，生成电话名单</button></>}>
-      <div className="hint" style={{ marginBottom: 8 }}>只列热线已经问过「还要」的。按型号看：现在可售多少、每个客户分多少。分完自动生成一张给热线的电话名单（告诉客户给他留了多少）。分配不占货，客户来下单时照常走流程。</div>
+      <div className="hint hi" style={{ marginBottom: 8 }}>只列热线已经问过「还要」的。按型号看：现在可售多少、每个客户分多少。分完自动生成一张给热线的电话名单（告诉客户给他留了多少）。分配不占货，客户来下单时照常走流程。</div>
       {Object.entries(by).map(([model, ws]) => {
         const left = Number(ws[0].avail) - ws.reduce((a, w) => a + (Number(v[w.id]) || 0), 0);
         return (<div key={model} className="card" style={{ marginBottom: 8 }}>

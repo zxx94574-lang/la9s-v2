@@ -87,7 +87,7 @@ function ImportModal({ org, onClose }) {
   const go = async () => { try { const [x] = await call(role, `select app.import_code_unify($1,$2) as r`, [org, JSON.stringify(rows)]); setRes(x.r); toast(`已导入 ${x.r.ok} 行`); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
     <Modal title="按清单批量导入甄别结果" wide onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>关闭</button><button type="button" className="btn primary" disabled={!rows.length} onClick={go}>导入 {rows.length} 行</button></>}>
-      <div className="hint">从 Excel 复制两列粘到下面：<b>编码</b>、<b>主编码</b>。主编码空着 = 它自己就是主编码；主编码写「-」= 定为「不是同一种货」。</div>
+      <div className="hint hi">从 Excel 复制两列粘到下面：<b>编码</b>、<b>主编码</b>。主编码空着 = 它自己就是主编码；主编码写「-」= 定为「不是同一种货」。</div>
       <textarea className="in" rows={10} style={{ width: '100%', fontFamily: 'ui-monospace, monospace' }} placeholder={'10052\t10051\n10051\n10060\t-'} value={text} onChange={(e) => { setText(e.target.value); setRes(null); }} />
       {res && <div className={`banner ${res.bad?.length ? 'warn' : 'info'}`} style={{ marginTop: 10 }}>导入了 {res.ok} 行。{res.bad?.length ? `有 ${res.bad.length} 行编码系统里找不到，没导：${res.bad.slice(0, 20).join('、')}${res.bad.length > 20 ? '…' : ''}` : ''}</div>}
     </Modal>);

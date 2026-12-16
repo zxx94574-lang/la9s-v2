@@ -498,7 +498,7 @@ function Payroll({ staff, opts }) {
             { key: 'net', label: '实发合计', w: 140, type: 'money', value: (m) => Number(m.net), render: (m) => <b>{money(m.net)}</b> },
             { key: 'paid_on', label: '确认发放日期', w: 130, value: (m) => m.paid_on || '' },
           ]} rows={data.months} rowKey={(m) => m.month} onRowClick={(m) => { setMonth(ym(m.month)); setHistory(false); }} empty="还没有工资记录"
-            tools={<span className="hint">已确认发放的月份锁定，只能看和导出；点一行打开。</span>} />
+            tools={<span className="hint hi">已确认发放的月份锁定，只能看和导出；点一行打开。</span>} />
         </div>
       )}
       {!h ? (

@@ -237,7 +237,7 @@ function ClaimModal({ m, customers, notices, onClose }) {
         {notice && <div className="small"><Pill tone="green">对上付款通知</Pill> 客户 {dDate(notice.paid_on)} 报的 {money(notice.amount, notice.currency)}，认领后通知一起关掉。</div>}
         <div className="field"><label>冲账</label><div className="seg">{[['oldest', '冲最老的单'], ['none', '先挂预付，不冲']].map(([v, l]) =>
           <button type="button" key={v} className={mode === v ? 'on' : ''} onClick={() => setMode(v)}>{l}</button>)}</div>
-          <div className="hint">要指定冲某几单：先挂预付，再去「收款与冲账」里分配。</div></div>
+          <div className="hint hi">要指定冲某几单：先挂预付，再去「收款与冲账」里分配。</div></div>
       </div>
     </Modal>
   );
@@ -422,7 +422,7 @@ function ImportModal({ acc, onClose }) {
         <button type="button" className="btn primary" disabled={!account || !rows.length} onClick={go}>导入</button></>}>
       <div className="stack">
         <div className="field req"><label>账户</label><OptChoice optKey="cash_accounts" title="资金账户" data value={account} onChange={setAccount} options={acc.map((x) => [x.account_id, x.name])} /></div>
-        <div className="hint">从 Excel 复制这几列粘进来（顺序固定）：日期 ｜ 金额（进账正数，出账负数）｜ 流水号 ｜ 付款人 ｜ 摘要</div>
+        <div className="hint hi">从 Excel 复制这几列粘进来（顺序固定）：日期 ｜ 金额（进账正数，出账负数）｜ 流水号 ｜ 付款人 ｜ 摘要</div>
         <textarea className="in mono" rows={8} value={text} onChange={(e) => setText(e.target.value)} placeholder={'2026-10-20\t250000\tFT2610201\tKONE ADAMA\tVIREMENT\n2026-10-21\t-200000\tFT2610215\t\tRETRAIT'} />
         {rows.length > 0 && <div className="small">进账 {rows.filter((r) => r.amount > 0).length} 笔 {money(rows.filter((r) => r.amount > 0).reduce((s, r) => s + r.amount, 0))}；出账 {rows.filter((r) => r.amount < 0).length} 笔 {money(-rows.filter((r) => r.amount < 0).reduce((s, r) => s + r.amount, 0))}</div>}
       </div>

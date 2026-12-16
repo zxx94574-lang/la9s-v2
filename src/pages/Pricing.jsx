@@ -99,7 +99,7 @@ export default function Pricing() {
           <span className="small muted">汇率更新：{s.updated_at ? dt(s.updated_at) : '默认值'}</span>
         </div>
         <Grid id="pricing" table="products" columns={cols} rows={rows} tools={admin ? <Info>点一下选格子，再点一下改成本 / 运费 / FEE，改完自动保存并重算价格。</Info> : null} />
-        {!admin && <div className="card-b hint">只有中方能改成本、运费、FEE 和汇率。</div>}
+        {!admin && <div className="card-b hint hi">只有中方能改成本、运费、FEE 和汇率。</div>}
       </div>
       {admin && <ClearanceCard products={data.rows} />}
       {lock && <LockModal lock={lock} onClose={() => setLock(null)} />}
@@ -121,7 +121,7 @@ function LockModal({ lock, onClose }) {
       footer={<>{lock.cur?.locked && <button type="button" className="btn" onClick={() => go(false)}>解锁（跟公式走）</button>}<span className="grow" />
         <button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!(Number(p) >= 0) || p === ''} onClick={() => go(true)}>锁定一口价</button></>}>
       <div className="stack">
-        <div className="hint">一口价（比如电池盖统一 700）锁定后，改成本或汇率都不会动它。</div>
+        <div className="hint hi">一口价（比如电池盖统一 700）锁定后，改成本或汇率都不会动它。</div>
         <MoneyIn className="in" inputMode="decimal" autoFocus value={p} onChange={(e) => setP(e.target.value.replace(/[^\d.]/g, ''))} style={{ maxWidth: 200, fontSize: 18 }} />
       </div>
     </Modal>
@@ -157,7 +157,7 @@ function RatesModal({ org, rates, setRates, onClose }) {
         <div className="field"><label>FOB 成本汇率（飞书里的 1 XOF = 0.01135 RMB）</label><RateInput a="CNY" b="XOF" value={Number(rates.fob) > 0 ? 1 / Number(rates.fob) : ''} onChange={(v) => setRates({ ...rates, fob: v ? String(+(1 / v).toPrecision(6)) : '' })} /></div>
         <div className="field"><label>美元汇率（金蝶采购单是美元，物料档案里批次单价按它折西法）</label><RateInput a="USD" b="XOF" value={rates.usd} onChange={(v) => setRates({ ...rates, usd: v ? String(+v.toPrecision(6)) : '' })} /></div>
         <div className="field"><label>到岸成本取整到</label><div className="seg">{['10', '50', '100', '500'].map((v) => <button type="button" key={v} className={rates.round === v ? 'on' : ''} onClick={() => setRates({ ...rates, round: v })}>{v}</button>)}</div></div>
-        <div className="hint">汇率一改，所有有成本的物料都按新汇率重算；一口价不动。已经报出去、还没出销售订单的价格不会自动变，要在单子里点「获取价格」。<b>先预览，看过每个型号四档价的变化再确认。</b></div>
+        <div className="hint hi">汇率一改，所有有成本的物料都按新汇率重算；一口价不动。已经报出去、还没出销售订单的价格不会自动变，要在单子里点「获取价格」。<b>先预览，看过每个型号四档价的变化再确认。</b></div>
         {pv && !fresh && <div className="banner warn">数字改过了，下面的预览是旧的：再点一次「重新预览」。</div>}
         {fresh && (pv.changed.length === 0 ? <div className="banner info">按这组数字，{pv.total} 个型号的价格都不会变。</div> : <>
           <div className="banner warn"><b>{pv.changed.length}</b> / {pv.total} 个型号的价格会变（涨的红、降的绿）。还没保存。</div>

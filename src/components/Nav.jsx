@@ -140,7 +140,7 @@ export function NavEditor({ cfg, onClose }) {
         <button type="button" className="btn" onClick={onClose}>取消</button>
         <button type="button" className="btn primary" onClick={() => save({ groups: d.groups.map((g) => ({ id: g.id, label: g.label, items: g.items })), labels: d.labels, hidden: d.hidden, roles: d.roles })}>保存</button></>}>
       <div className="stack">
-        <div className="hint">改名字直接在框里改；按住空白处上下拖调顺序（分组整块拖、组里的项单独拖）；「放到」换分组；「谁能看」选岗位（中方永远都能看）；「对员工隐藏」= 除了中方谁都看不到这一项，连入口都没有，你自己照样看得到；「我这边不显示」= 只把你自己侧栏上不常用的收起来，不影响别人。宽度在侧栏右边缘拖。</div>
+        <div className="hint hi">改名字直接在框里改；按住空白处上下拖调顺序（分组整块拖、组里的项单独拖）；「放到」换分组；「谁能看」选岗位（中方永远都能看）；「对员工隐藏」= 除了中方谁都看不到这一项，连入口都没有，你自己照样看得到；「我这边不显示」= 只把你自己侧栏上不常用的收起来，不影响别人。宽度在侧栏右边缘拖。</div>
         <SortList items={d.groups} keyOf={(g) => g.id} gap={10} onChange={(n) => mut((y) => { const by = Object.fromEntries(y.groups.map((g) => [g.id, g])); y.groups = n.map((g) => by[g.id]); })} render={(g) => { const gi = d.groups.indexOf(g); return (
           <div className="navedit-group" style={{ flex: 1, minWidth: 0 }}>
             <div className="row" style={{ gap: 6 }}>

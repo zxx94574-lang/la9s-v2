@@ -61,7 +61,7 @@ export function AddonStartModal({ deal, catalog, categories, onClose, onDone }) 
   return (
     <Modal wide title={`出库前追加货 · ${deal.biz_no}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" /><button type="button" className="btn primary" onClick={go}>开追加批并预占</button></>}>
       <div className="stack">
-        <div className="hint">追加的货<b>单独走一遍</b>：主管派人找 → 找货拍照 → 这一批自己的销售单（-O2 / -O3…）→ 客户确认 → 复检 → 和原来那批一起出库。原单已经确认、已经打包好的那批<b>不用重来</b>。<Assumed>货发出去以后就不能再追加，给客户开新单。追加只能选有编码的型号；价格按客户档位带出，要特价的并进原单后在原单上走改价。</Assumed></div>
+        <div className="hint hi">追加的货<b>单独走一遍</b>：主管派人找 → 找货拍照 → 这一批自己的销售单（-O2 / -O3…）→ 客户确认 → 复检 → 和原来那批一起出库。原单已经确认、已经打包好的那批<b>不用重来</b>。<Assumed>货发出去以后就不能再追加，给客户开新单。追加只能选有编码的型号；价格按客户档位带出，要特价的并进原单后在原单上走改价。</Assumed></div>
         <LineEntry id="deal-addon" catalog={catalog} categories={categories} tier={deal.tier} lines={lines} setLines={setLines} showPrice={price} currency={deal.currency} />
         <div className="field"><label>备注（选填）</label><input className="in" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如 客户下午又加了 2 个型号" /></div>
       </div>
@@ -134,7 +134,7 @@ function Pick({ addon, role }) {
         <div className="field req" style={{ flex: '1 1 260px', minWidth: 0 }}><label>找货照片（货摆在地上拍）</label><PhotoInput value={photo} onChange={setPhoto} invalid={errs && !photo} label="拍找货照片" /></div>
         <button type="button" className="btn primary lg ticks-submit" onClick={submit}>提交（已找 {done} / 共 {addon.lines.length} 行）→</button>
       </div>
-      <div className="hint" style={{ marginTop: 8 }}>库存已预占。追加的货<b>和原来那批放在一起、先不打包</b>；提交以后这一批的销售单自动生成，发给客户确认。</div>
+      <div className="hint hi" style={{ marginTop: 8 }}>库存已预占。追加的货<b>和原来那批放在一起、先不打包</b>；提交以后这一批的销售单自动生成，发给客户确认。</div>
     </div>);
 }
 
@@ -171,7 +171,7 @@ function Review({ addon, employees }) {
     if (!photo) return toast('复检要拍打包照片', 'err');
     try { await call(role, `select app.addon_review($1,$2,$3,$4)`, [addon.id, reviewer, photo, JSON.stringify(real.filter((l) => c(l) !== N(l.qty_picked)).map((l) => ({ line_id: l.id, counted: c(l), reason: why[l.id] || null })))]); toast('复检完成，这一批已并进原单，可以一起出库'); refresh(); } catch (e) { toast(friendlyError(e), 'err'); }
   };
-  if (!hasAny(role, ['admin', 'manager'])) return <div className="card-b hint">客户已确认这一批，等主管复检打包。</div>;
+  if (!hasAny(role, ['admin', 'manager'])) return <div className="card-b hint hi">客户已确认这一批，等主管复检打包。</div>;
   return (
     <div className="card-b stack">
       {real.map((l) => (
@@ -188,7 +188,7 @@ function Review({ addon, employees }) {
         <div><PeoplePick step="review" label={<>复核人 <Info>复核人不能是找货的那个人（中方除外）。</Info></>} employees={role === 'admin' ? employees : employees.filter((e) => e.id !== addon.picker_employee_id)} value={reviewer} onChange={setReviewer} errs={errs} /></div>
         <div className="field req"><label>打包照片</label><PhotoInput value={photo} onChange={setPhoto} invalid={errs && !photo} label="拍打包照片" /></div>
       </div>
-      <div className="hint">实点数只能等于或少于找货交的数；多出来的放回货架。少了的按实点数发，销售单上这一行跟着变。<Assumed>追加批的复检是简化版：只核对数量 + 拍照，不单独做必抽检和「补上 / 放回」记录。</Assumed></div>
+      <div className="hint hi">实点数只能等于或少于找货交的数；多出来的放回货架。少了的按实点数发，销售单上这一行跟着变。<Assumed>追加批的复检是简化版：只核对数量 + 拍照，不单独做必抽检和「补上 / 放回」记录。</Assumed></div>
       <div className="row"><span className="grow" /><button type="button" className="btn primary" onClick={go}>复检完成，并进原单 →</button></div>
     </div>);
 }
@@ -227,7 +227,7 @@ export function AddonPanel({ deal, addon, employees }) {
       {addon.status === 'ordered' && <>
         <div className="card-b"><div className="doc-preview"><FitDoc><DocSheet kind="so" deal={soDeal} lines={soLines} /></FitDoc></div>
           <div className="small muted" style={{ marginTop: 6 }}>找货：<b>{addon.picker_name}</b> · {dt(addon.picked_at)} · 这一批合计 {price ? `${money(total, deal.currency)} ${deal.currency}` : `${qty(soLines.reduce((a, l) => a + N(l.qty_supply), 0))} 片`}</div></div>
-        {hasAny(role, ['admin', 'manager', 'sales_manager', 'hotline', 'sales']) ? <Confirm addon={addon} /> : <div className="card-b hint">等热线 / 销售跟客户确认这一批。</div>}
+        {hasAny(role, ['admin', 'manager', 'sales_manager', 'hotline', 'sales']) ? <Confirm addon={addon} /> : <div className="card-b hint hi">等热线 / 销售跟客户确认这一批。</div>}
       </>}
       {addon.status === 'confirmed' && <>
         <div className="card-b small">客户已确认（{optName('confirm_methods', addon.confirm_method, CONFIRM_METHODS) || '—'} · {dt(addon.confirmed_at)}）{addon.confirm_note ? ` · ${addon.confirm_note}` : ''}</div>
@@ -239,7 +239,7 @@ export function AddonPanel({ deal, addon, employees }) {
       </div>}
       {cancel && <Modal title={`取消追加批 3.${addon.no}？`} risk="yellow" onClose={() => setCancel(false)} footer={<><button type="button" className="btn" onClick={() => setCancel(false)}>不取消</button><button type="button" className="btn danger" onClick={doCancel}>取消这一批</button></>}>
         <div className="stack"><div className="field req"><label>为什么取消</label><OptNote optKey="note_addon_cancel" title="取消追加批的原因" options={baseOf('note_addon_cancel')} value={reason} onChange={setReason} err={!reason.trim()} /></div>
-          <div className="hint">取消以后预占的库存放掉，这一批留记录不删。原单不受影响。</div></div>
+          <div className="hint hi">取消以后预占的库存放掉，这一批留记录不删。原单不受影响。</div></div>
       </Modal>}
     </div>);
 }

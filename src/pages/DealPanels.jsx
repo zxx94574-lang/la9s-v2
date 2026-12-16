@@ -94,7 +94,7 @@ export function QuotePanel({ deal, lines, catalog, categories, act, role }) {
   if (edit) {
     return (
       <div className="card">
-        <div className="card-h"><h2>修改报价 <span className="muted small">{deal.quote_no}</span></h2><span className="hint">在原单上增删行、改数量，不用重新开单</span></div>
+        <div className="card-h"><h2>修改报价 <span className="muted small">{deal.quote_no}</span></h2><span className="hint hi">在原单上增删行、改数量，不用重新开单</span></div>
         <LineEntry id="quote-edit" catalog={catalog} categories={categories} tier={deal.tier} lines={edit} setLines={(v) => { setPriceOk(false); setEdit(v); }} showErrors={errs} showPrice={(price || priceMode === 'request') && pricedD} currency={cur} fx={fxD}
           canPrice={priceMode === 'direct' && pricedD} priceMode={pricedD && deal.status === 'quoted' ? priceMode : priceMode === 'direct' && pricedD ? 'direct' : null} />
         <div className="actionbar"><button type="button" className="btn" onClick={() => setEdit(null)}>放弃修改</button>
@@ -131,7 +131,7 @@ export function CancelModal({ deal, act, onClose }) {
         footer={<><button type="button" className="btn" onClick={onClose}>不作废</button>
           <button type="button" className="btn primary" onClick={() => act(['picked', 'ordered', 'confirmed', 'reviewed'].includes(deal.status) ? '已作废：请把已拿出的货放回原库位（预占已释放）' : '订单已作废，预占已释放（可在「订单总览 → 已作废」恢复）', `select app.cancel_deal($1,$2)`, [deal.id, reason]).then(onClose, () => {})}>确认作废</button></>}>
         <div className="stack">
-          <div className="hint">作废不是删除：单子进「已作废」列表，随时可以恢复。</div>
+          <div className="hint hi">作废不是删除：单子进「已作废」列表，随时可以恢复。</div>
           <OptNote optKey="note_cancel" title="作废原因" options={baseOf('note_cancel')} value={reason} onChange={setReason} />
         </div>
       </Modal>
@@ -268,7 +268,7 @@ export function PickPanel({ deal, lines, employees, events, act, role }) {
     return (
       <div className="card">
         <div className="card-h"><h2>找货 · 初检</h2></div>
-        <div className="card-b hint">还没下推：先在「报价 · 确认」里确认客户要货并下推，库存预占后找货人在这里填实际供货、拍照、提交初检。</div>
+        <div className="card-b hint hi">还没下推：先在「报价 · 确认」里确认客户要货并下推，库存预占后找货人在这里填实际供货、拍照、提交初检。</div>
       </div>
     );
   }
@@ -332,7 +332,7 @@ export function PickPanel({ deal, lines, employees, events, act, role }) {
               <button type="button" className="btn primary lg" onClick={submit}>初检完成，出销售订单 →</button>
             </div>
           ) : <Blocked action="submit_pick" />}
-          <div className="hint" style={{ marginTop: 8 }}>库存已预占。按库位拿货，<b>只集中放一堆、不打包</b>（打包在主管复检那步）；实际供货默认 = 预占数量，少了就改数字并选原因，多出来的预占会自动释放。</div>
+          <div className="hint hi" style={{ marginTop: 8 }}>库存已预占。按库位拿货，<b>只集中放一堆、不打包</b>（打包在主管复检那步）；实际供货默认 = 预占数量，少了就改数字并选原因，多出来的预占会自动释放。</div>
         </div>
       )}
       {showPicked && deal.picker_name && (
@@ -441,7 +441,7 @@ export function ReviewPanel({ deal, lines, employees, events, act, role }) {
             </div>
           ) : can(role, 'review_pick') || role === 'picker' ? (
             <div className="panel">
-              <div className="hint">把这单的货集中放到暂存位置，<b>不要打包</b>。放好后拍一张照片，写一下放在哪。</div>
+              <div className="hint hi">把这单的货集中放到暂存位置，<b>不要打包</b>。放好后拍一张照片，写一下放在哪。</div>
               <div className="fgrid">
                 <FRow label="放在哪" req><input className="in" style={{ width: '100%', maxWidth: 420 }} value={stageNote} onChange={(ev) => setStageNote(ev.target.value)} placeholder="例如 门口第二排架子（交接的人靠这句话找货）" /></FRow>
                 <FRow label="照片" req><PhotoInput value={stagePhoto} onChange={setStagePhoto} label="拍放好的那一堆货" /></FRow>
@@ -521,7 +521,7 @@ export function ReviewPanel({ deal, lines, employees, events, act, role }) {
               <button type="button" className="btn primary lg" onClick={submit}>复检打包完成 →</button>
             </div>
           ) : <Blocked action="review_pick" />}
-          <div className="hint" style={{ marginTop: 8 }}>不用每盒拆：红色「必抽检」的行必须抽 2–3 盒并选结果，黄色「建议」的行最好也抽。<Assumed>必抽检现在只在这个界面上拦，后台没有硬拦；三个门槛（100 片 / 单价 5,000 / 一行 50 万）点「复检 + 打包」标题旁的 ⚙ 改。</Assumed>「实点数」和该有的不一样 → 在上面当场处理（放回 / 补上 / 少发）；最终打包数系统算，出库就按它，不能再改。少发的单子会退回热线，只让客户重新确认变动的行。</div>
+          <div className="hint hi" style={{ marginTop: 8 }}>不用每盒拆：红色「必抽检」的行必须抽 2–3 盒并选结果，黄色「建议」的行最好也抽。<Assumed>必抽检现在只在这个界面上拦，后台没有硬拦；三个门槛（100 片 / 单价 5,000 / 一行 50 万）点「复检 + 打包」标题旁的 ⚙ 改。</Assumed>「实点数」和该有的不一样 → 在上面当场处理（放回 / 补上 / 少发）；最终打包数系统算，出库就按它，不能再改。少发的单子会退回热线，只让客户重新确认变动的行。</div>
         </div>
       ) : deal.reviewer_name && (
         <div className="card-b row" style={{ borderTop: '1px solid var(--line-2)', gap: 16 }}>
@@ -705,7 +705,7 @@ export function SoPanel({ deal, lines, catalog, categories, act, role, events, o
               await act('已追加并预占；客户需要重新确认', `select app.add_lines_before_ship($1,$2)`, [deal.id,
                 JSON.stringify(fin.lines.map((l) => ({ product_id: l.product.id, qty_req: N(l.qty_req), stock_item_id: l.stock_item_id || null })))]).then(() => setAdding(null), () => {});
             }}>追加并预占</button></>}>
-          <p className="hint">客户临时加货：直接挂在原单上，立即预占库存。已确认或已打包的单会回到「待客户确认」，新加的货确认后要重新复检打包。</p>
+          <p className="hint hi">客户临时加货：直接挂在原单上，立即预占库存。已确认或已打包的单会回到「待客户确认」，新加的货确认后要重新复检打包。</p>
           <LineEntry id="deal-add" catalog={catalog} categories={categories} tier={deal.tier} lines={adding} setLines={setAdding} showPrice={price} currency={cur} />
         </Modal>
       )}
@@ -729,7 +729,7 @@ function UnlockModal({ line, onClose, onOk }) {
     <Modal title={`解锁修改：${line.model} ${line.category}`} risk="red" onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!r?.trim()} onClick={() => onOk(r)}>解锁</button></>}>
       <div className="stack">
-        <div className="hint">改完自动锁回，并记录「谁、何时、从多少改成多少、原因」。「客户不要了」= 数量改为 0，预占释放。已确认的单改完要客户重新确认。</div>
+        <div className="hint hi">改完自动锁回，并记录「谁、何时、从多少改成多少、原因」。「客户不要了」= 数量改为 0，预占释放。已确认的单改完要客户重新确认。</div>
         <OptNote optKey="note_unlock" title="解锁改数量的原因" options={NOTE_OPTIONS.unlock} value={r} onChange={setR} placeholder="其他原因（必填）" />
       </div>
     </Modal>
@@ -904,7 +904,7 @@ function ShipForm({ deal, lines, shipments, act }) {
   return (
     <div className="card">
       <div className="card-h"><h2>出库单 {shippedBefore > 0 && <span className="pill amber">第 {shipments.filter((s) => !s.voided_at).length + 1} 批</span>}</h2>
-        <span className="hint">司机真正把货拉走时再点「确认出库」；只叫了车、约了明天的先别登记</span></div>
+        <span className="hint hi">司机真正把货拉走时再点「确认出库」；只叫了车、约了明天的先别登记</span></div>
       <div className="card-b stack">
         {/* 352 (Frank 11-17): 出库表单分三块 —— ① 发货 ② 时间与收货 ③ 运费; 「这次发多少」和明细在下面 */}
         <div className="fgroups">
@@ -964,7 +964,7 @@ function ShipForm({ deal, lines, shipments, act }) {
             <div className="ship-sum">本次发 <b>{qty(thisTime)}</b> 件 · 订单共 <b>{qty(total)}</b> 件 · 剩 <b>{qty(total - shippedBefore - thisTime)}</b> 件下次发</div>
             <div>{optName('ship_methods', method, SHIP_METHODS)} · {phone} · {addr} · {date} {time}</div>
             {summary.same && <div className="lock">⚠ 和上一批（{prev.out_no}）的{prev.contact_phone === phone.trim() ? '司机电话' : '凭证图片'}相同，确认是另一辆车 / 另一次发货？</div>}
-            <div className="hint">出库后客户总账立即增加；如果客户有预付款，会自动抵扣这一单。</div>
+            <div className="hint hi">出库后客户总账立即增加；如果客户有预付款，会自动抵扣这一单。</div>
           </div>
         </Modal>
       )}
@@ -1032,7 +1032,7 @@ function ShipmentsCard({ deal, lines, shipments, act, role }) {
       <div className="card-h"><h2>出库记录</h2></div>
       {justVoided && <div className="card-b lock">已撤销出库。如果已经把这笔的 Balance 发给客户，请到「签收 · 对账」重新复制一张发过去。</div>}
       <Grid id="deal-shipments" slimTools table="shipments" columns={cols} rows={shipments} rowClass={(s) => (s.voided_at ? 'voided' : '')} />
-      <div className="card-b hint">发货文件：「BL」点开预览、预览里打印（一次两张：仓库联留底、客户联给客户签字），「海关文件」同样先预览再打印（上传的固定 PDF，在「发货文件」标题旁 ⚙ 或「规则参数 → 系统」里换）；大单（金额或件数到规则参数里的阈值）会提示建议打印，小单不强制。客户签字后拍照挂上就是发货证明。「发货失败 / 退回」只用于货没到客户手上（Yango 去不了、改期、我方隔天发）：货回原仓位并重新预占、应收冲回、订单回到待出库，作废的出库单留痕。客户签收后只能走退货。金蝶写入暂未接入。</div>
+      <div className="card-b hint hi">发货文件：「BL」点开预览、预览里打印（一次两张：仓库联留底、客户联给客户签字），「海关文件」同样先预览再打印（上传的固定 PDF，在「发货文件」标题旁 ⚙ 或「规则参数 → 系统」里换）；大单（金额或件数到规则参数里的阈值）会提示建议打印，小单不强制。客户签字后拍照挂上就是发货证明。「发货失败 / 退回」只用于货没到客户手上（Yango 去不了、改期、我方隔天发）：货回原仓位并重新预占、应收冲回、订单回到待出库，作废的出库单留痕。客户签收后只能走退货。金蝶写入暂未接入。</div>
       {voiding && <VoidModal s={voiding} onClose={() => setVoiding(null)} onOk={(r) => act(`${voiding.out_no} 已撤销，货已回库并重新预占`, `select app.void_shipment($1,$2)`, [voiding.id, r]).then(() => { setVoiding(null); setJustVoided(true); }, () => {})} />}
     </div>
   );
@@ -1043,7 +1043,7 @@ function VoidModal({ s, onClose, onOk }) {
     <Modal title={`发货失败 / 退回：${s.out_no}`} risk="red" onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn danger" disabled={!r?.trim()} onClick={() => onOk(r)}>确认撤销这次出库</button></>}>
       <div className="stack">
-        <div className="hint">不是客户退货：货没离开我们的控制，不进待检仓、不需要中方审批。撤销后重新约日期再发。</div>
+        <div className="hint hi">不是客户退货：货没离开我们的控制，不进待检仓、不需要中方审批。撤销后重新约日期再发。</div>
         <OptNote optKey="note_void_ship" title="撤销出库的原因" options={NOTE_OPTIONS.void_ship} value={r} onChange={setR} placeholder="其他原因（必填）" />
         <ImpactFor dealId={s.deal_id} delta={-N(s.amount)} note={`撤销出库 −${money(N(s.amount))}`} />
       </div>
@@ -1076,7 +1076,7 @@ export function PayPanel({ deal, receipts, shipments, act, role }) {
           <div><div className="k">实收（冲到本单）</div><BigNum size={22}>{money(deal.allocated_amount, cur)} <small>{cur}</small></BigNum>{N(deal.disc_credit) !== 0 && <div className="small muted">收货差异扣减 {money(deal.disc_credit, cur)}</div>}{N(deal.writeoff_amount) - N(deal.disc_credit) > 0 && <div className="small muted">另抹零 / 核销 {money(N(deal.writeoff_amount) - N(deal.disc_credit), cur)}</div>}</div>
           <div><div className="k">本单待付</div><BigNum size={26} style={{ color: N(deal.due) > 0 ? 'var(--red)' : 'var(--green)' }}>{N(deal.due) > 0 ? <>{money(deal.due, cur)} <small>{cur}</small></> : '已结清 ✓'}</BigNum></div>
         </div>
-        {!shipments.some((s) => !s.voided_at) && <div className="card-b hint">还没出库：客户总账只在出库后增加。现在收的钱会记为预付，出库时自动抵扣。</div>}
+        {!shipments.some((s) => !s.voided_at) && <div className="card-b hint hi">还没出库：客户总账只在出库后增加。现在收的钱会记为预付，出库时自动抵扣。</div>}
         {receipts.length > 0 && <Grid id="deal-receipts" slimTools columns={[
           { key: 'seq', label: '第几笔', w: 70, sortable: false, render: (r) => `第 ${receipts.indexOf(r) + 1} 笔` },
           { key: 'rcv_no', label: '收款单号', w: 140, render: (r) => <DocNo kind="receipt" id={r.id} no={r.rcv_no} /> },
@@ -1089,7 +1089,7 @@ export function PayPanel({ deal, receipts, shipments, act, role }) {
           { key: 'left', label: '冲完还欠', w: 120, sortable: false, render: (r) => { const i = receipts.indexOf(r); const paid = receipts.slice(0, i + 1).reduce((a, x) => a + N(x.amount), 0); const left = rec - N(deal.writeoff_amount) - paid; return left > 0 ? money(left, cur) : <span className="green-t2">结清 ✓</span>; } },
           { key: 'proof', label: '凭证', w: 80, sortable: false, filterable: false, render: (r) => (r.proof_path ? <Thumb src={r.proof_path} size={34} label={`${r.rcv_no} 收款凭证`} /> : r.from_prepaid ? <span className="pill gray" title="这是以前收的预付款，当时那笔收款没传凭证">原收款无凭证</span> : <span className="pill red">缺凭证</span>) },
         ]} rows={receipts} rowKey={(r) => r.rcv_no + r.at} selectable={can(role, 'receipt') ? { selected: pick, onChange: setPick } : undefined} />}
-        {receipts.length > 0 && <div className="card-b hint" style={{ borderTop: '1px solid var(--line-2)' }}>钱到没到账不在这里确认：统一到「资金账户 → 待核对到账」核对，避免出错。</div>}
+        {receipts.length > 0 && <div className="card-b hint hi" style={{ borderTop: '1px solid var(--line-2)' }}>钱到没到账不在这里确认：统一到「资金账户 → 待核对到账」核对，避免出错。</div>}
         {voidRc && <VoidReceiptModal rc={voidRc} onClose={() => { setVoidRc(null); setPick(new Set()); }} />}
       </div>
       {can(role, 'receipt') && N(deal.due) > 0 && (
@@ -1119,7 +1119,7 @@ function SplitModal({ deal, lines, act, onClose }) {
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" />{why && <span className="why">{why}</span>}
         <button type="button" className="btn primary" disabled={!!why} onClick={() => act(`已拆成两张单：${moved.length} 个型号（共 ${qty(moved.reduce((a, l) => a + L(l), 0))} 片）以后发`, `select app.split_deal_qty($1,$2,$3,$4)`, [deal.id, JSON.stringify(moved.map((l) => ({ line_id: l.id, qty: L(l) }))), date, note.trim() || null]).then(onClose).catch(() => {})}>拆成两张单</button></>}>
       <div className="stack" style={{ minHeight: 440 }}>
-        <div className="hint">每个型号填「以后发几片」：填的那部分搬到一张新单（新单号），到你选的那天再下推找货；剩下的留在这张单，现在就可以下推。两张单各出各的销售单、各自签收。拆出去的价格锁在现在这个价，以后只有中方能改。以后不要了，那张新单可以作废（要选原因，记进客户档案的「下单诚意」）。</div>
+        <div className="hint hi">每个型号填「以后发几片」：填的那部分搬到一张新单（新单号），到你选的那天再下推找货；剩下的留在这张单，现在就可以下推。两张单各出各的销售单、各自签收。拆出去的价格锁在现在这个价，以后只有中方能改。以后不要了，那张新单可以作废（要选原因，记进客户档案的「下单诚意」）。</div>
         <FRow label="以后哪天发" req><DatePicker value={date || null} onChange={setDate} label={date ? '' : '选日期'} /></FRow>
         <div className="split-list">{lines.map((l) => { const q = L(l); const all = q >= N(l.qty_req); return (
           <div key={l.id} className={`split-row ${q > 0 ? 'on' : ''}`}>
@@ -1155,7 +1155,7 @@ function TierGate({ deal, info, act, role }) {
       <div className="card-h"><h2>联系客户确认</h2><span className="pill amber">草稿 · 等中方定档位</span></div>
       <div className="card-b two">{info}
         <div className="panel stack">
-          <div className="hint">这个客户的档位中方还没确认，报价现在按<b>最贵档（Repair）</b>显示，<b>先不要发给客户</b>。中方定了档位，价格会自动重算，才能联系客户确认。超过 7 天没人动的草稿会自动作废（可恢复）。</div>
+          <div className="hint hi">这个客户的档位中方还没确认，报价现在按<b>最贵档（Repair）</b>显示，<b>先不要发给客户</b>。中方定了档位，价格会自动重算，才能联系客户确认。超过 7 天没人动的草稿会自动作废（可恢复）。</div>
           {role === 'admin' ? (<>
             <FRow label="定档位" req><Choice value={tier} onChange={(k) => setTier(k)} options={Object.entries(TIERS)} renderOpt={tierOpt} /></FRow>
             <FRow label="备注"><input className="in" style={{ width: '100%', maxWidth: 420 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如 看了店铺照片，按零售店" /></FRow>
@@ -1183,7 +1183,7 @@ function BadDebtModal({ deal, onClose }) {
     <Modal title={`坏账核销：${deal.biz_no}`} risk="red" onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" />{!ok && <span className="why">{!reason.trim() ? '写原因' : !proof ? '传凭证' : `金额 1 – ${money(deal.due, deal.currency)}`}</span>}<button type="button" className="btn primary" disabled={!ok} onClick={() => submitDecision(role, org, 'writeoff', `核销坏账：${deal.customer_name} ${deal.biz_no} ${money(amt, deal.currency)}`, { 客户: deal.customer_name, 订单: deal.biz_no, 金额: `${money(amt, deal.currency)} ${deal.currency}`, 还欠: `${money(deal.due, deal.currency)} ${deal.currency}`, 原因: reason }, { deal: deal.id, amount: N(amt), reason, proof: proof || null }, toast, `已核销坏账 ${money(amt, deal.currency)}`).then(() => { refresh(); onClose(); }, (e) => toast(friendlyError(e), 'err'))}>确认核销</button></>}>
       <div className="stack">
-        <div className="hint">确认这笔钱收不回来才核销。核销后客户总账减少，但记录永久保留（谁、什么时候、多少、为什么），以后客户又付了照常登记收款。</div>
+        <div className="hint hi">确认这笔钱收不回来才核销。核销后客户总账减少，但记录永久保留（谁、什么时候、多少、为什么），以后客户又付了照常登记收款。</div>
         <FRow label="核销金额" req><MoneyIn className="in" inputMode="decimal" style={{ width: 150 }} value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ''))} /><span className="small muted">{deal.currency}，本单还欠 {money(deal.due, deal.currency)}</span></FRow>
         <FRow label="原因" req><input className="in" style={{ width: '100%', maxWidth: 420 }} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="例如 客户跑路、店已关" /></FRow>
         <FRow label="凭证" req><div className="proofbox-wrap" style={{ flex: 1 }}><PhotoInput value={proof} onChange={setProof} label="聊天记录 / 照片" camera={false} /></div></FRow>
@@ -1197,7 +1197,7 @@ function WriteOffModal({ deal, act, onClose }) {
   return (
     <Modal title={`抹零：${deal.biz_no}`} risk="red" onClose={onClose}
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!r?.trim()} onClick={() => act('已抹零，本单结清', `select app.write_off($1,$2,$3)`, [deal.id, N(deal.due), r]).then(onClose, () => {})}>确认抹零 {money(deal.due, deal.currency)} {deal.currency}</button></>}>
-      <div className="stack"><div className="hint">只限尾差（≤ 100 XOF）；会记入客户流水，客户对账看得到。</div><OptNote optKey="note_writeoff" title="抹零原因" options={NOTE_OPTIONS.writeoff} value={r} onChange={setR} /><ImpactFor dealId={deal.id} delta={-N(deal.due)} note={`抹零 −${money(deal.due, deal.currency)}`} /></div>
+      <div className="stack"><div className="hint hi">只限尾差（≤ 100 XOF）；会记入客户流水，客户对账看得到。</div><OptNote optKey="note_writeoff" title="抹零原因" options={NOTE_OPTIONS.writeoff} value={r} onChange={setR} /><ImpactFor dealId={deal.id} delta={-N(deal.due)} note={`抹零 −${money(deal.due, deal.currency)}`} /></div>
     </Modal>
   );
 }
@@ -1346,7 +1346,7 @@ function ReturnRecon({ r, deal, act, role }) {
       <div style={{ marginTop: 10 }}>
         {doneRecon ? (
           <div className="row" style={{ gap: 10 }}>{r.reconciled_proof ? <Thumb src={r.reconciled_proof} size={48} label={`${r.rt_no} 客户对账凭证`} /> : <span className="small muted">（旧单，没有凭证）</span>}<Pill tone="green">客户已确认 {dt(r.reconciled_at)}</Pill></div>
-        ) : !canRecon ? <div className="hint">这张原则上不认，先等中方定；中方认了再跟客户对账。</div>
+        ) : !canRecon ? <div className="hint hi">这张原则上不认，先等中方定；中方认了再跟客户对账。</div>
           : (can(role, 'mark_received') || can(role, 'receipt')) ? (
             <div className="row" style={{ gap: 10, alignItems: 'flex-end', flexWrap: 'wrap' }}>
               <div className="field req"><label>客户确认凭证（通话截图 / WhatsApp 截图）</label><PhotoInput value={reconProof} onChange={setReconProof} label="放客户确认截图" /></div>
@@ -1356,7 +1356,7 @@ function ReturnRecon({ r, deal, act, role }) {
                 title={!reconProof ? '先放客户确认凭证' : ''}
                 onClick={() => act(approved ? '退货对账完成' : '已跟客户对清，等中方确认', `select app.return_reconciled($1,$2)`, [r.id, reconProof]).then(() => setReconProof(''), () => {})}>对账完成 ✓</button>
             </div>
-          ) : <div className="hint">等热线 / 主管放客户对账凭证并点对账完成。</div>}
+          ) : <div className="hint hi">等热线 / 主管放客户对账凭证并点对账完成。</div>}
         {canRecon && <div className={late1 ? 'why' : 'hint'} style={{ marginTop: 6 }}><b>{late1 ? '已经超过当天：这位客户现在出不了货，对清就放开（中方可放行）。' : '退货必须收到当天跟客户对清、留凭证。'}</b>{late1 ? '' : '过了当天没对完，这位客户出不了货，直到对清。'}</div>}
       </div>
     </div>));
@@ -1443,7 +1443,7 @@ function DocsBlock({ deal, lines, role }) {
             <BlActions shipment={pseudo} deal={deal} lines={lines} pending />
           </div>
         ) : <div className="hint">{deal.status === 'shipped' ? '全部出库完。每批的 BL / 海关文件在下面出库记录里可以重打。' : '复检打包完成后，这里出 BL ×2 和海关文件。'}</div>}
-        <div className="hint">「BL」点开预览再打印，一次两张 = 一张仓库备案、一张客户签字（客户签字那张拍照回传，在「签收 · 对账」步挂上）；「海关文件」= 上传的固定 PDF（标题旁 ⚙ 换）。大单（金额或件数到规则参数里的阈值）会提示建议打印，小单不强制。</div>
+        <div className="hint hi">「BL」点开预览再打印，一次两张 = 一张仓库备案、一张客户签字（客户签字那张拍照回传，在「签收 · 对账」步挂上）；「海关文件」= 上传的固定 PDF（标题旁 ⚙ 换）。大单（金额或件数到规则参数里的阈值）会提示建议打印，小单不强制。</div>
       </div>
     </div>
   );
@@ -1592,9 +1592,9 @@ function DiscDecide({ x, s, deal, act, onClose }) {
           <input className="in" style={{ width: '100%', maxWidth: 460 }} value={fault} onChange={(e) => setFault(e.target.value)} placeholder="写清楚是哪个环节、谁" />
           <div className="small muted">规矩：只要发错（少发 / 多发 / 发错型号），默认记复检人的责任。要算到别处，在下面「说明」里写清理由。</div></div></FRow>
         <FRow label="货现在在哪" req><OptChoice optKey="disc_where" title="货在哪" fixed value={where} onChange={(k) => setWhere(k)} options={Object.entries(DISC_WHERE)} /></FRow>
-        {where === 'in_warehouse' && decision !== 'reject' && N(x.amount) > 0 && <div className="hint">选「还在仓库」：系统会把少发的数量加回库存。</div>}
+        {where === 'in_warehouse' && decision !== 'reject' && N(x.amount) > 0 && <div className="hint hi">选「还在仓库」：系统会把少发的数量加回库存。</div>}
         {decision === 'reject' && <div className="chips">{RETURN_REJECT.map((v) => <button type="button" key={v} className={`chip ${note === v ? 'on' : ''}`} onClick={() => setNote(v)}>{v}</button>)}</div>}
-        {x.late && <div className="hint">签收超过 24 小时才反馈，原则上不认；要认必须在「说明」里写破例原因。</div>}
+        {x.late && <div className="hint hi">签收超过 24 小时才反馈，原则上不认；要认必须在「说明」里写破例原因。</div>}
         <FRow label="说明" req={decision === 'reject' || (other && decision !== 'reject') || (x.late && decision && decision !== 'reject')}><input className="in" style={{ width: '100%', maxWidth: 460 }} value={note} onChange={(e) => setNote(e.target.value)} placeholder={decision === 'reject' ? '不认必须写原因' : other ? '为什么不算复检人的责任' : '补充说明（会记进操作记录）'} /></FRow>
       </div>
     </Modal>

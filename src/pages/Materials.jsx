@@ -78,7 +78,7 @@ export default function Materials() {
             <button type="button" className="btn sm primary" disabled={!sel.size} onClick={() => setRename({ to: groups[0]?.model || '', reason: NOTE_OPTIONS.rename[0] })}>✎ 统一改名 / 合并（{sel.size}）</button>
             <button type="button" className="btn sm" disabled={!sel.size} onClick={() => setBrand(guessBrand(chosen[0]?.model) || 'SAMSUNG')}>设品牌</button>
           </>} />
-        <div className="card-b hint">品牌单独一列，型号名称保留品牌前缀（SS A05 / ITEL A05 不会撞）；搜索时直接输 A05 两个都出来，输 SS A05 只出三星。未建档需求里写法不同的同一型号（SSA05S / SS A05S）改成同一个名字就合并成一条，备货统计才准。</div>
+        <div className="card-b hint hi">品牌单独一列，型号名称保留品牌前缀（SS A05 / ITEL A05 不会撞）；搜索时直接输 A05 两个都出来，输 SS A05 只出三星。未建档需求里写法不同的同一型号（SSA05S / SS A05S）改成同一个名字就合并成一条，备货统计才准。</div>
       </div>
       {rename && (
         <Modal title="统一改名 / 合并" onClose={() => setRename(null)}
@@ -88,7 +88,7 @@ export default function Materials() {
             <div className="field"><label>将改动</label>
               <ul className="preview-list">{groups.map((g) => <li key={g.key}><Pill tone={g.src === 'product' ? 'blue' : 'amber'}>{g.category}</Pill> <s>{g.model}</s> → <b>{norm(rename.to) || '…'}</b>{norm(g.model) === norm(rename.to) && <span className="muted small">（不变）</span>}</li>)}</ul></div>
             <div className="field req"><label>原因</label><OptNote optKey="note_rename" title="改名原因" options={NOTE_OPTIONS.rename} value={rename.reason} onChange={(v) => setRename({ ...rename, reason: v })} /></div>
-            <div className="hint">同一种类下已经有目标名称的「物料」不能直接合并（编码不同），系统会拦下；未建档需求可以合并。每次改名都留记录。</div>
+            <div className="hint hi">同一种类下已经有目标名称的「物料」不能直接合并（编码不同），系统会拦下；未建档需求可以合并。每次改名都留记录。</div>
           </div>
         </Modal>
       )}
@@ -118,7 +118,7 @@ function CategoryManager({ onClose }) {
   return (
     <Modal wide title="种类管理（只中方）" onClose={onClose} footer={<button type="button" className="btn" onClick={onClose}>关闭</button>}>
       <div className="stack">
-        <div className="hint">种类跟着物料表走：导入物料时出现新种类会自动加上；一个种类下面没有物料了，就不会出现在选货的种类条里。名字写错了在这里改；两个种类其实是一样的就「合并到」另一个（物料和补录需求一起搬过去）；空种类可以删。</div>
+        <div className="hint hi">种类跟着物料表走：导入物料时出现新种类会自动加上；一个种类下面没有物料了，就不会出现在选货的种类条里。名字写错了在这里改；两个种类其实是一样的就「合并到」另一个（物料和补录需求一起搬过去）；空种类可以删。</div>
         <CatGrid data={data || []} run={run} />
       </div>
     </Modal>

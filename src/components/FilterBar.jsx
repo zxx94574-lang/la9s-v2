@@ -43,14 +43,14 @@ export function Schemes({ table, current, onApply }) {
       <button type="button" className="chip" onClick={() => setOpen(!open)}>☆ 筛选方案{list.length ? `（${list.length}）` : ''} ▾</button>
       {open && (
         <div className="menu fpick-menu" style={{ width: 300 }}>
-          {!list.length && <div className="hint" style={{ padding: 8 }}>还没有方案。先把上面的筛选条件选好，再点下面「把现在的筛选存成方案」。</div>}
+          {!list.length && <div className="hint hi" style={{ padding: 8 }}>还没有方案。先把上面的筛选条件选好，再点下面「把现在的筛选存成方案」。</div>}
           <div className="fpick-list">{list.map((s, i) => (
             <div key={i} className="row" style={{ gap: 4 }}>
               <button type="button" className="mi grow" onClick={() => { onApply(s.f); setOpen(false); toast(`已套用「${s.name}」`); }}><span>{s.name}</span></button>
               {admin && <button type="button" className="btn sm ghost" title="改名" onClick={() => setEdit({ i, name: s.name })}>✎</button>}
               {admin && <button type="button" className="btn sm ghost" title="删除" onClick={() => save(list.filter((_, j) => j !== i), `已删除「${s.name}」`)}>🗑</button>}
             </div>))}</div>
-          {admin ? <button type="button" className="btn sm primary" onClick={() => setEdit({ i: -1, name: '' })}>＋ 把现在的筛选存成方案</button> : <div className="hint" style={{ padding: 6 }}>新建 / 改名 / 删除方案由中方操作</div>}
+          {admin ? <button type="button" className="btn sm primary" onClick={() => setEdit({ i: -1, name: '' })}>＋ 把现在的筛选存成方案</button> : <div className="hint hi" style={{ padding: 6 }}>新建 / 改名 / 删除方案由中方操作</div>}
         </div>)}
       {edit && (
         <Modal title={edit.i < 0 ? '存成筛选方案' : '方案改名'} onClose={() => setEdit(null)}
@@ -58,7 +58,7 @@ export function Schemes({ table, current, onApply }) {
             onClick={() => { const next = edit.i < 0 ? [...list, { name: edit.name.trim(), f: current }] : list.map((s, j) => (j === edit.i ? { ...s, name: edit.name.trim() } : s)); save(next, edit.i < 0 ? `已存成方案「${edit.name.trim()}」` : '已改名'); setEdit(null); setOpen(false); }}>保存</button></>}>
           <div className="stack">
             <div className="field req"><label>方案名字</label><input className="in" autoFocus value={edit.name} onChange={(e) => setEdit({ ...edit, name: e.target.value })} placeholder="例如 查看单机型销量以及销售额" /></div>
-            {edit.i < 0 && <div className="hint">存的是现在选好的筛选条件；没选的项保持空白，套用后可以自己再填。时间段存的是「本月」这种说法，下个月点它自动就是下个月。</div>}
+            {edit.i < 0 && <div className="hint hi">存的是现在选好的筛选条件；没选的项保持空白，套用后可以自己再填。时间段存的是「本月」这种说法，下个月点它自动就是下个月。</div>}
           </div>
         </Modal>)}
     </span>

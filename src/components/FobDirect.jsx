@@ -29,7 +29,7 @@ export function DirectFields({ d, setD, tried }) {
       <div className="field"><label>收款人电话</label><input className="in" value={d.receiver_phone} onChange={set('receiver_phone')} /></div>
       <div className="field" style={{ gridColumn: '1 / -1' }}><label>联系人 / 电话</label><input className="in" value={d.contact} onChange={set('contact')} /></div>
     </div>
-    <div className="hint">这笔钱不进科特的任何账户。登记后先挂「待到账」，国内确认到账才冲这张单的订金 / 尾款。电话只在内部对账表里，不上给客户的单据。</div>
+    <div className="hint hi">这笔钱不进科特的任何账户。登记后先挂「待到账」，国内确认到账才冲这张单的订金 / 尾款。电话只在内部对账表里，不上给客户的单据。</div>
   </>);
 }
 export const rememberDirect = (d) => { try { localStorage.setItem(LAST, JSON.stringify({ region: d.region, contact: d.contact, receiver: d.receiver, receiver_phone: d.receiver_phone })); } catch { /* 记不住不要紧 */ } };
@@ -87,7 +87,7 @@ function DirectAct({ m, onClose, done }) {
         <div className="small">{r.fob_no} · {r.customer} · 付款人 {r.payer} · <b>{money(r.amount_cny, 'CNY')} CNY</b> · {dDate(r.on_date)}{r.receiver ? ` · 收款人 ${r.receiver}` : ''}</div>
         {m.t === 'arr' && fx && <div className="field req"><label>这张单是 {r.fob_currency}，这笔人民币折成多少 {r.fob_currency}</label><MoneyIn className="in" inputMode="decimal" value={applied} onChange={(e) => setApplied(e.target.value.replace(/[^\d.]/g, ''))} /></div>}
         <div className={`field ${m.t === 'void' ? 'req' : ''}`}><label>{m.t === 'void' ? '为什么作废' : '说明（可不填）'}</label><input className="in" value={note} onChange={(e) => setNote(e.target.value)} /></div>
-        {m.t === 'arr' && <div className="hint">确认后这张 FOB 单的「已收」加上这一笔，订金 / 尾款跟着减。</div>}
+        {m.t === 'arr' && <div className="hint hi">确认后这张 FOB 单的「已收」加上这一笔，订金 / 尾款跟着减。</div>}
       </div>
     </Modal>);
 }

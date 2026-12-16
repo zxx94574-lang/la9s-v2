@@ -70,7 +70,7 @@ export function AnomalyHub() {
       </>}
       {tab === 'hist' && <div className="card-b">
         <Grid id="anomaly-hist" rows={hist || []} rowKey={(a) => a.id} empty={hist ? '这段时间没有处理过的异常' : '加载中…'} maxHeight={420}
-          tools={<><DatePicker value={from} onChange={setFrom} label="从" /><DatePicker value={to} onChange={setTo} label="到" /><span className="hint">按处理时间；可以筛选、分组、导出。记录不能改、不能删。</span></>}
+          tools={<><DatePicker value={from} onChange={setFrom} label="从" /><DatePicker value={to} onChange={setTo} label="到" /><span className="hint hi">按处理时间；可以筛选、分组、导出。记录不能改、不能删。</span></>}
           columns={[
             { key: 'type', label: '类型', w: 80, value: (a) => ANOM[a.kind]?.[0] || a.kind, render: (a) => <span className={`pill ${ANOM[a.kind]?.[1] || 'gray'}`}>{ANOM[a.kind]?.[0] || a.kind}</span> },
             { key: 'ref', label: '哪张单 / 谁', w: 150, value: (a) => a.ref_label, render: (a) => <Ref a={a} /> },

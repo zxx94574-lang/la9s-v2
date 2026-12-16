@@ -47,7 +47,7 @@ export function AccountPanel({ customer }) {
           <span className="grow" /><button type="button" className="btn sm" onClick={() => run('已确认', `select app.account_ack($1)`, [e.id])}>知道了</button></div>))}
       {acc && ev.length > 0 && <details className="small"><summary>账号记录（{ev.length}）</summary>
         <ul className="plain">{ev.map((e) => <li key={e.id}>{dt(e.at)} · {EV[e.kind] || e.kind}{e.note ? ` · ${e.note}` : ''}</li>)}</ul></details>}
-      {!acc && <div className="hint small">没开账号 = 这个客户只能像游客一样看「有货 / 少量 / 可预订」，看不到片数和价格。开账号要先定好他能看什么、写清为什么给他开。</div>}
+      {!acc && <div className="hint small hi">没开账号 = 这个客户只能像游客一样看「有货 / 少量 / 可预订」，看不到片数和价格。开账号要先定好他能看什么、写清为什么给他开。</div>}
       {acc && <PortalPerms c={customer} />}
       {pw && (
         <Modal title="临时密码（只显示这一次）" onClose={() => setPw(null)}
@@ -55,7 +55,7 @@ export function AccountPanel({ customer }) {
             <button type="button" className="btn primary" onClick={async () => { await copyText(msg(pw)); toast('通知消息已复制，去 WhatsApp 发给客户'); }}>复制通知消息</button></>}>
           <div className="stack">
             <div className="pwbig mono">{pw}</div>
-            <div className="hint">关掉这个窗口就再也看不到了（系统只存加密后的密码）。客户忘了就再点「重置密码」。部署后可以直接用 WhatsApp 自动发给客户。</div>
+            <div className="hint hi">关掉这个窗口就再也看不到了（系统只存加密后的密码）。客户忘了就再点「重置密码」。部署后可以直接用 WhatsApp 自动发给客户。</div>
             <pre className="small" style={{ whiteSpace: 'pre-wrap', background: 'var(--gray-bg)', padding: 10, borderRadius: 8 }}>{msg(pw)}</pre>
           </div>
         </Modal>)}
@@ -65,7 +65,7 @@ export function AccountPanel({ customer }) {
           footer={<><button type="button" className="btn" onClick={() => setChg(false)}>取消</button>
             <button type="button" className="btn primary" disabled={!login.trim()} onClick={async () => { await run('账号已改', `select app.account_set_login($1,$2)`, [acc.id, login]); setChg(false); }}>保存</button></>}>
           <div className="field"><label>新账号（手机号或别的）</label><input className="in" value={login} onChange={(e) => setLogin(e.target.value)} /></div>
-          <div className="hint">换账号等于换人在用这个客户的账、看他的欠款，所以只有中方能换。密码不变。</div>
+          <div className="hint hi">换账号等于换人在用这个客户的账、看他的欠款，所以只有中方能换。密码不变。</div>
         </Modal>)}
     </div>
   );
@@ -105,8 +105,8 @@ function OpenAccount({ customer, onClose, onDone }) {
               {tip && <span className="small muted grow">{tip}</span>}</div>))}</div></div>
         <div className="field req"><label>为什么给他开</label>
           <input className="in" placeholder="例：S 档大客户，每周拿货；老板要自己看库存下单" value={why} onChange={(e) => setWhy(e.target.value)} />
-          <span className="hint">会记在账号记录里。<Assumed>开号条件现在只要求「三项权限逐项定 + 写原因」，系统不按档位自动拦。你要是想定成「只有 S / Wholesale 档才能开」这类硬条件，告诉我就加。</Assumed></span></div>
-        <div className="hint small">开通后系统给一个临时密码，只显示一次，发给客户；客户第一次登录要改成自己的密码。部署前这个账号只能在本浏览器里试登录。</div>
+          <span className="hint hi">会记在账号记录里。<Assumed>开号条件现在只要求「三项权限逐项定 + 写原因」，系统不按档位自动拦。你要是想定成「只有 S / Wholesale 档才能开」这类硬条件，告诉我就加。</Assumed></span></div>
+        <div className="hint small hi">开通后系统给一个临时密码，只显示一次，发给客户；客户第一次登录要改成自己的密码。部署前这个账号只能在本浏览器里试登录。</div>
       </div>
     </Modal>);
 }

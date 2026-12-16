@@ -93,7 +93,7 @@ export default function Replenish() {
             foot={(rs) => ({ code: `${rs.length} 个`, suggest: qty(rs.reduce((a, r) => a + N(r.suggest), 0)), short_qty: qty(rs.reduce((a, r) => a + N(r.short_qty), 0)), in_transit: qty(rs.reduce((a, r) => a + N(r.in_transit), 0)) })} />
         </>}
         {tab === 'po' && <Grid id="pos" table="purchase_orders" columns={poCols} rows={data.pos} rowActions={[{ label: '打开采购单（到货入库在里面）', run: (po) => openArchive({ kind: 'po', id: po.id }) }]} empty="没有在途的采购单（国内建单 / 导入箱单 / 金蝶采购订单导入后显示在这里）" />}
-        {tab === 'nocode' && <><div className="card-b hint" style={{ paddingTop: 0 }}>近 90 天客户要了、但我们没有编码的型号。要不要建编码进货由中方定。</div>
+        {tab === 'nocode' && <><div className="card-b hint hi" style={{ paddingTop: 0 }}>近 90 天客户要了、但我们没有编码的型号。要不要建编码进货由中方定。</div>
           <Grid id="nocode" columns={ncCols} rows={data.nocode} rowKey={(r) => r.category + r.model} empty="没有" /></>}
       </div>
       {recv && <ReceiveModal po={recv} onClose={() => setRecv(null)} />}

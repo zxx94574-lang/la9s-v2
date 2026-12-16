@@ -111,7 +111,7 @@ export default function PickTicks({ deal, lines, employees, role, act }) {
         <div className="field req" style={{ flex: '1 1 260px', minWidth: 0 }}><label>找货照片（货摆在地上拍）</label><PhotoInput value={photo} onChange={setPhoto} invalid={errs && !photo} label="拍找货照片" onDup={setDup} /></div>
         <button type="button" className="btn primary lg ticks-submit" onClick={submit}>提交（已找 {done} / 共 {real.length} 行）→</button>
       </div>}
-      <div className="hint" style={{ marginTop: 8 }}>库存已预占。按库位拿货，<b>只集中放一堆、不打包</b>（打包在复检那步）。提交以后销售订单自动生成，发给客户确认。<Assumed>没货的行（预占 0）不用打勾；找到 0 片也要点原因再打勾，这样每一行都有交代才能提交。</Assumed></div>
+      <div className="hint hi" style={{ marginTop: 8 }}>库存已预占。按库位拿货，<b>只集中放一堆、不打包</b>（打包在复检那步）。提交以后销售订单自动生成，发给客户确认。<Assumed>没货的行（预占 0）不用打勾；找到 0 片也要点原因再打勾，这样每一行都有交代才能提交。</Assumed></div>
       {numFor && <NumModal l={numFor} init={cur(numFor).qty} onClose={() => setNumFor(null)} onOk={(q) => { setQty(numFor, q); setNumFor(null); }} />}
     </div>);
 }

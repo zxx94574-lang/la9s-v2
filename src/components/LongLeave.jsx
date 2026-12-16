@@ -49,7 +49,7 @@ export function LongLeaveModal({ emp, onClose }) {
           <Choice value={f.paid ? 'y' : 'n'} onChange={(v) => setF({ ...f, paid: v === 'y' })} options={[['y', '带薪（照发）'], ['n', '不带薪']]} /></FRow>}
         <FRow label="从哪天到哪天" req><span className="row" style={{ gap: 8, flexWrap: 'wrap' }}><RangePicker value={[f.from, f.to || f.from]} onChange={([a, b]) => setF({ ...f, from: a, to: b })} />{days > 0 && <b>{days} 天</b>}
           <Info>点开日历，点第一天再点最后一天。到了最后一天第二天自动变回在职；提前回来或要延长，中方改结束日期。</Info></span></FRow>
-        {!admin && <div className="hint">带薪还是不带薪由中方批的时候定。</div>}
+        {!admin && <div className="hint hi">带薪还是不带薪由中方批的时候定。</div>}
         <FRow label="说明"><input className="in" value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="比如：预产期 1 月中" /></FRow>
         <FRow label="证明（可不传）"><PhotoInput value={f.proof} onChange={(v) => setF({ ...f, proof: v })} label="传证明" camera={false} /></FRow>
       </div>

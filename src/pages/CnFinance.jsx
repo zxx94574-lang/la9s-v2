@@ -81,7 +81,7 @@ function PayPo({ po, avgRate, onClose }) {
         </div>
         <div className="field"><label>备注</label><input className="in" value={v.note} onChange={(e) => set('note')(e.target.value)} /></div>
         <div className="field req"><label>凭证（银行回单 / 转账截图）</label><PhotoInput value={v.proof} onChange={set('proof')} /></div>
-        {v.kind === 'freight' && <div className="hint">运费记完：这张单所有运费合计 ÷ 总片数 = 每片运费（向上进 50），直接进这批货的到岸成本。</div>}
+        {v.kind === 'freight' && <div className="hint hi">运费记完：这张单所有运费合计 ÷ 总片数 = 每片运费（向上进 50），直接进这批货的到岸成本。</div>}
       </div>
     </Modal>);
 }

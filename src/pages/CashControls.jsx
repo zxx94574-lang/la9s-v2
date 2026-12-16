@@ -91,7 +91,7 @@ function VerifyPanel({ ctl }) {
   const { refresh, role, toast } = useApp();
   return (
     <div className="card-b stack">
-      <div className="hint">登记了、还没核对的收款：去 Wave / 银行 / 现金核对，钱确实到了就点「确认到账」；导入流水时金额对上的会自动确认。登记的人不能自己确认（中方除外）。</div>
+      <div className="hint hi">登记了、还没核对的收款：去 Wave / 银行 / 现金核对，钱确实到了就点「确认到账」；导入流水时金额对上的会自动确认。登记的人不能自己确认（中方除外）。</div>
       <Grid id="cash-verify" rows={ctl.pendingRcv} rowActions={can(role, 'receipt') ? [verifyRcvAction(role, toast, refresh)] : undefined} empty="没有待核对的收款 ✓" columns={[
         { key: 'rcv_no', label: '收款单号', w: 140, render: (r) => <DocNo kind="receipt" id={r.id} no={r.rcv_no} /> },
         { key: 'received_on', label: '日期', w: 100, render: (r) => dDate(r.received_on) },
@@ -111,7 +111,7 @@ function StaffHeld({ ctl, acc }) {
   const byEmp = Object.values(ctl.held.reduce((m, x) => { const k = x.employee_name || '—'; (m[k] ||= { name: k, total: 0, n: 0, max: 0 }); m[k].total += N(x.landed || x.amount); m[k].n += 1; m[k].max = Math.max(m[k].max, x.days); return m; }, {}));
   return (
     <div className="card-b stack">
-      <div className="hint">客户把现金给了员工：客户账已经冲掉，钱算员工欠公司。员工存进 Wave 转给公司（或当面交现金）后点「已交」，钱才进公司账户。</div>
+      <div className="hint hi">客户把现金给了员工：客户账已经冲掉，钱算员工欠公司。员工存进 Wave 转给公司（或当面交现金）后点「已交」，钱才进公司账户。</div>
       {byEmp.length > 0 && <div className="row" style={{ gap: 8, flexWrap: 'wrap' }}>{byEmp.map((e) => <span key={e.name} className={`pill ${e.max > 3 ? 'red' : 'amber'}`}>{e.name}：{e.n} 笔 · 共 {money(e.total)} · 最久 {e.max} 天</span>)}</div>}
       <Grid id="cash-held" rows={ctl.held} rowKey={(r) => r.receipt_id} rowActions={[{ label: '这笔已交给公司', run: (r) => setHand(r) }]} empty="没有员工代收没交的 ✓" columns={[
         { key: 'employee_name', label: '员工', w: 100 },
@@ -147,7 +147,7 @@ function ChecksPanel({ ctl }) {
   const { data: hist } = useData(() => call(role, `select c.*, a.name as account from app.cash_checks c join app.cash_accounts a on a.id = c.account_id where c.org_id = $1 order by c.on_date desc, c.created_at desc limit 60`, [org]).catch(() => []), [org, role, ctl]);
   return (
     <div className="card-b stack">
-      <div className="hint">每个账户把系统余额和实际余额（Wave / 银行 App 里的余额、现金实点）对一遍，差额写原因；现金盘点要拍照。记录永久保留。</div>
+      <div className="hint hi">每个账户把系统余额和实际余额（Wave / 银行 App 里的余额、现金实点）对一遍，差额写原因；现金盘点要拍照。记录永久保留。</div>
       <Grid id="cash-checks" rows={ctl.checks} rowKey={(a) => a.account_id} rowActions={[{ label: '记对账', run: (a) => setRec({ a, kind: 'recon' }) }, { label: '记盘点', tone: '', when: (a) => a.kind === 'cash', run: (a) => setRec({ a, kind: 'count' }) }]} columns={[
         { key: 'name', label: '账户', w: 130, render: (a) => <b>{a.name}</b> },
         { key: 'balance', label: '系统余额', w: 130, render: (a) => money(a.balance, a.currency) },
@@ -198,7 +198,7 @@ function TransitPanel({ ctl, acc }) {
   const arrived = async (m) => { try { await call(role, `select app.transfer_arrived($1)`, [m.id]); toast('已到账，在途清掉'); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
     <div className="card-b stack">
-      <div className="row between"><div className="hint">账户之间转钱：转出那边马上减，转入这边「到了」才加；中间这段叫在途。</div><button type="button" className="btn" onClick={() => setNw(true)}>＋ 账户互转</button></div>
+      <div className="row between"><div className="hint hi">账户之间转钱：转出那边马上减，转入这边「到了」才加；中间这段叫在途。</div><button type="button" className="btn" onClick={() => setNw(true)}>＋ 账户互转</button></div>
       <Grid id="cash-transit" rows={ctl.transit} rowActions={[{ label: '这笔钱到了', run: (m) => arrived(m) }]} empty="没有在途的转账 ✓" columns={[
         { key: 'on_date', label: '转出日期', w: 100, render: (m) => dDate(m.on_date) },
         { key: 'days', label: '几天了', w: 70, render: (m) => <span className={m.days > 2 ? 'red-t2' : ''}>{m.days} 天</span> },
@@ -247,7 +247,7 @@ function ClosePanel({ ctl, classes }) {
   const saveRules = async () => { try { await call(role, `select app.set_org_setting($1,'cash_rules',$2)`, [org, JSON.stringify({ count_every_days: N(rules.count_every_days), close_by_day: N(rules.close_by_day), recon_every_days: N(rules.recon_every_days) })]); toast('规则已保存'); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
     <div className="card-b stack">
-      <div className="hint">每月锁一次账：锁之前这个月的收款都要确认到账、员工代收都要交、每个账户月底要对上、到账要认领、转账不能在途。锁了以后那个月的收款 / 流水 / 出库不能再改，错了在当月做调整。</div>
+      <div className="hint hi">每月锁一次账：锁之前这个月的收款都要确认到账、员工代收都要交、每个账户月底要对上、到账要认领、转账不能在途。锁了以后那个月的收款 / 流水 / 出库不能再改，错了在当月做调整。</div>
       <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{months.map((m) => <button type="button" key={m} className={`chip ${sel === m ? 'on' : ''}`} onClick={() => setSel(m)}>{m.slice(0, 7)} {locked(m) ? '🔒' : ''}</button>)}</div>
       <div className="pd-sec">
         <div className="pd-h">{sel.slice(0, 7)} {locked(sel) ? <span className="pill green">已锁账 · {dt(locked(sel).locked_at)}</span> : <span className="pill amber">没锁</span>}</div>
@@ -294,7 +294,7 @@ export function RefundModal({ acc, customers, onClose }) {
   return (
     <Modal title="退款给客户" onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" />{!ok && <span className="why">{!cust ? '选客户' : !(N(amt) > 0) ? '填金额' : !reason.trim() ? '写原因' : '传凭证'}</span>}<button type="button" className="btn primary" disabled={!ok} onClick={go}>确认退款</button></>}>
       <div className="stack">
-        <div className="hint">客户多付了 / 预付不要了，把钱退回去。账户出一笔支出，客户总账加回这个数。</div>
+        <div className="hint hi">客户多付了 / 预付不要了，把钱退回去。账户出一笔支出，客户总账加回这个数。</div>
         <FRow label="客户" req><div style={{ flex: 1, minWidth: 0 }}><CustomerSelect customers={customers} value={cust} onChange={setCust} allowCreate={false} /></div></FRow>
         <FRow label="从哪个账户退" req><OptChoice optKey="cash_accounts" title="资金账户" data value={account} onChange={setAccount} options={acc.map((a) => [a.account_id, a.name])} /></FRow>
         <FRow label="金额" req><MoneyIn className="in" inputMode="decimal" style={{ width: 150 }} value={amt} onChange={(e) => setAmt(e.target.value.replace(/[^\d.]/g, ''))} /><span className="small muted">{A?.currency}</span></FRow>

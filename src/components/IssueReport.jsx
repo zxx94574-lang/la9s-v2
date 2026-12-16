@@ -43,7 +43,7 @@ export function IssueModal({ deal, step, onClose }) {
           <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>{(cats || ISSUE_CATS_DEFAULT).map((c) => <button type="button" key={c} className={`chip ${cat === c ? 'on' : ''}`} onClick={() => setCat(cat === c ? '' : c)}>{c}</button>)}</div></div>
         <div className="field"><label>出了什么问题 <span className="req">*</span></label><textarea className="in" rows={3} autoFocus value={text} onChange={(e) => setText(e.target.value)} placeholder="一两句说清楚：哪个型号 / 哪一步 / 差多少" /></div>
         <div className="field"><label>照片（可选）</label><PhotoInput value={photo} onChange={setPhoto} label="拍照 / 截图" /></div>
-        <div className="hint">上报后这张单照常往下走，不会卡住；中方处理完会在这里留回复。</div>
+        <div className="hint hi">上报后这张单照常往下走，不会卡住；中方处理完会在这里留回复。</div>
       </div>
     </Modal>
   );

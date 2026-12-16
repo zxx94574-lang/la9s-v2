@@ -329,7 +329,7 @@ function ReceiveModal({ po, boxes, onClose, onDone }) {
       footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" /><button type="button" className="btn primary" disabled={!photo || busy} onClick={go}>确认入库</button></>}>
       <div className="stack">
         <div className="hint">这次到了 {nBox} 箱：{byModel.map((m) => `${m.model} ${m.n.size} 箱 ${qty(m.pcs)} 片`).join('；')}。入库后这些数量变成即时库存，在途减少。</div>
-        {po.purpose === 'fob' ? <div className="hint"><Pill tone="amber">FOB</Pill> FOB 的货只进 FOB 仓，不进本地可售。</div>
+        {po.purpose === 'fob' ? <div className="hint hi"><Pill tone="amber">FOB</Pill> FOB 的货只进 FOB 仓，不进本地可售。</div>
           : <div className="field"><label>进哪个仓（货权）</label><div className="chips">{['LA', '9S'].map((w) => <button type="button" key={w} className={`chip ${wh === w ? 'on' : ''}`} onClick={() => setWh(w)}>{w} 仓</button>)}</div></div>}
         <div className="field"><label>备注</label><input className="in" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例：外箱有一个压坏，里面数量对" /></div>
         <div className="field req"><label>到货照片（箱子 / 入仓单，必传）</label><PhotoInput value={photo} onChange={setPhoto} label="到货照片" /></div>

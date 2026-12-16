@@ -533,7 +533,7 @@ function UnmetModal({ catalog, categories, onClose, onAdd, onUseProduct }) {
         {!exact && similar.length > 0 && <div className="lock">有相似型号，是不是这些？{similar.map((p) => <button type="button" key={p.id} className="btn sm" style={{ margin: '4px 4px 0 0' }} onClick={() => onUseProduct(p)}>{p.model}（{p.code}）</button>)}</div>}
         {!exact && otherCat.length > 0 && <div className="hint">提示：{M} 在其他种类有货：{otherCat.map((p) => p.category).join('、')}。客户要的种类没有，就记录在这里，用于备货。</div>}
         <div className="field"><label>③ 客户要的数量</label><MoneyIn className="in" inputMode="numeric" value={n} onChange={(e) => setN(e.target.value.replace(/\D/g, ''))} placeholder="0" style={{ maxWidth: 160 }} /></div>
-        <div className="hint">记录后：报价单上该行单价为 0，不会出货；这条需求自动进入「未满足需求」，作为备货申请的依据。</div>
+        <div className="hint hi">记录后：报价单上该行单价为 0，不会出货；这条需求自动进入「未满足需求」，作为备货申请的依据。</div>
       </div>
     </Modal>
   );
