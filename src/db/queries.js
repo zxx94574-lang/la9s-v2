@@ -3,7 +3,8 @@
 
 export const customers = `
 select c.id, c.code, c.temp_code, c.name, c.city, c.tier, c.status, c.phone, c.supply, c.market, c.zone, c.kind, c.shop_type, c.contact_name, c.block_on_debt,
-       c.tier_confirmed_at, c.taker_employee_id, c.device_limit, e.short_name as owner
+       c.tier_confirmed_at, c.taker_employee_id, c.device_limit, e.short_name as owner, c.kd_in_at,
+       (select f.code from app.customer_code_free f where f.from_customer = c.id and f.used_by is distinct from c.id order by f.freed_at desc limit 1) as old_code
 from app.customers c left join app.employees e on e.id = c.owner_employee_id
 where c.org_id = $1
 order by c.status, c.code nulls last, c.name`;
@@ -195,7 +196,7 @@ order by s.shipped_at desc`;
 export const receipts = `
 select r.id, r.rcv_no, r.received_on, r.amount, r.currency, r.account_currency, r.rate, r.converted, r.method, r.note, r.proof_path, r.voided_at, r.void_reason,
   r.verify_status, r.landed, r.fee, r.fee_bearer, r.payer, r.collector_employee_id, r.handed_at, r.created_by, ce.short_name as collector_name, ca.name as account_name,
-  c.id as customer_id, c.code as customer_code, c.name as customer_name, c.city,
+  c.id as customer_id, c.code as customer_code, c.kd_in_at, c.name as customer_name, c.city,
   o.unallocated,
   (select coalesce(jsonb_agg(jsonb_build_object('biz_no', d.biz_no, 'deal_id', d.id, 'amount', a.amount) order by a.at), '[]')
      from app.receipt_allocations a join app.deals d on d.id = a.deal_id where a.receipt_id = r.id) as allocations
@@ -499,7 +500,7 @@ from app.sop_docs d where d.org_id = $1 and d.active order by d.dept, d.title`;
 
 export const kdOutbox = `
 select k.id, k.shipment_id, k.status, k.remote_no, k.updated_at, k.saved_at, k.submitted_at, k.audited_at, sh.out_no, sh.shipped_at, sh.customer_received_at,
-  d.id as deal_id, d.biz_no, d.so_no, c.id as customer_id, c.code as customer_code, c.name as customer_name,
+  d.id as deal_id, d.biz_no, d.so_no, c.id as customer_id, c.code as customer_code, c.kd_in_at, c.name as customer_name,
   (select sum(sl.qty) from app.shipment_lines sl where sl.shipment_id = sh.id) as qty,
   (select sum(sl.amount) from app.shipment_lines sl where sl.shipment_id = sh.id) as amount
 from app.kingdee_outbox k join app.shipments sh on sh.id = k.shipment_id join app.deals d on d.id = sh.deal_id join app.customers c on c.id = d.customer_id

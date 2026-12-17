@@ -145,6 +145,22 @@ export default function Orders() {
       r.deals.add(l.deal_id); r.custs.add(d.customer_id); m.set(k, r); }
     return [...m.values()].map((r) => ({ ...r, deal_n: r.deals.size, cust_n: r.custs.size })).sort((a, b) => b.pcs - a.pcs);
   }, [rows, olines, gridShown, fcat]);
+  // 12-17 Frank：「按客户看」—— 上面日期 + 筛选范围里，每位客户几张单、要了多少片、出了多少片、销售额、还欠多少；中方多看毛利 / 毛利率。
+  // 销售员只看得到自己名下客户的单（账号范围，数据库定的），所以他看到的就是「我手底下客户」的总览。
+  const byCust = useMemo(() => {
+    const base = (gridShown?.rows || rows).filter((d) => d.kind !== 'opening' && d.status !== 'cancelled'); const m = new Map();
+    for (const d of base) {
+      const r = m.get(d.customer_id) || { id: d.customer_id, name: d.customer_name, code: d.customer_code, tier: d.tier, city: d.city, owner: d.owner_name || '', n: 0, req: 0, pcs: 0, amount: 0, due: 0, fx: 0, profit: 0, known: 0, miss: 0, last: '' };
+      r.n += 1; if (d.currency === 'XOF') r.due += Number(d.due || 0); else r.fx += 1;
+      if (String(d.created_at) > r.last) r.last = String(d.created_at);
+      const mg = margins[d.id]; if (mg) { r.profit += mg.profit; r.known += mg.revKnown; r.miss += mg.missingQty; }
+      m.set(d.customer_id, r);
+    }
+    const ok = new Map(base.map((d) => [d.id, d]));
+    for (const l of olines) { const d = ok.get(l.deal_id); if (!d) continue; const r = m.get(d.customer_id); const pcs = Number(l.qty_shipped) - Number(l.qty_returned);
+      r.req += Number(l.qty_req || 0); r.pcs += pcs; if (d.currency === 'XOF') r.amount += pcs * Number(l.unit_price || 0); }
+    return [...m.values()].map((r) => ({ ...r, pct: r.known ? r.profit / r.known * 100 : null })).sort((a, b) => b.amount - a.amount || b.n - a.n);
+  }, [rows, olines, gridShown, margins]);
   const counts = useMemo(() => { const c = { done: 0, unpaid: 0, active: 0, cancelled: 0, kdtodo: 0, opening: 0, all: 0 }; for (const d of data || []) { if (d.kind === 'opening') { c.opening += 1; continue; } c.all += 1; c[dealLight(d)] += 1; if (d.status !== 'cancelled' && (d.kind === 'opening' ? false : kdMap.get(d.id) === 'todo')) c.kdtodo += 1; } return c; }, [data, kdMap]);
   return (
     <>
@@ -173,7 +189,20 @@ export default function Orders() {
             <button type="button" key={k || 'all'} className={`chip ${light === k ? 'on' : ''}`} onClick={() => setLight(k)}>{k ? <Light v={k} /> : l} <b>{k ? counts[k] : counts.all}</b></button>))}
           {kdRole && <button type="button" className={`chip ${light === 'kdtodo' ? 'on' : ''}`} title="已经签收、还没录进金蝶的单（不等收完钱）" onClick={() => setLight(light === 'kdtodo' ? '' : 'kdtodo')}><Pill tone="amber">待录金蝶</Pill> <b>{counts.kdtodo}</b></button>}
           {counts.opening > 0 && <button type="button" className={`chip ${light === 'opening' ? 'on' : ''}`} title="金蝶导进来的期初欠款单，不算进上面订单的状态数" onClick={() => setLight(light === 'opening' ? '' : 'opening')}><Pill tone="gray">金蝶期初欠款</Pill> <b>{counts.opening}</b></button>}
-        </div><div className="seg sm ord-mode"><button type="button" className={mode === 'orders' ? 'on' : ''} onClick={() => setMode('orders')}>按订单看</button><button type="button" className={mode === 'models' ? 'on' : ''} onClick={() => setMode('models')}>按机型看</button></div></div>
+        </div><div className="seg sm ord-mode"><button type="button" className={mode === 'orders' ? 'on' : ''} onClick={() => setMode('orders')}>按订单看</button><button type="button" className={mode === 'models' ? 'on' : ''} onClick={() => setMode('models')}>按机型看</button><button type="button" className={mode === 'custs' ? 'on' : ''} onClick={() => setMode('custs')}>按客户看</button></div></div>
+        {mode === 'custs' && <Grid id="orders-custs" rows={byCust} rowKey={(r) => r.id} empty="这些条件下没有客户下单" columns={[
+          { key: 'name', label: '客户', w: 220, value: (r) => `${r.name} ${r.code || ''}`, render: (r) => <div className="cell2"><div className="cell2-a"><CustLink id={r.id} name={r.name} /> <TierPill tier={r.tier} /></div><div className="cell2-b">{[r.code, r.city].filter(Boolean).join(' · ')}</div></div> },
+          { key: 'owner', label: '归属', w: 100, value: (r) => r.owner || '公司', render: (r) => r.owner || <span className="muted">公司</span> },
+          { key: 'n', label: '单', w: 70, type: 'number', value: (r) => r.n, render: (r) => <button type="button" className="linkbtn" title="看这位客户的这几张单" onClick={() => { setFcust([r.id]); setMode('orders'); }}>{r.n}</button> },
+          { key: 'req', label: '要的片数', w: 100, type: 'number', value: (r) => r.req, render: (r) => qty(r.req) },
+          { key: 'pcs', label: '出库片数', w: 100, type: 'number', value: (r) => r.pcs, render: (r) => <b>{qty(r.pcs)}</b> },
+          ...(price ? [{ key: 'amount', label: '销售额 XOF', w: 130, type: 'money', value: (r) => r.amount, render: (r) => <><b>{money(r.amount)}</b>{r.fx > 0 && <span className="pill gray" style={{ marginLeft: 4 }} title={`另有 ${r.fx} 张 CNY / USD 单没算进销售额和欠款`}>+{r.fx} 外币</span>}</> },
+            { key: 'due', label: '还欠 XOF', w: 120, type: 'money', value: (r) => r.due, render: (r) => (r.due > 0 ? <b className="red-t2">{money(r.due)}</b> : <span className="muted">0</span>) }] : []),
+          ...(can(role, 'see_cost') ? [{ key: 'profit', label: '毛利', w: 120, type: 'money', value: (r) => (r.known ? r.profit : null), render: (r) => (r.known ? <span className={r.profit < 0 ? 'red-t2' : ''}>{money(Math.round(r.profit))}</span> : <span className="muted">—</span>) },
+            { key: 'pct', label: '毛利率', w: 90, type: 'number', value: (r) => r.pct, render: (r) => (r.known ? <MarginPill pct={r.pct} lowPct={mLow} /> : <span className="muted small">{r.pcs > 0 ? '成本缺失' : '—'}</span>) }] : []),
+          { key: 'last', label: '最近下单', w: 110, value: (r) => r.last, render: (r) => dDate(r.last) },
+        ]} foot={(rs) => { const P2 = rs.reduce((a, r) => a + r.profit, 0), K = rs.reduce((a, r) => a + r.known, 0); return { name: `${rs.length} 位客户`, n: rs.reduce((a, r) => a + r.n, 0), req: qty(rs.reduce((a, r) => a + r.req, 0)), pcs: qty(rs.reduce((a, r) => a + r.pcs, 0)),
+          ...(price ? { amount: money(rs.reduce((a, r) => a + r.amount, 0)), due: money(rs.reduce((a, r) => a + r.due, 0)) } : {}), ...(can(role, 'see_cost') ? { profit: money(Math.round(P2)), pct: K ? <MarginPill pct={P2 / K * 100} lowPct={mLow} /> : '' } : {}) }; }} />}
         {mode === 'models' ? (
           <>
             <div className="bigsum">

@@ -14,7 +14,7 @@ import { ordersJump } from '../lib/dirWork.js';
 import { useShare, SHARE_RANGES, shareRange, ShareNote } from '../components/SalesStats.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { TierPill, tierOpt, useApp, useData, Pill, Modal, Drawer, Thumb, MonthPicker , PhoneInput, phoneValid, Info, Choice, MoneyIn, Assumed } from '../components/ui.jsx';
+import { TierPill, tierOpt, useApp, useData, Pill, Modal, Drawer, Thumb, MonthPicker , PhoneInput, phoneValid, Info, Choice, MoneyIn, Assumed, ConfirmBtn } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import { TabOrderGear, useTabOrder } from '../components/TabOrder.jsx';
 import { CallModal, ProspectModal, ResultPill, KIND } from '../components/Crm.jsx';
@@ -90,8 +90,14 @@ export default function Customers() {
   const rows = data.rows.filter(match[tab]);
   const price = seesPrice(role);
   const O = data.opts;
+  const kdMark = async (c, yes) => { try { await call(role, `select app.customer_kd_mark($1,$2)`, [c.id, yes]); toast(yes ? `${c.code} ${c.name}：金蝶已录` : `${c.code} ${c.name}：改回金蝶没录`); refresh(); } catch (err) { toast(friendlyError(err), 'err'); } };
   const cols = [
-    { key: 'code', label: '编码', w: 90, value: (c) => c.code || c.temp_code, render: (c) => <span className="mono">{c.code || <span className="muted">{c.temp_code}</span>}</span> },
+    { key: 'code', label: '编码', w: 90, value: (c) => c.code || c.temp_code, render: (c) => <span className="mono">{c.code || <span className="muted">{c.temp_code}</span>}{!c.code && c.old_code && <span className="muted small" title="这个编码已经放出来给新客户用了"> 原 {c.old_code}</span>}</span> },
+    // 12-17 Frank：这个编码金蝶里建了没有。系统新发的号默认「没录」，在金蝶建好同号客户后中方 / 财务点一下确认
+    ...(hasAny(role, ['admin', 'finance']) ? [{ key: 'kd_in', label: '金蝶', w: 96, value: (c) => (!c.code ? '' : c.kd_in_at ? '已录' : '没录'),
+      render: (c) => (!c.code ? <span className="muted">—</span> : c.kd_in_at
+        ? <ConfirmBtn className="pill green kd-in" title={`${c.code} ${c.name}：改回「金蝶没录」？`} body="只有点错了才改回去。改回后录金蝶页会再提醒这位客户。" okText="改回没录" onOk={() => kdMark(c, false)}>已录</ConfirmBtn>
+        : <ConfirmBtn className="pill red kd-in" title={`${c.code} ${c.name}：金蝶里建好了？`} body={`确认前先在金蝶「客户」里建好编码 ${c.code} 的客户（名字照系统的）。确认后录金蝶页不再提醒。`} okText="金蝶已建好" onOk={() => kdMark(c, true)}>没录 · 点确认</ConfirmBtn>) }] : []),
     { key: 'name', label: '客户', w: 180, value: (c) => c.name, edit: txt('name'), render: (c) => <b>{c.name}</b> },
     { key: 'supply', label: '供货方式', w: 90, value: (c) => SUPPLY[c.supply] || SUPPLY.local,
       edit: (c) => (canEdit ? { type: 'select', value: c.supply || 'local', options: Object.entries(SUPPLY), onChange: (v, m) => saveCell(c, 'supply', v, m) } : null),
@@ -264,6 +270,7 @@ export function CustomerDrawer({ id, onClose }) {
           <div className="row" style={{ gap: 8 }}>
             {c.status === 'prospect' && <button type="button" className="btn primary sm" onClick={() => setEdit('activate')}>转正式客户（给编码 + 档位）</button>}
             <button type="button" className="btn sm" onClick={() => setEdit('terms')}>欠款上限 / 账期 / 归属</button>
+            {role === 'admin' && c.code && <button type="button" className="btn sm" title="这位客户不做了：把编码放出来，下一个新客户接着用这个号" onClick={() => setEdit('release')}>放出编码</button>}
             <button type="button" className="btn sm" onClick={() => setEdit('info')}>✎ 修改档案（收货人 / 电话 / 城市 / 地址{role === 'admin' ? ' / 档位' : ''}）</button>
           </div>)}
         <AccountPanel customer={c} />
@@ -284,6 +291,7 @@ export function CustomerDrawer({ id, onClose }) {
       </div>
       {callOpen && <CallModal customer={c} onClose={() => setCallOpen(false)} />}
       {edit === 'activate' && <ActivateModal c={c} emps={data.emps} onClose={() => setEdit(null)} />}
+      {edit === 'release' && <ReleaseCodeModal c={c} onClose={() => setEdit(null)} />}
       {edit === 'terms' && <TermsModal c={c} emps={data.emps} onClose={() => setEdit(null)} />}
       {edit === 'info' && <InfoModal c={c} onClose={() => setEdit(null)} />}
     </Drawer>
@@ -526,4 +534,22 @@ function LimitBar({ label, v, max, fmt }) {
       <span className="small muted">{label}</span><b>{p.toFixed(0)}%</b>
       <span className="mt-band" style={{ background: `linear-gradient(90deg, #dcfce7 0 ${pos(70)}, #fef3c7 ${pos(70)} ${pos(100)}, #fee2e2 ${pos(100)})` }}><i style={{ left: pos(Math.min(p, hi)) }} /></span>
     </div>);
+}
+
+// 12-17 Frank：客户不做了，编码放出来给下一个新客户用（先用空出来的最小号，没有才往后排）
+function ReleaseCodeModal({ c, onClose }) {
+  const { role, toast, refresh } = useApp(); const [why, setWhy] = useState(''); const [busy, setBusy] = useState(false);
+  const go = async () => { setBusy(true); try { await call(role, `select app.customer_code_release($1,$2)`, [c.id, why.trim()]); toast(`${c.code} 已放出，下一个新客户会用这个号`); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(false); } };
+  return (
+    <Modal title={`放出编码 · ${c.code} ${c.name}`} risk="yellow" onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={busy || !why.trim()} title={why.trim() ? '' : '还差：原因'} onClick={go}>放出 {c.code}</button></>}>
+      <div className="small" style={{ display: 'grid', gap: 6, marginBottom: 10 }}>
+        <div>· <b>{c.name}</b> 转成「停用」，档案和老单据都留着，只是没有编码了（显示「原 {c.code}」）。</div>
+        <div>· 下一个新客户第一次出库时，系统先给 <b>{c.code}</b>，不往后排新号。</div>
+        <div>· 金蝶里 {c.code} 还是老名字：新客户用上以后，客户档案「金蝶」列是红色「没录」，在金蝶把 {c.code} 改成新客户再点确认。</div>
+        <div className="amber-t2">· 金蝶 / 飞书历史单据里 {c.code} 名下的老记录，以后会算到接手这个号的新客户头上（对账、「成交过」的判断）。介意就不要放，让新客户排新号。</div>
+        <div>· 账上还有欠款 / 预付、还有单没走完的放不了。放错了、还没人用之前可以拿回。</div>
+      </div>
+      <div className="field req"><label>为什么放出</label><input className="in" autoFocus value={why} placeholder="比如：不做这个生意了" onChange={(e) => setWhy(e.target.value)} /></div>
+    </Modal>);
 }
