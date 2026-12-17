@@ -872,7 +872,9 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     e.preventDefault(); e.stopPropagation();
     const th = e.currentTarget.parentElement;
     const w0 = th.getBoundingClientRect().width, x0 = e.clientX;
-    const move = (ev) => setLayout((l) => ({ ...l, widths: { ...l.widths, [key]: Math.max(48, Math.round(w0 + ev.clientX - x0)) } }));
+    // 12-17 Frank：拖一列只改这一列，别的列一动不动；总宽跟着变（窄了表就窄，宽了右边滑）。所以开拖那一刻把每一列现在的宽都定住。
+    const now = frozenNow();
+    const move = (ev) => setLayout((l) => ({ ...l, widths: { ...now, ...l.widths, [key]: Math.max(48, Math.round(w0 + ev.clientX - x0)) } }));
     const up = () => { window.removeEventListener('pointermove', move); window.removeEventListener('pointerup', up); };
     window.addEventListener('pointermove', move); window.addEventListener('pointerup', up);
   };
@@ -886,7 +888,14 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
       const inner = el.firstElementChild?.scrollWidth || 0;
       w = Math.max(w, content, inner + 24);
     }
-    setLayout((l) => ({ ...l, widths: { ...l.widths, [key]: Math.min(520, Math.ceil(w)) } }));
+    const now = frozenNow();
+    setLayout((l) => ({ ...l, widths: { ...now, ...l.widths, [key]: Math.min(520, Math.ceil(w)) } }));
+  };
+  // 每一列现在实际多宽（已经定过的不动）
+  const frozenNow = () => {
+    const out = {};
+    for (const th of tableRef.current?.querySelectorAll('thead th[data-ck]') || []) { const k = th.getAttribute('data-ck'); if (!(k in layout.widths)) out[k] = Math.round(th.getBoundingClientRect().width); }
+    return out;
   };
 
   // ── which fill column is active (glow) ──
@@ -1037,7 +1046,9 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     return count > 1 ? { count, nums, sum } : null;
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sel, editing, shown, vis]);
-  const widthStyle = (c) => { const w = layout.widths[c.key]; return w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: c.w, maxWidth: Math.max(c.w * 2.5, 220) }; };
+  // 有一列被拖过 → 整张表每列都按定好的宽（没定的用默认宽），表总宽 = 各列相加，不再撑满 100%
+  const frozen = Object.keys(layout.widths || {}).length > 0;
+  const widthStyle = (c) => { const w = layout.widths[c.key] || (frozen ? c.w || 120 : 0); return w ? { width: w, minWidth: w, maxWidth: w } : { minWidth: c.w, maxWidth: Math.max(c.w * 2.5, 220) }; };
 
   return (
     <div id={gid} className={`grid ${userPin ? 'has-upin' : ''}`} style={{ '--cell-px': `${PAD_PX[gridAlign().pad] ?? 10}px` }} onKeyDown={onKeyDown} onPaste={onPaste}>
@@ -1182,7 +1193,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
       <input ref={proxyRef} className="kb-proxy" aria-hidden="true" tabIndex={-1} inputMode="decimal" readOnly={false} onChange={() => {}} value="" />
       <div className={`tw ${maxHeight ? (twOn ? 'tw-v tw-on' : 'tw-v') : ''} ${slid ? 'slid' : ''}`} ref={twRef} onPointerDown={maxHeight && !twOn ? () => setTwOn(true) : undefined} style={{ ...(maxHeight ? { maxHeight } : null), ...(narrow && (cardPref ?? autoCards) ? { display: 'none' } : null) }}>
         {drag?.block && drag.x != null && <i className="col-drop" style={{ left: drag.x }} />}
-        <table className="t" ref={tableRef} style={{ '--rh': `${rhW}px` }} onMouseOver={cellOver} onMouseLeave={cellOut}>
+        <table className={`t${frozen ? ' t-fixw' : ''}`} ref={tableRef} style={{ '--rh': `${rhW}px`, ...(frozen ? { width: rhW + vis.reduce((a, c) => a + (layout.widths[c.key] || c.w || 120), 0) } : null) }} onMouseOver={cellOver} onMouseLeave={cellOut}>
           <thead>
             <tr>
               <th className="rowhead" style={{ width: rhW, minWidth: rhW }}>{selectable ? <label className="selall"><input type="checkbox" checked={allSel} onChange={() => selectable.onChange(allSel ? new Set() : new Set(shown.map(rowKey)))} />全选</label> : <span className="muted">#</span>}</th>

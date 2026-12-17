@@ -93,7 +93,7 @@ export function DocPeek({ kind, id, trigger }) {
   const keep = def.cols.map((c) => !c[3] || price);
   return (
     <>
-      <button type="button" ref={btn} className={trigger ? 'peek-trig' : 'peek-eye'} aria-label={def.label}
+      <button type="button" ref={btn} className={trigger ? `peek-trig ${at ? 'on' : ''}` : `peek-eye ${at ? 'on' : ''}`} aria-label={def.label}
         onMouseEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(open, 120); }}
         onMouseLeave={() => { clearTimeout(timer.current); timer.current = setTimeout(() => shut.current(), 150); }}
         onClick={(e) => { e.stopPropagation(); clearTimeout(timer.current); if (at) shut.current(); else open(); }}>{trigger || '☰'}</button>

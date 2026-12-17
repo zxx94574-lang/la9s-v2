@@ -2,6 +2,7 @@
 // 游客 / 客户账号 / 外跑销售 → 询单 (IQ-年月日-序号, 不带价) → 中方看一眼定价、转成报价 → 通知建单的人 → 后面流程不变.
 // 这个页面: 员工建询单 (销售只列自己名下的客户) + 询单列表 (中方: 转成报价; 大家: 标已联系 / 没成交).
 // 游客和客户账号用的是同一个询单表, 入口在 Guest.jsx / Portal.jsx.
+import { Fold } from '../components/DashBlocks.jsx';
 import ScopeChip from '../components/ScopeChip.jsx';
 import { hasAny, seesPrice, TIERS } from '../lib/domain.js';
 import { Icon } from '../components/Icons.jsx';
@@ -65,7 +66,7 @@ function InqPeek({ inq, byId, catName }) {
   const shut = () => { clearTimeout(timer.current); setAt(null); };
   useEffect(() => { if (!at) return undefined; const sc = (e) => { if (!e.target.closest?.('.peek')) shut(); }; window.addEventListener('scroll', sc, true); return () => window.removeEventListener('scroll', sc, true); }, [at]);
   return (<>
-    <button type="button" ref={btn} className="peek-eye" aria-label="看这张询单要什么"
+    <button type="button" ref={btn} className={`peek-eye ${at ? 'on' : ''}`} aria-label="看这张询单要什么"
       onMouseEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(open, 120); }} onMouseLeave={() => { clearTimeout(timer.current); timer.current = setTimeout(shut, 150); }}
       onClick={(e) => { e.stopPropagation(); if (at) shut(); else open(); }}>☰</button>
     <span className="peek-sum">{ls.length} 型号 · <b>{qty(total)}</b> 片</span>
@@ -202,7 +203,7 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
         { k: '没成交', v: qty(sysN.lost), unit: '张', on: sysF === 'lost', onClick: () => setSysF(sysF === 'lost' ? '' : 'lost') },
         { k: '还在跟', v: qty(sysN.open), unit: '张', tone: sysN.open ? 'amber' : null, on: sysF === 'open', onClick: () => setSysF(sysF === 'open' ? '' : 'open') },
         { k: '成交率', v: rows0.length - sysN.void ? `${Math.round(sysN.won / (rows0.length - sysN.void) * 100)}%` : '—', tip: '成交 ÷（询单 − 作废）' },
-      ]} /><button type="button" className={`fold-btn inq-kpi-btn ${kpi ? 'on' : ''}`} title="指标明细：成交率 / 出价速度 / 按人看" onClick={() => setKpi(!kpi)}>☰</button></div>}
+      ]} /><Fold open={kpi} onClick={() => setKpi(!kpi)} label="指标明细：成交率 / 出价速度 / 按人看" /></div>}
       {!embedded && kpi && <MetricStrip tag={tag} ids={['inq.win', 'inq.fast']} from={P.from} to={P.to} people={peopleCfg} />}
       {tab === 'new' && <div className="row" style={{ margin: '4px 0 8px' }}><button type="button" className="btn sm ghost" onClick={() => setTab('list')}>← 回到询单列表</button></div>}
       {tab === 'new' && <div className="card">

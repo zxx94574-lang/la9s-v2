@@ -64,7 +64,7 @@ export function DealPeek({ id, label }) {
   const hit = (l) => PEEK_HL.some((w) => String(l.model || '').toUpperCase().includes(w) || String(l.code || '').toUpperCase() === w);
   return (
     <>
-      <button type="button" ref={btn} className="peek-eye" aria-label="看这张单的明细"
+      <button type="button" ref={btn} className={`peek-eye ${at ? 'on' : ''}`} aria-label="看这张单的明细"
         onMouseEnter={() => { clearTimeout(timer.current); timer.current = setTimeout(open, 120); }}
         onMouseLeave={() => { clearTimeout(timer.current); timer.current = setTimeout(() => shut.current(), 150); }}
         onClick={stop(() => { clearTimeout(timer.current); if (at) shut.current(); else open(); })}>☰</button>

@@ -14,7 +14,6 @@ import { RuleGear, useRuleValues, ruleNum, useBudget } from './Rules.jsx';
 import Grid, { DetailScroll } from './Grid.jsx';
 import { useBackClose } from '../lib/backStack.js';
 import { Fold, total, pctTone, Pct, ShareBar } from './DashBlocks.jsx';
-import PLTable from './PLTable.jsx';
 import { money, qty, dDate, today } from '../lib/format.js';
 import { Spark, weekly } from './MonthReport.jsx';
 import { hasAny } from '../lib/domain.js';
@@ -231,6 +230,50 @@ export function SalesSec({ all, from, to, transit, onAlert }) {
     { key: 'n', label: '单', w: 60, type: 'number', sortable: false, value: (r) => r.t.n, render: (r) => r.t.n },
     { key: 'cmp', label: '较平均', w: 90, sortable: false, filterable: false, value: () => '', render: subCmp },
   ];
+  // 12-17 Frank：销售「明细」跟下面本地备货 / FOB 两张表同一个样子（Grid），较平均从单独一行挪到最后一列；
+  // 每行「较平均」= 这一行销售额跟自己前 3 期平均比（和下面两张表一样）；合计那格鼠标移上去看每一项（销量、成本、利润、开支、净利…）各涨跌多少。
+  const netAll = T.all.profit - expT; const netPctAll = T.all.known ? netAll / T.all.known * 100 : null;
+  const expTip = `${expShown.length ? expShown.map((e) => `${e.name} ${s.f(e.v)}`).join('\n') : '这段时间没有记支出'}\n点开看资金流水里的支出`;
+  const revCmp = (now, avg, name) => {
+    const tip = `${name}销售额 · 前 3 期平均：${avg == null ? '—' : s.f(avg)}\n本期：${s.f(now)}`;
+    if (!avg) return <span className="muted" data-tip={`${tip}\n前 3 期没卖过，没法比`}>{now ? '新' : '—'}</span>;
+    const d = (now - avg) / Math.abs(avg) * 100;
+    if (Math.abs(d) < 0.5) return <span className="muted" data-tip={tip}>持平</span>;
+    return <span className={d > 0 ? 'pl-up' : 'pl-down'} data-tip={`${tip}\n算法：(本期 − 平均) ÷ 平均`}>{d > 0 ? '▲' : '▼'} {Math.abs(d) >= 999 ? '>999' : Math.abs(d).toFixed(0)}%</span>;
+  };
+  const PLK = [['rev', '销售额', 0, 0], ['qty', '销量', 0, 0], ['cost', '成本', 1, 0], ['gp', '利润', 0, 0], ['gpPct', '毛利率', 0, 1], ['exp', '全部开支', 1, 0], ['net', '净利', 0, 0], ['netPct', '净利率', 0, 1]];
+  const allNow = { rev: T.all.rev, qty: T.all.qty, cost: T.all.cost, gp: T.all.profit, gpPct: T.all.pct, exp: expT, net: netAll, netPct: netPctAll };
+  const allCmp = (() => {
+    const main = revCmp(T.all.rev, cmp?.base?.rev, '合计 ');
+    if (!cmp) return main;
+    const lines = PLK.map(([k, name, badUp, rate]) => {
+      const now = allNow[k]; const b = cmp.base?.[k]; if (now == null || b == null || !Number.isFinite(b)) return `${name}：—`;
+      if (rate) { const d = now - b; return `${name}：${Math.abs(d) < 0.05 ? '持平' : `${d > 0 ? '▲' : '▼'} ${Math.abs(d).toFixed(1)} 点`}（平均 ${b.toFixed(1)}%）`; }
+      if (!b) return `${name}：—（前 3 期是 0）`;
+      const d = (now - b) / Math.abs(b) * 100; const f = k === 'qty' ? qty : s.f;
+      return `${name}：${Math.abs(d) < 0.5 ? '持平' : `${d > 0 ? '▲' : '▼'} ${Math.abs(d) >= 999 ? '>999' : Math.abs(d).toFixed(0)}%`}（平均 ${f(b)}）${badUp && d > 0.5 ? ' ⚠' : ''}`;
+    });
+    return <span data-tip={`合计 · 每一项跟前 3 期平均比\n${lines.join('\n')}`}>{main}</span>;
+  })();
+  const plRows = [
+    { id: 'loc', name: '本地备货', t: T.loc, kind: 'local', go: goOrders },
+    { id: 'fob', name: 'FOB', t: T.fob, kind: 'fob', go: goFob },
+  ];
+  const dash = <span className="muted" data-tip="开支没法分到本地 / FOB，只算在合计里">—</span>;
+  const plCols = [
+    { key: 'label', label: '业务', w: 160, sortable: false, filterable: false, value: (r) => r.name, render: (r) => <button type="button" className="linkbtn" onClick={r.go}><b>{r.name}</b></button> },
+    { key: 'share', label: '占比', w: 130, sortable: false, filterable: false, value: (r) => (T.all.rev ? r.t.rev / T.all.rev * 100 : 0), render: (r) => <Share p={T.all.rev ? r.t.rev / T.all.rev * 100 : 0} /> },
+    { key: 'rev', label: `销售额 ${C}`, w: 130, type: 'money', sortable: false, value: (r) => r.t.rev, render: (r) => s.f(r.t.rev) },
+    { key: 'qty', label: '销量 片', w: 90, type: 'number', sortable: false, value: (r) => r.t.qty, render: (r) => qty(r.t.qty) },
+    { key: 'cost', label: `成本 ${C}`, w: 130, type: 'money', sortable: false, value: (r) => r.t.cost, render: (r) => <>{s.f(r.t.cost)}{r.t.miss > 0 && <span className="pill red" style={{ marginLeft: 4 }} title={`${qty(r.t.miss)} 片没成本，没算进成本和毛利`}>缺</span>}</> },
+    { key: 'profit', label: `利润 ${C}`, w: 130, type: 'money', sortable: false, value: (r) => r.t.profit, render: (r) => <span className={r.t.profit < 0 ? 'red-t2' : ''}>{s.f(r.t.profit)}</span> },
+    { key: 'pct', label: '毛利率', w: 90, type: 'number', sortable: false, value: (r) => r.t.pct, render: (r) => <Pct p={r.t.pct} low={lowPct} /> },
+    { key: 'exp', label: `全部开支 ${C}`, w: 130, type: 'money', sortable: false, filterable: false, value: () => null, render: () => dash },
+    { key: 'net', label: `净利 ${C}`, w: 120, type: 'money', sortable: false, filterable: false, value: () => null, render: () => dash },
+    { key: 'netPct', label: '净利率', w: 90, type: 'number', sortable: false, filterable: false, value: () => null, render: () => dash },
+    { key: 'n', label: '单', w: 60, type: 'number', sortable: false, value: (r) => r.t.n, render: (r) => r.t.n },
+    { key: 'cmp', label: '较平均', w: 90, sortable: false, filterable: false, value: () => '', render: (r) => revCmp(r.t.rev, base.rev(r.kind), `${r.name} `) },
+  ];
   return (
     <div className="d2-sec">
       <DCard title="销售" sub="销售额与毛利 · 只算已经出库的" tog={<Tog s={s} />} gear={<RuleGear ids={['dash.budget', 'margin.low']} title="销售看板的规则" />} open={o0 === 'ov'} onFold={() => tg0('ov')}
@@ -241,12 +284,10 @@ export function SalesSec({ all, from, to, transit, onAlert }) {
         {!rows.length ? <div className="muted small" style={{ padding: '8px 0' }}>这个时间段还没有出库</div> : <div className="d2-hero">{cells(T.all, 'all', true)}</div>}
       </DCard>
       {o0 === 'ov' && <Detail title="明细">
-        <PLTable cur={C} f={s.f} qtyF={qty} low={lowPct} cmp={cmp}
-          rows={{ loc: { rev: T.loc.rev, qty: T.loc.qty, cost: T.loc.cost, gp: T.loc.profit, gpPct: T.loc.pct }, fob: { rev: T.fob.rev, qty: T.fob.qty, cost: T.fob.cost, gp: T.fob.profit, gpPct: T.fob.pct },
-            all: { rev: T.all.rev, qty: T.all.qty, cost: T.all.cost, gp: T.all.profit, gpPct: T.all.pct, exp: expT, net: T.all.profit - expT, netPct: T.all.known ? (T.all.profit - expT) / T.all.known * 100 : null } }}
-          links={{ rev: { loc: goOrders, fob: goFob, all: goMargin }, qty: { loc: goOrders, fob: goFob, all: goMargin }, cost: goMargin, gp: goMargin, exp: goCash }}
-          expTip={`${expShown.length ? expShown.map((e) => `${e.name} ${s.f(e.v)}`).join('\n') : '这段时间没有记支出'}\n点开看资金流水里的支出`}
-          note={<span data-tip={OPEX_TIP}>{E.est ? '工资还没建工资表，先按月薪估。' : ''}开支 = 系统里记的所有花销，只记在合计里。</span>} />
+        <Grid id="d2-pl" columns={plCols} rows={plRows} noTools empty="这个时间段还没有出库"
+          foot={() => ({ label: '合计', share: <Share p={100} />, rev: <b>{s.f(T.all.rev)}</b>, qty: qty(T.all.qty), cost: s.f(T.all.cost), profit: <b className={T.all.profit < 0 ? 'red-t2' : ''}>{s.f(T.all.profit)}</b>, pct: <Pct p={T.all.pct} low={lowPct} />,
+            exp: <button type="button" className="pl-lk" onClick={goCash} data-tip={expTip}>{s.f(expT)}</button>, net: <b className={netAll < 0 ? 'red-t2' : ''}>{s.f(netAll)}</b>, netPct: <Pct p={netPctAll} low={0} />, n: T.all.n, cmp: allCmp })} />
+        <div className="small muted pl-note"><span data-tip={OPEX_TIP}>{E.est ? '工资还没建工资表，先按月薪估。' : ''}开支 = 系统里记的所有花销，没法分到本地 / FOB，只算在合计里。</span></div>
       </Detail>}
       <div className="d2-row">
         <DCard small title="本地备货" to={['orders', '订单总览']} open={o1 === 'local'} onFold={() => { setExp({}); tg1('local'); }} foot={<span>{T.loc.n} 单 · {T.loc.c} 位客户</span>}><div className="d2-sub">{cells(T.loc, 'local', false)}</div></DCard>
