@@ -3064,3 +3064,7 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 .card.wait-ok{opacity:.45;pointer-events:none}
 /* 12-17 Frank：拖过列宽的表 = 每列固定宽，总宽 = 各列相加（不再撑满 100%，宽了下面滑条滑） */
 table.t.t-fixw { table-layout: fixed; max-width: none; }
+/* 12-17 Frank（全站）：页头右边那组（＋按钮 + 日期条）永远靠右，放不下换到第二行也靠右，不许跑到左边 */
+@media (min-width: 761px) { .pagehead > :last-child:not(:first-child) { margin-left: auto; justify-content: flex-end; } }
+/* 询单总览条的 ☰ 放回卡片右下角（换成统一 Fold 时位置丢了） */
+.inq-sum > .fold-btn { position: absolute; right: 14px; bottom: 24px; margin: 0; }
