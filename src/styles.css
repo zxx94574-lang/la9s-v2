@@ -3085,3 +3085,6 @@ table.t.t-fixw { table-layout: fixed; max-width: none; }
 .pgsum .sb-pill.gray { background: #eef1f6; color: var(--muted); }
 .pgsum .sb-gear { width: 20px; height: 20px; min-height: 0; padding: 0; margin-left: 4px; font-size: 12px; opacity: .45; } .pgsum .sb-i:hover .sb-gear { opacity: 1; }
 .mt-detcard { margin-bottom: 12px; padding: 10px 12px; } .mt-dett { margin-bottom: 6px; }
+.mt-wrap .pgsum .bigsum { grid-template-columns: repeat(auto-fit, minmax(118px, 1fr)); }
+.mt-wrap .pgsum .sb-i .k { white-space: nowrap; }
+@media (max-width: 760px) { .mt-wrap .pgsum .bigsum { grid-template-columns: repeat(auto-fit, minmax(104px, 1fr)); } }
