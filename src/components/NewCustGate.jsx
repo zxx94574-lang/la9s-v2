@@ -82,7 +82,7 @@ export function FirstShipBanner({ deal }) {
         <input className="in" style={{ flex: '1 1 240px', minWidth: 0 }} placeholder={s.can ? '说明（不批要写原因）' : '说明（可不填，比如：客户在店里等）'} value={note} onChange={(e) => setNote(e.target.value)} />
         {!waiting && <button type="button" className="btn" disabled={busy} onClick={() => run(`select app.first_ship_request($1,$2)`, [deal.id, note.trim() || null], '已申请，批的人那里有提醒')}>{s.rejected_at ? '再申请' : '申请首次出货'}</button>}
         {s.can && <><button type="button" className="btn" disabled={busy} onClick={() => (note.trim() ? run(`select app.first_ship_decide($1,false,$2)`, [deal.id, note.trim()], '已退回，申请的人那里有提醒') : toast('不批要写原因', 'err'))}>不批</button>
-          <button type="button" className="btn primary" disabled={busy} onClick={() => run(`select app.first_ship_decide($1,true,$2)`, [deal.id, note.trim() || null], '已批，这张单可以出库了')}>{busy ? '处理中…' : '批准出货'}</button></>}
+          <button type="button" className="btn primary" disabled={busy} onClick={() => run(`select app.first_ship_decide($1,true,$2)`, [deal.id, note.trim() || null], '已放行：出库时自动发客户编码、转成正式客户')} title="放行后这张单可以出库；出库那一下系统自动给客户编码并转成正式客户，不用另外建档">{busy ? '处理中…' : '放行 · 出库时自动建档'}</button></>}
         <GateGear />
       </div>
     </div>);
