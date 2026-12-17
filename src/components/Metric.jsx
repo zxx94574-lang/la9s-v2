@@ -9,6 +9,7 @@ import { useApp, useData, Info, Choice, usePopBus } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { useBackClose } from '../lib/backStack.js';
 import { Fold } from './DashBlocks.jsx';
+import SumBar from './SumBar.jsx';
 import { DealLink, CustLink } from './Archives.jsx';
 import { workMinutes, fmtMin } from '../lib/worktime.js';
 import { friendlyError, money } from '../lib/format.js';
@@ -219,23 +220,33 @@ function useStripOpen(role) {
   return [open, set];
 }
 // people（607）：按人看的小表 { title, rows, cols, foot, onPick } —— 跟指标卡一起收起 / 展开
-export function MetricStrip({ ids, from, to, extra, tag, emp, people }) {   // tag：卡片上写明算的是哪段时间（「本月」「上月」…）
+export function MetricStrip({ ids, from, to, extra, tag, emp, people, items }) {   // tag：算的是哪段时间；items = 这一页的总数（SumBar 那种），和指标并成一行
+  // 12-17 Frank：指标不再是一张张大卡 —— 并进页面顶上那一行，率类的数 = 红黄绿色块（门槛在 ⚙ 里自己定），
+  // 鼠标移到 ⓘ 看算法 + 目标 / 警戒 + 几分之几；右下角一颗 ☰ 点开看「按人看」和每个指标的明细表。全站同一个样子。
   const cfg = useMetricCfg(); const data = useMetricData(from, to, extra, emp);
   const { role } = useApp();
-  const [open, setOpen] = useStripOpen(role);
-  // 12-15 Frank：并排的几张卡只留一个 ☰（放在最后一张有明细的卡上），点一下整排一起展开 / 收起，左右明细一样高；「← 返回」/ Esc 先收它
-  const [det, setDet] = useState(false);
-  useBackClose(det && open, () => setDet(false));
+  const [det, setDet] = useState(false); const [gear, setGear] = useState(null);
+  useBackClose(det, () => setDet(false));
   const list = ids.filter((id) => METRIC[id] && !cfg.get(id).hidden && (id !== 'cust.price' || role === 'admin'));
-  if (!data || !cfg.ready || !list.length) return null;
-  const head = `${tag || ''}指标`;
-  const lastRows = [...list].reverse().find((id) => data[id]?.rows?.length > 0);
-  if (!open) return <button type="button" className="mt-fold" onClick={() => setOpen(true)}>{head}{people ? ' · 按人看' : ''} <b>›</b>
-    <span className="mt-fold-v">{list.map((id) => { const m = cfg.get(id); const v = data[id]?.value ?? null; return <span key={id} className={`t-${metricTone(m, v)}`}>{m.name} {fmtMetric(m, v)}</span>; })}</span></button>;
+  const ready = !!data && cfg.ready;
+  const own = (items || []).filter(Boolean);
+  if (!own.length && (!ready || !list.length)) return null;
+  const withRows = ready ? list.filter((id) => data[id]?.rows?.length > 0) : [];
+  const cells = ready ? list.map((id) => {
+    const m = cfg.get(id); const d = data[id]; const v = d?.value ?? null; const tone = metricTone(m, v);
+    const name = id === 'inq.fast' && d?.fastMin ? m.name.replace(/\d+\s*分钟/, `${d.fastMin} 分钟`) : m.name;
+    const line = m.dir === 'down' ? `绿：${fmtMetric(m, Number(m.target))} 以内 · 黄：到 ${fmtMetric(m, Number(m.warn))} · 红：更高（越低越好）` : `绿：${fmtMetric(m, Number(m.target))} 以上 · 黄：${fmtMetric(m, Number(m.warn))} 以上 · 红：更低（越高越好）`;
+    return { k: name, v: fmtMetric(m, v), pill: tone, sub: d?.sub || null, tip: `${tag ? `${tag} · ` : ''}${m.info}\n${line}`,
+      gear: role === 'admin' ? <button type="button" className="gear-btn sb-gear" title="门槛：多少算绿 / 黄 / 红" onClick={(e) => { e.stopPropagation(); setGear(gear?.id === id ? null : { id, el: e.currentTarget }); }}>⚙</button> : null,
+      onClick: d?.rows?.length > 0 || people ? () => setDet(!det) : undefined };
+  }) : [];
+  const hasDet = !!people || withRows.length > 0;
   return <div className="mt-wrap">
-    <div className={`mt-strip${det ? ' det-on' : ''}`}>{list.map((id) => <MetricCard key={id} id={id} d={data[id]} cfg={cfg} tag={tag} det={det} onDet={setDet} fold={id === lastRows} />)}</div>
-    {people && <PeopleBoard {...people} tag={tag} />}
-    <button type="button" className="mt-hide" onClick={() => setOpen(false)}>收起{head} ‹</button>
+    <SumBar items={[...own, ...cells]} corner={hasDet ? <Fold open={det} onClick={() => setDet(!det)} label={`${tag || ''}明细${people ? ' · 按人看' : ''}`} /> : null} />
+    {det && people && <PeopleBoard {...people} tag={tag} />}
+    {det && withRows.map((id) => <div key={id} className="card mt-detcard"><div className="mt-dett"><b>{cfg.get(id).name}</b>{tag && <span className="muted small"> {tag}</span>}{data[id].sub && <span className="muted small"> · {data[id].sub}</span>}</div>
+      <Grid id={`mt-${id}`} noTools maxHeight={320} ownScroll rows={data[id].rows.map((r, i) => ({ ...r, _k: i }))} rowKey={(r) => r._k} columns={data[id].cols} /></div>)}
+    {gear && <MetricGear id={gear.id} anchor={gear.el} onClose={() => setGear(null)} cfg={cfg} />}
   </div>;
 }
 // 619 (Frank 12-14)：人多了也不难看 —— 一块单独能滑的区域（鼠标放上去就能滑，滑到头接着滚页面），底边拖动改高矮（按账号记住），表头找人

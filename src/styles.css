@@ -3078,3 +3078,10 @@ table.t.t-fixw { table-layout: fixed; max-width: none; }
 .dup-have.red { border-color: #f3b6bb; background: var(--red-bg); }
 .dup-have-row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; border: 0; background: #fff; border-radius: 8px; padding: 6px 8px; cursor: pointer; text-align: left; }
 .dup-have-row:hover { box-shadow: 0 0 0 1px var(--brand) inset; }
+/* 12-17 Frank：指标并进顶上一行 —— 色块、小 ⚙、右下角 ☰ */
+.pgsum { position: relative; } .pgsum.has-corner .bigsum { padding-right: 44px; }
+.pgsum-corner { position: absolute; right: 12px; bottom: 12px; }
+.pgsum .sb-pill { font-size: .78em; font-weight: 800; padding: 3px 10px; border-radius: 8px; line-height: 1.25; }
+.pgsum .sb-pill.gray { background: #eef1f6; color: var(--muted); }
+.pgsum .sb-gear { width: 20px; height: 20px; min-height: 0; padding: 0; margin-left: 4px; font-size: 12px; opacity: .45; } .pgsum .sb-i:hover .sb-gear { opacity: 1; }
+.mt-detcard { margin-bottom: 12px; padding: 10px 12px; } .mt-dett { margin-bottom: 6px; }

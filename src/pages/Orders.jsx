@@ -159,14 +159,13 @@ export default function Orders() {
         const qn = (d) => Number(['quoted', 'hotline_ok'].includes(d.status) ? d.qty_req : d.qty_supply) || 0;
         const xof = rows.filter((d) => d.currency === 'XOF'); const other = rows.length - xof.length;
         const unpaid = rows.filter((d) => ['partial', 'shipped'].includes(d.status) && Number(d.due) > 0 && d.currency === 'XOF');
-        return <SumBar items={[
+        return <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['quote.open', 'pay.days']} from={P.from} to={P.to} items={[
           { k: '订单', v: qty(rows.length), unit: '张', tip: '按下单日期算，时间段就是右上角选的那段' },
           { k: '片数', v: qty(rows.reduce((a, d) => a + qn(d), 0)), unit: '片' },
           price && { k: '订单金额', v: money(xof.reduce((a, d) => a + Number(d.amount || 0), 0)), unit: 'XOF', sub: other ? `另有 ${other} 张 CNY / USD 单没算进来` : null },
           price && { k: '出了库还没收清', v: money(unpaid.reduce((a, d) => a + Number(d.due || 0), 0)), unit: 'XOF', sub: `${unpaid.length} 张单`, tone: unpaid.length ? 'red' : null, on: grp === 'unpaid', onClick: () => setGrp(grp === 'unpaid' ? '' : 'unpaid') },
         ]} />;
       })()}
-      {tab === 'all' && <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['quote.open', 'pay.days']} from={P.from} to={P.to} />}
       {<div className="card">
         {/* 615 (Frank 12-12)：种类那一排拿掉（按种类看订单从经营总览跳过来，带的种类在下面「只看」条里，点 × 去掉）；按订单 / 按机型看挪到状态这一排右边 */}
         <div className="light-wrap"><div className="row light-bar">
