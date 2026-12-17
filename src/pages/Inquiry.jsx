@@ -196,7 +196,7 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
     <>
       {!embedded && <div className="pagehead"><div><div className="eyebrow">Demandes</div>
         <h1>询单 <Info>询单 = 客户想要什么、还没成报价。游客、开了账号的大客户、外跑销售、热线、主管都从这里进。建了之后在「询单列表」点这张的「下推成报价」：客户档位定了（老客户、Repair / Retail）直接成报价，价格按档位自动带；新客户要定 Wholesale 的交审批。改价、特价还是中方定。</Info> <RuleGear anchor="inquiry-rules" title="询单规则" ids={['inq.fast_min', 'inq.push_hours']} /> <ScopeChip kind="own" /></h1></div>
-        <PeriodBar p={P}><button type="button" className="btn primary" onClick={() => go('quote/new')}>＋ 建询单</button><button type="button" className="btn" onClick={() => setNewP(true)}><Icon name="userplus" size={16} /> 新客户（潜客）</button></PeriodBar></div>}
+        <PeriodBar p={P}><button type="button" className="btn primary" title="新客户才从这里进：先建潜客，接着填他要什么。老客户直接在「订单」里点「＋新订单」。" onClick={() => setNewP(true)}><Icon name="userplus" size={16} /> 新客户（潜客）</button></PeriodBar></div>}
       {!embedded && <div className="inq-sum"><SumBar items={[
         { k: '询单', v: qty(rows0.length), unit: '张', tip: '按建询单的日期算，时间段就是右上角选的那段', on: !sysF, onClick: () => setSysF('') },
         { k: '成交', v: qty(sysN.won), unit: '张', tone: sysN.won ? 'green' : null, on: sysF === 'won', onClick: () => setSysF(sysF === 'won' ? '' : 'won') },
@@ -256,7 +256,7 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
           <OptNote optKey="inq_invalid" title="询单无效的原因" options={INVALID} value={inv.reason} onChange={(v) => setInv({ ...inv, reason: v })} /></div>
       </Modal>}
       {visitFor && <VisitModal initCust={visitFor.cust} linkInq={visitFor.id} onClose={() => setVisitFor(null)} />}
-      {newP && <ProspectModal onClose={() => setNewP(false)} onDone={(x) => { setCust(x.id); setTab('new'); }} />}
+      {newP && <ProspectModal onClose={() => setNewP(false)} onDone={(x) => { try { sessionStorage.setItem('la9s.quote.customer', x.id); } catch { /* */ } go('quote/new'); }} />}
     </>
   );
 }

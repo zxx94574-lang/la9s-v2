@@ -1,7 +1,7 @@
 // 客户档案 / 热线回访 / 销售拜访 shared pieces (Frank 2026-10-29).
 // 回访结果用选项不手打; 下次跟进日期一键 (明天 / 3 天 / 一周 / 自选); 新潜客自动临时编码.
 import LocPick from './LocPick.jsx';
-import React, { useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 
 import { OptChoice, optName, optCfg } from './Opts.jsx';
 import { FOLLOW_RESULTS, CALL_CODES, VISIT_CODES } from '../lib/optBases.js';
@@ -95,6 +95,14 @@ export function ProspectModal({ onClose, onDone, kind = 'spare' }) {
   const [f, setF] = useState({ name: '', phone: '', city: '', zone: '', market: '', shop_type: '', kind });
   const ok = f.name.trim() && f.city && f.zone && f.market && f.shop_type;   // 598：城市、区、市场必填；604：档位必选
   const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target ? e.target.value : e }));
+  // 12-17 Frank：客户越来越多，别把已经有的人又建一遍 —— 名字一样或电话一样的先列出来，是他就直接用
+  const [all, setAll] = useState([]);
+  useEffect(() => { q(`select c.id, c.code, c.temp_code, c.name, c.city, c.market, c.phone, c.tier, c.status from app.customers c where c.org_id = $1`, [org]).then(setAll).catch(() => {}); }, [org]);
+  const dig = (v) => String(v || '').replace(/\D/g, '').slice(-8);
+  const like = useMemo(() => { const n = f.name.trim().toUpperCase(); const ph = dig(f.phone);
+    if (n.length < 2 && ph.length < 8) return [];
+    return all.filter((c) => (ph.length >= 8 && dig(c.phone) === ph) || (n.length >= 2 && String(c.name || '').trim().toUpperCase() === n)).slice(0, 5); }, [all, f.name, f.phone]);
+  const samePhone = like.some((c) => dig(f.phone).length >= 8 && dig(c.phone) === dig(f.phone));
   const save = async () => {
     try {
       const [{ id }] = await call(role, `select app.create_prospect($1,$2,$3,$4,$5) as id`, [org, f.name, f.phone || '', f.city,
@@ -108,6 +116,9 @@ export function ProspectModal({ onClose, onDone, kind = 'spare' }) {
       footer={<><span className="small muted">保存后自动给临时编码 T-…，转正式编码归中方</span><span className="grow" />
         <button type="button" className="btn" onClick={onClose}>取消</button>
         <button type="button" className="btn primary" disabled={!ok} title={ok ? '' : `还差：${[!f.name.trim() && '客户名', !f.city && '城市', !f.zone && '区', !f.market && '市场', !f.shop_type && '档位'].filter(Boolean).join('、')}`} onClick={save}>建档</button></>}>
+      {like.length > 0 && <div className={`dup-have ${samePhone ? 'red' : ''}`}><b>{samePhone ? '⚠ 这个电话已经有客户了' : '已经有同名的客户'}，是他就直接用，别再建一个：</b>
+        {like.map((c) => <button type="button" key={c.id} className="dup-have-row" onClick={() => { onDone?.(c); onClose(); }}>
+          <span className="mono">{c.code || c.temp_code}</span><b>{c.name}</b><span>{[c.city, c.market].filter(Boolean).join(' · ')}</span><span className="mono">{c.phone || '没电话'}</span><span className="linkbtn">用这位 →</span></button>)}</div>}
       <div className="grid2">
         <div className="field req"><label>客户名（人名 / 店名）</label><input className="in" autoFocus value={f.name} onChange={set('name')} /></div>
         <div className="field"><label>电话（可以先不填）</label><PhoneInput value={f.phone} onChange={(v) => setF((x) => ({ ...x, phone: v }))} /></div>

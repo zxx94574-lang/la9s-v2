@@ -1,6 +1,7 @@
 import React, { useMemo, useState } from 'react';
 import { useOutside, useApp, TierPill } from './ui.jsx';
 import { can } from '../lib/domain.js';
+import { fmtPhone } from '../lib/phone.js';
 import { ProspectModal } from './Crm.jsx';
 
 // one box: type code / name / city; same-name customers in different cities show as separate choices
@@ -20,7 +21,7 @@ export default function CustomerSelect({ customers, value, onChange, onlyActive 
   const list = useMemo(() => {
     const t = text.trim().toUpperCase();
     return customers.filter((c) => (!onlyActive || c.status === 'active') &&
-      (!t || [c.code, c.temp_code, c.name, c.city, c.phone].some((x) => String(x || '').toUpperCase().includes(t)) || (/\d{3,}/.test(t) && String(c.phone || '').replace(/\D/g, '').includes(t.replace(/\D/g, '')))))
+      (!t || [c.code, c.temp_code, c.name, c.city, c.market, c.zone, c.contact_name, c.owner, c.phone].some((x) => String(x || '').toUpperCase().includes(t)) || (/\d{3,}/.test(t) && String(c.phone || '').replace(/\D/g, '').includes(t.replace(/\D/g, '')))))
       .sort((a, b) => (a.status === 'prospect') - (b.status === 'prospect')).slice(0, 40);
   }, [customers, text, onlyActive]);
   const pick = (c) => { onChange(c.id); setOpen(false); setText(''); };
@@ -31,19 +32,25 @@ export default function CustomerSelect({ customers, value, onChange, onlyActive 
         {cur && <TierPill tier={cur.tier} suffix={cur.status === 'prospect' ? '（估）' : ''} />}
       </button>
       {open && (
-        <div className="sugg" style={{ minWidth: 320 }}>
+        <div className="sugg cust-sugg">
           <div className="sugg-h show-m"><span className="small muted">选客户</span><button type="button" className="btn sm" onClick={() => setOpen(false)}>关闭</button></div>
           <div style={{ padding: 8 }}>
-            <input className="in" autoFocus placeholder="⌕ 编码 / 名字 / 城市" value={text} onChange={(e) => { setText(e.target.value); setFocus(0); }}
+            <input className="in" autoFocus placeholder="⌕ 编码 / 名字 / 电话 / 城市 / 市场" value={text} onChange={(e) => { setText(e.target.value); setFocus(0); }}
               onKeyDown={(e) => {
                 if (e.key === 'ArrowDown') { e.preventDefault(); setFocus((f) => Math.min(f + 1, list.length - 1)); }
                 if (e.key === 'ArrowUp') { e.preventDefault(); setFocus((f) => Math.max(f - 1, 0)); }
                 if (e.key === 'Enter' && list[focus]) { e.preventDefault(); pick(list[focus]); }
               }} />
           </div>
+          {list.length > 0 && <div className="cust-row cust-head"><span>编码</span><span>客户</span><span>档位</span><span>城市 · 市场</span><span>电话</span><span>归谁</span></div>}
           {list.map((c, i) => (
-            <button type="button" key={c.id} className={i === focus ? 'focus' : ''} style={{ gridTemplateColumns: 'minmax(60px, max-content) 1fr auto' }} onMouseEnter={() => setFocus(i)} onClick={() => pick(c)}>
-              <span className="mono muted" style={{ whiteSpace: 'nowrap', fontSize: c.code ? undefined : 12 }}>{c.code || c.temp_code}</span><span><span className="m">{c.name}</span> <span className="muted small">{c.city}{dupOf(c) > 1 && c.phone ? ` · ${c.phone}` : ''}</span><DupPill c={c} />{c.status === 'prospect' && <span className="pill amber" style={{ marginLeft: 6 }}>潜客</span>}</span><TierPill tier={c.tier} />
+            <button type="button" key={c.id} className={`cust-row ${i === focus ? 'focus' : ''}`} onMouseEnter={() => setFocus(i)} onClick={() => pick(c)}>
+              <span className="mono muted" style={{ fontSize: c.code ? undefined : 12 }}>{c.code || c.temp_code}</span>
+              <span><span className="m">{c.name}</span>{c.contact_name && c.contact_name !== c.name ? <span className="muted small"> {c.contact_name}</span> : null}<DupPill c={c} />{c.status === 'prospect' && <span className="pill amber" style={{ marginLeft: 6 }}>潜客</span>}{c.supply === 'fob' && <span className="pill blue" style={{ marginLeft: 6 }}>FOB</span>}</span>
+              <span><TierPill tier={c.tier} /></span>
+              <span className="small">{[c.city, c.market || c.zone].filter(Boolean).join(' · ') || <i className="muted">—</i>}</span>
+              <span className="small mono">{c.phone ? fmtPhone(c.phone) : <i className="muted">—</i>}</span>
+              <span className="small muted">{c.owner || '公司'}</span>
             </button>
           ))}
           {list.length === 0 && <div className="empty">没有匹配的客户</div>}
