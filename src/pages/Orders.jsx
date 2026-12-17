@@ -159,7 +159,7 @@ export default function Orders() {
         const qn = (d) => Number(['quoted', 'hotline_ok'].includes(d.status) ? d.qty_req : d.qty_supply) || 0;
         const xof = rows.filter((d) => d.currency === 'XOF'); const other = rows.length - xof.length;
         const unpaid = rows.filter((d) => ['partial', 'shipped'].includes(d.status) && Number(d.due) > 0 && d.currency === 'XOF');
-        return <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['quote.open', 'pay.days']} from={P.from} to={P.to} items={[
+        return <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['quote.open']} from={P.from} to={P.to} items={[
           { k: '订单', v: qty(rows.length), unit: '张', tip: '按下单日期算，时间段就是右上角选的那段' },
           { k: '片数', v: qty(rows.reduce((a, d) => a + qn(d), 0)), unit: '片' },
           price && { k: '订单金额', v: money(xof.reduce((a, d) => a + Number(d.amount || 0), 0)), unit: 'XOF', sub: other ? `另有 ${other} 张 CNY / USD 单没算进来` : null },
