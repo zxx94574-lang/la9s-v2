@@ -9,7 +9,7 @@ const D = new Map(); let db = null; let scopeNow = ''; const dirty = new Set(); 
 const WEEK = 7 * 864e5;
 const idb = (mode, fn) => new Promise((res) => { if (!db) return res(null); try { const tx = db.transaction('kv', mode); const r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r?.result ?? null); tx.onerror = tx.onabort = () => res(null); } catch { res(null); } });
 export async function openDisk(scope) {
-  scopeNow = scope || '';
+  scopeNow = `v2|${scope || ''}`;   // 12-17：v2 = 清掉旧的（里面有被存坏的 Map）
   if (typeof indexedDB === 'undefined') return;
   try {
     db = await new Promise((res, rej) => { const o = indexedDB.open('la9s-dc', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
@@ -20,10 +20,22 @@ export async function openDisk(scope) {
     (keys || []).forEach((k, i) => { const v = vals[i]; if (k !== '~scope' && v && typeof v.s === 'string' && now - v.t < WEEK && !M.has(k)) D.set(k, v); });
   } catch { db = null; }
 }
+// 12-17 事故：取回来的数里有 Map（经营总览 owners）→ JSON 存成 {}，第二天读回来 .get 不是函数，整页报错。
+// 只存「存进去、读出来一模一样」的：里面有 Map / Set / 日期 / 函数 / 类实例的一律不存磁盘（内存里那份照旧）。
+const plain = (v, d = 0) => {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return true;
+  if (typeof v === 'number') return Number.isFinite(v);
+  if (typeof v !== 'object' || d > 40) return false;
+  if (Array.isArray(v)) { for (const x of v) if (x !== undefined && !plain(x, d + 1)) return false; return !v.includes(undefined); }
+  const pr = Object.getPrototypeOf(v); if (pr !== Object.prototype && pr !== null) return false;
+  for (const k in v) { if (v[k] !== undefined && !plain(v[k], d + 1)) return false; }
+  return true;
+};
+const safeStr = (v) => (plain(v) ? JSON.stringify(v) : null);
 const flush = () => {
   timer = null; const ks = [...dirty]; dirty.clear(); if (!db || !ks.length) return;
   const rows = [];
-  for (const k of ks) { const e = M.get(k); if (!e) continue; try { const str = JSON.stringify(e.v); if (str && str.length < 3e6) rows.push([k, { s: str, t: e.t }]); } catch { /* 存不了的不存 */ } }
+  for (const k of ks) { const e = M.get(k); if (!e) continue; try { const str = safeStr(e.v); if (str && str.length < 3e6) rows.push([k, { s: str, t: e.t }]); } catch { /* 存不了的不存 */ } }
   idb('readwrite', (st) => { rows.forEach(([k, v]) => st.put(v, k)); });
 };
 const fromDisk = (k) => { const d = D.get(k); if (!d) return false; D.delete(k); try { M.set(k, { v: JSON.parse(d.s), t: d.t, who: null }); return true; } catch { return false; } };
@@ -39,8 +51,8 @@ export const dcSet = (k, v, who) => {
   M.delete(k); M.set(k, { v, t: Date.now(), who }); if (M.size > MAX) M.delete(M.keys().next().value);
   D.delete(k); dirty.add(k); if (!timer) timer = setTimeout(flush, 800);
 };
-export const setDiskScope = (scope) => { scopeNow = scope || ''; };
-export const setDiskView = (va) => { scopeNow = `${scopeNow.split('|')[0]}|${va || ''}`; };
+export const setDiskScope = (scope) => { scopeNow = `v2|${scope || ''}`; };
+export const setDiskView = (va) => { scopeNow = `v2|${scopeNow.split('|')[1] || ''}|${va || ''}`; };
 export const clearDataCache = () => { M.clear(); D.clear(); dirty.clear(); idb('readwrite', (st) => { st.clear(); st.put(scopeNow, '~scope'); }); };
 export const dcKey = (fn, deps, page) => {
   try { return `${page || (typeof location !== 'undefined' ? location.hash.split('?')[0] : '')}|${String(fn)}|${JSON.stringify(deps)}`; } catch { return null; }
