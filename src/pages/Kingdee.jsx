@@ -105,18 +105,26 @@ export default function Kingdee() {
   const [m, setM] = useState(null);
   const [asOf, setAsOf] = useState(null);
   const { data } = useData(async () => {
-    const [rows, snaps, grn] = await Promise.all([q(Q.kdOutbox, [org]), q(Q.kdSnapshots, [org]), q(Q.poReceipts, [org])]);
+    // 12-17 Frank：系统里有编码、金蝶里还没建这个客户的，录金蝶 / 导出前要提醒。金蝶里有没有 = 导进来的金蝶销售订单 / 出库单里出现过这个编码，或有人点过「金蝶已建好」
+    const [rows, snaps, grn, kdc, kdd] = await Promise.all([q(Q.kdOutbox, [org]), q(Q.kdSnapshots, [org]), q(Q.poReceipts, [org]),
+      q(`select distinct party_code from app.kd_lines where org_id = $1 and kind in ('so','out') and party_code is not null`, [org]).catch(() => null),
+      q(`select value from app.org_settings where org_id = $1 and key = 'kd_cust_done'`, [org]).catch(() => [])]);
+    const kdHave = kdc ? new Set([...kdc.map((r) => r.party_code), ...((kdd[0]?.value) || [])]) : null; const kdDone = (kdd[0]?.value) || [];
     const d = asOf || (snaps[0] && dDate(snaps[0].as_of));
     const diff = d ? await q(Q.kdStockDiff, [org, d]) : [];
-    return { rows, snaps, diff, d, grn };
+    return { rows, snaps, diff, d, grn, kdHave: kdHave ? [...kdHave] : null, kdDone };
   }, [org, asOf]);
   if (!data) return <div className="empty">加载中…</div>;
   const step = async (o, s, no) => { try { await call(role, `select app.kd_step($1,$2,$3)`, [o.id, s, no || null]); toast({ save: '已保存', submit: '已提交，等另一个人审核', audit: '已审核，和金蝶对齐了', back: '已退回上一步' }[s]); refresh(); setM(null); } catch (e) { toast(friendlyError(e), 'err'); } };
   const counts = Object.fromEntries(Object.keys(ST).map((k) => [k, data.rows.filter((r) => r.status === k && (!pick || pick.has(r.deal_id))).length]));
   const rows = data.rows.filter((r) => (!f || r.status === f) && (!pick || pick.has(r.deal_id)));
+  const kdHave = data.kdHave ? new Set(data.kdHave) : null;
+  const noKd = (r) => !!kdHave && r.status !== 'synced' && (!r.customer_code || !kdHave.has(r.customer_code));
+  const kdMiss = [...new Map(data.rows.filter((r) => noKd(r) && (!pick || pick.has(r.deal_id))).map((r) => [r.customer_id, r])).values()];
+  const kdMark = async (code) => { try { await call(role, `select app.set_org_setting($1,'kd_cust_done',$2)`, [org, JSON.stringify([...new Set([...(data.kdDone || []), code])])]); toast(`已记下：${code} 金蝶里有了`); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   const cols = [
     { key: 'out_no', label: '出库单', w: 130, render: (r) => <DealLink id={r.deal_id} no={r.out_no} /> },
-    { key: 'customer_name', label: '客户', w: 150, value: (r) => `${r.customer_code} ${r.customer_name}`, render: (r) => <><span className="mono muted">{r.customer_code}</span> <CustLink id={r.customer_id} name={r.customer_name} /></> },
+    { key: 'customer_name', label: '客户', w: 150, value: (r) => `${r.customer_code} ${r.customer_name}`, render: (r) => <><span className="mono muted">{r.customer_code}</span> <CustLink id={r.customer_id} name={r.customer_name} />{noKd(r) && <span className="pill red" style={{ marginLeft: 6 }} title="金蝶里还没有这个客户编码：先在金蝶建同一个编码的客户，再录 / 导入这张单">金蝶没建</span>}</> },
     { key: 'shipped_at', label: '出库', w: 110, render: (r) => dDate(r.shipped_at) },
     { key: 'customer_received_at', label: '客户签收', w: 110, render: (r) => dDate(r.customer_received_at) || <span className="muted">未签收</span> },
     { key: 'qty', label: '件数', w: 70, value: (r) => Number(r.qty || 0) },
@@ -160,6 +168,9 @@ export default function Kingdee() {
         {tab === 'misc' && <MiscList />}
         {tab === 'pool' && <PoolList />}
         {tab === 'open' && <KdOpening />}
+        {tab === 'queue' && kdMiss.length > 0 && <div className="kd-miss"><b>⚠ {kdMiss.length} 位客户金蝶里还没建</b><span className="small"> 先在金蝶建同一个编码的客户，再录 / 导入他的单，不然金蝶不认。</span>
+          <div className="kd-miss-list">{kdMiss.map((r) => <span key={r.customer_id} className="kd-miss-i"><span className="mono">{r.customer_code || '没编码'}</span> <CustLink id={r.customer_id} name={r.customer_name} />
+            {r.customer_code && can(role, 'kd_save') && <button type="button" className="btn xs" onClick={() => kdMark(r.customer_code)}>金蝶已建好</button>}</span>)}</div></div>}
         {['grn', 'misc', 'all', 'recon', 'pool', 'open', 'hist'].includes(tab) ? null : tab === 'queue' ? (
           <Grid id="kd-queue" table="kingdee_outbox" columns={cols} rows={rows} onRowClick={(r) => go('deal/' + r.deal_id)} empty="没有"
             tools={<div className="chips">{pick && <span className="ask-chip">只看订单总览选的 {pick.size} 张单<button type="button" aria-label="去掉" onClick={() => setPick(null)}>×</button></span>}{[['ready', '待录'], ['saved', '已保存'], ['submitted', '待审核'], ['synced', '已审核'], ['await_receipt', '待签收'], ['', '全部']].map(([k, l]) =>
