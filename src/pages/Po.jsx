@@ -77,7 +77,7 @@ select p.id, p.po_no, p.batch_name, p.warehouse_nos, p.purpose, p.fob_customer_c
   (select count(*) from app.po_lines l where l.po_id = p.id and l.product_id is null)::int as unmatched_n,
   (select string_agg(distinct coalesce(pr.model, l.descr, l.model), ' / ') from app.po_lines l left join app.products pr on pr.id = l.product_id where l.po_id = p.id) as models,
   (select count(*) from app.po_lines l where l.po_id = p.id)::int as lines_n,
-  (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'code', c.code, 'name', c.name) order by c.code), '[]') from app.customers c where c.org_id = p.org_id and c.code = any(coalesce(p.fob_customer_codes, '{}'))) as fob_customers,
+  case when coalesce(cardinality(p.fob_customer_codes), 0) = 0 then '[]'::jsonb else (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'code', c.code, 'name', c.name) order by c.code), '[]') from app.customers c where c.org_id = p.org_id and c.code = any(p.fob_customer_codes)) end as fob_customers,
   (select coalesce(jsonb_agg(jsonb_build_object('grn', r.grn_no, 'kd', r.kd_no, 'st', r.kd_status, 'at', r.created_at) order by r.created_at), '[]') from app.po_receipts r where r.po_id = p.id) as grns
 from app.purchase_orders p left join app.fob_projects f on f.id = p.fob_project_id
 where p.org_id = $1 order by coalesce(p.shipped_on, p.ordered_on, p.created_at::date) desc, p.po_no desc`;
@@ -85,7 +85,7 @@ where p.org_id = $1 order by coalesce(p.shipped_on, p.ordered_on, p.created_at::
 // 372 (Frank 11-18): 按明细看 —— 一个型号一行 (一张单 10 个型号 = 10 行), 看「某个型号现在在途多少」
 export const poLinesSql = `
 select l.id, p.id as po_id, p.po_no, p.batch_name, p.warehouse_nos, p.purpose, p.status, p.shipped_on, p.eta, f.fob_no, p.fob_customer_codes,
-  (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'code', c.code, 'name', c.name) order by c.code), '[]') from app.customers c where c.org_id = p.org_id and c.code = any(coalesce(p.fob_customer_codes, '{}'))) as fob_customers,
+  case when coalesce(cardinality(p.fob_customer_codes), 0) = 0 then '[]'::jsonb else (select coalesce(jsonb_agg(jsonb_build_object('id', c.id, 'code', c.code, 'name', c.name) order by c.code), '[]') from app.customers c where c.org_id = p.org_id and c.code = any(p.fob_customer_codes)) end as fob_customers,
   l.product_id, pr.code, coalesce(pr.model, l.model) as model, coalesce(cat.name, '') as category, l.descr, l.qty, l.qty_received as received, coalesce(l.closed_qty, 0) as closed
 from app.po_lines l join app.purchase_orders p on p.id = l.po_id left join app.fob_projects f on f.id = p.fob_project_id
 left join app.products pr on pr.id = l.product_id left join app.categories cat on cat.id = pr.category_id

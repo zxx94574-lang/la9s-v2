@@ -63,6 +63,9 @@ const free = () => { const n = waiting.shift(); if (n) n(); else active -= 1; };
 if (typeof window !== 'undefined') window.__la9sBusy = () => active >= 3 || waiting.length > 0;   // 后台预取（Warmer）看这个：前台还在取数就先等
 export async function exec(sql, params = []) {
   const q = clean(inlineSql(sql, params));
+  // 单取一个设置（全站 1/4 的查询都是这一句、只是 key 不同）：整张设置表才十几 KB，一次取回来大家分
+  const one = q.match(/^\s*select\s+value\s+from\s+app\.org_settings\s+where\s+org_id\s*=\s*'([0-9a-f-]{36})'\s+and\s+key\s*=\s*'([^']+)'\s*$/i);
+  if (one) { const all = await exec(`select key, value from app.org_settings where org_id = '${one[1]}'`); const r = all.find((x) => x.key === one[2]); return r ? [{ value: r.value }] : []; }
   if (!READ_ONLY(q)) { gen += 1; fresh.clear(); await slot(true); try { return await exec1(q); } finally { free(); gen += 1; fresh.clear(); } }
   const k = `${viewAsUid()}|${q}`; const now = Date.now();
   const f = fresh.get(k); if (f && now - f.at < (q.includes('app.org_settings') ? 5000 : 1500)) return f.data;
