@@ -353,7 +353,8 @@ export const priceSettings = `select * from app.price_settings where org_id = $1
 // 客户档案总表: 档案 + 欠款 + 预警 + 最近联系 + 下次跟进
 export const customerProfiles = `
 select c.id, c.code, c.temp_code, c.name, c.city, c.tier, c.status, c.phone, c.contact_name, c.address, c.owner_employee_id, c.kind, c.market, c.zone, c.shop_type, c.supply, c.follow_status, c.attrs, c.monthly_qty,
-  c.recycle_type, c.interested, c.source, c.recycle_code, c.recycle_orders, c.recycle_qty, c.recycle_first, c.recycle_last, c.former_owner, c.device_limit,
+  c.recycle_type, c.interested, c.source, c.recycle_code, c.recycle_orders, c.recycle_qty, c.recycle_first, c.recycle_last, c.former_owner, c.device_limit, c.kd_in_at,
+  (select f.code from app.customer_code_free f where f.from_customer = c.id and f.used_by is distinct from c.id order by f.freed_at desc limit 1) as old_code,
   exists (select 1 from app.deals d where d.customer_id = c.id and d.kind = 'normal' and d.status <> 'cancelled') as has_deal, c.credit_limit, c.credit_days, c.has_agreement, c.owner_employee_id, c.shop_photo, c.note, c.block_on_debt, c.portal_opts,
   e.short_name as owner, cr.balance, cr.oldest_days, cr.over_limit, cr.over_days,
   greatest((select max(at) from app.hotline_calls h where h.customer_id = c.id), (select max(at) from app.visits v where v.customer_id = c.id)) as last_contact,
@@ -463,7 +464,7 @@ select p.id,
 from app.fob_projects p where p.org_id = $1`;
 export const fobById = `select * from app.v_fob where id = $1`;
 export const fobLines = `
-select l.*, p.code, c.name as category, p.variant,
+select l.id, l.project_id, l.product_id, l.model, l.qty, l.unit_price, l.qty_received, l.qty_shipped, l.qty_local, p.code, c.name as category, p.variant,
   (select coalesce(sum(s.qty_on_hand), 0) from app.stock_items s join app.warehouses w on w.id = s.warehouse_id where s.product_id = l.product_id and w.kind = 'fob') as fob_stock
 from app.fob_lines l left join app.products p on p.id = l.product_id left join app.categories c on c.id = p.category_id
 where l.project_id = $1 order by l.model`;

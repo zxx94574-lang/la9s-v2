@@ -271,6 +271,8 @@ export function CustomerDrawer({ id, onClose }) {
             {c.status === 'prospect' && <button type="button" className="btn primary sm" onClick={() => setEdit('activate')}>转正式客户（给编码 + 档位）</button>}
             <button type="button" className="btn sm" onClick={() => setEdit('terms')}>欠款上限 / 账期 / 归属</button>
             {role === 'admin' && c.code && <button type="button" className="btn sm" title="这位客户不做了：把编码放出来，下一个新客户接着用这个号" onClick={() => setEdit('release')}>放出编码</button>}
+            {role === 'admin' && !c.code && c.status === 'inactive' && <ConfirmBtn className="btn sm" title={`${c.name}：拿回原来的编码？`} body="只有那个编码还没被别的客户用上才拿得回来。拿回后这位客户恢复成正式客户，「金蝶」列要重新确认一次。" okText="拿回编码"
+              onOk={async () => { try { await call(role, `select app.customer_code_takeback((select f.id from app.customer_code_free f where f.from_customer = $1 and f.used_by is null order by f.freed_at desc limit 1))`, [c.id]); toast('编码拿回来了'); refresh(); } catch (e) { toast(/NOT_FOUND/.test(e.message) ? '这位客户没有放出过编码，或者那个编码已经给别人用了' : friendlyError(e), 'err'); } }}>拿回原编码</ConfirmBtn>}
             <button type="button" className="btn sm" onClick={() => setEdit('info')}>✎ 修改档案（收货人 / 电话 / 城市 / 地址{role === 'admin' ? ' / 档位' : ''}）</button>
           </div>)}
         <AccountPanel customer={c} />
