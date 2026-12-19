@@ -210,7 +210,7 @@ function CustDeals({ customerId, fromDeal }) {
 
 export function CustomerDrawer({ id, onClose }) {
   const [taskOpen, setTaskOpen] = useState(false);
-  const { org, role, go } = useApp();
+  const { org, role, go, toast, refresh } = useApp();
   const [callOpen, setCallOpen] = useState(false);
   const [edit, setEdit] = useState(null);
   const { data } = useData(async () => {
