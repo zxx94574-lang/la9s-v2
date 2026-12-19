@@ -576,7 +576,7 @@ function Warmer({ ctx, role, navCfg, current }) {
     if (done) return undefined;
     let n = -1; let t = null;
     const step = () => {
-      if (document.hidden || Date.now() - lastNav.current < 2500 || document.querySelector('.overlay, .drawer-scrim')) { t = setTimeout(step, 1500); return; }   // 你正在点 / 开着弹窗时先让路
+      if (document.hidden || Date.now() - lastNav.current < 2500 || window.__la9sBusy?.() || document.querySelector('.overlay, .drawer-scrim')) { t = setTimeout(step, 1500); return; }   // 你正在点 / 开着弹窗时先让路
       n += 1;
       while (n < list.length && list[n] === cur.current) n += 1;
       if (n >= list.length) { setI(-1); try { sessionStorage.setItem('la9s.warm', role); } catch { /* 没存上：下次再取 */ } return; }

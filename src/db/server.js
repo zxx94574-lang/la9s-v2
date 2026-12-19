@@ -51,8 +51,28 @@ let hadSession = false, leaving = false;
 // 回登录页之前先把本机存的那份失效登录清掉，不然刷新后又拿它去试，变成反复刷新
 const toLogin = async () => { if (!hadSession || leaving || typeof window === 'undefined') return; leaving = true; try { await sbc().auth.signOut({ scope: 'local' }); } catch { /* 清不掉也照样回去 */ } window.location.reload(); };
 const deadAuth = (error, status) => status === 401 || /JWT|NOT_AUTHENTICATED|permission denied for function exec_sql/i.test(error?.message || '');
+// 12-19 体检：一页里同一句查询被十几个组件各发一遍（一个待办页 200 句，org_settings 那句发了 196 次），
+// 几十句同时砸到服务器 → 互相拖慢，有的等 8 秒被服务器掐掉（statement timeout）。两道闸：
+// ① 同一句只读查询：正在路上的共用一个结果；刚取回来的 1.5 秒内（设置 5 秒）不再发。任何可能改数据的语句一发，全部作废重取。
+// ② 同时最多 6 句在路上，其余排队；会改数据的语句插队到最前面。
+const READ_ONLY = (q) => /^\s*(select|with)\b/i.test(q) && !/^\s*select\s+app\.\w+\s*\(/i.test(q) && !/\bfrom\s+app\.\w+\s*\(/i.test(q) && !/\b(insert|update|delete)\b/i.test(q);
+const flying = new Map(); const fresh = new Map(); let gen = 0;
+let active = 0; const waiting = [];
+const slot = (first) => new Promise((res) => { if (active < 6) { active += 1; res(); } else if (first) waiting.unshift(res); else waiting.push(res); });
+const free = () => { const n = waiting.shift(); if (n) n(); else active -= 1; };
+if (typeof window !== 'undefined') window.__la9sBusy = () => active >= 3 || waiting.length > 0;   // 后台预取（Warmer）看这个：前台还在取数就先等
 export async function exec(sql, params = []) {
   const q = clean(inlineSql(sql, params));
+  if (!READ_ONLY(q)) { gen += 1; fresh.clear(); await slot(true); try { return await exec1(q); } finally { free(); gen += 1; fresh.clear(); } }
+  const k = `${viewAsUid()}|${q}`; const now = Date.now();
+  const f = fresh.get(k); if (f && now - f.at < (q.includes('app.org_settings') ? 5000 : 1500)) return f.data;
+  if (flying.has(k)) return flying.get(k);
+  const g0 = gen;
+  const p = (async () => { await slot(false); try { const d = await exec1(q); if (g0 === gen) { fresh.set(k, { at: Date.now(), data: d }); if (fresh.size > 400) fresh.delete(fresh.keys().next().value); } return d; } finally { free(); flying.delete(k); } })();
+  flying.set(k, p);
+  return p;
+}
+async function exec1(q) {
   let { data, error, status } = await rpcExec(q);
   if (error && deadAuth(error, status)) {
     const { data: r } = await sbc().auth.refreshSession().catch(() => ({ data: null }));
