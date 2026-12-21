@@ -268,15 +268,19 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   const [askFocus, setAskFocus] = useState(false);
   const filters = gf.conds; const setFilters = (v) => setGf((g) => ({ ...g, conds: typeof v === 'function' ? v(g.conds) : Array.isArray(v) ? v : [] }));
   const liveConds = filters.filter((f) => condReady(f) && byKey[f.key]);
+  // 646 (Frank 12-21，照飞书)：改了一格以后，这行按筛选 / 分组 / 排序本该走的，先留在原位、打「记录将被过滤」，点到别的行（或表格外面）才走。
+  // pins: 行 key → { gv: 改之前各级分组的值, after: 改之前排在它前面那行的 key, sv: 改之前排序列的值 }
+  const [pins, setPins] = useState(() => new Map());
   const allShown = useMemo(() => {
     const live = filters.filter((f) => condReady(f) && byKey[f.key]);
     // 617：搜索框里打的字先「听懂」—— 认出来的当条件（和筛选同一套判断），剩下的照旧按字面搜
     const askConds = (ask?.items || []).filter((x) => x.cond && byKey[x.cond.key] && !askOff.has(x.label)).map((x) => x.cond).concat((ask?.alts || []).filter((x) => askOn.has(x.label) && byKey[x.cond.key]).map((x) => x.cond));
     const words = String(ask ? ask.rest : gf.q || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
     const cols = Object.values(byKey).filter((c) => c.label);
-    let out = rows.filter((r) => (!live.length || (gf.any ? live.some((f) => passes(byKey[f.key], r, f)) : live.every((f) => passes(byKey[f.key], r, f))))
+    const hit = (r) => (!live.length || (gf.any ? live.some((f) => passes(byKey[f.key], r, f)) : live.every((f) => passes(byKey[f.key], r, f))))
       && askConds.every((f) => passes(byKey[f.key], r, f))
-      && (!words.length || words.every((w) => cols.some((c) => String(cellValue(c, r) ?? '').toUpperCase().includes(w)))));
+      && (!words.length || words.every((w) => cols.some((c) => String(cellValue(c, r) ?? '').toUpperCase().includes(w))));
+    let out = rows.filter((r) => pins.has(rowKey(r)) || hit(r));
     if (sort && byKey[sort.key]) {
       const c = byKey[sort.key];
       const num = isNumCol(c);
@@ -297,9 +301,14 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     }
     // 有父子行的表 (parentOf(row) = 父行的 key; 顶层返回 null): 不管怎么排序 / 拖行, 子行永远紧跟在自己的父行下面 (Frank 11-20 发现拖了父行明细没跟走)
     if (parentOf) out = treeOrder(out, parentOf, rowKey);
+    else if (pins.size) {   // 留在原位：放回改之前前面那一行的后面
+      const held = out.filter((r) => pins.has(rowKey(r)));
+      out = out.filter((r) => !pins.has(rowKey(r)));
+      held.forEach((r) => { const a = pins.get(rowKey(r)).after; const i = a == null ? -1 : out.findIndex((x) => rowKey(x) === a); out.splice(a == null ? 0 : i < 0 ? out.length : i + 1, 0, r); });
+    }
     return out;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [rows, gf, sort, byKey, layout.rowOrder, parentOf, ask, askOff, askOn]);
+  }, [rows, gf, sort, byKey, layout.rowOrder, parentOf, ask, askOff, askOn, pins]);
   // 333 / 362 (Frank 11-17 / 11-18): 飞书式分组 —— 任意列都能当分组, 可以多级 (最多 3 级); 组内保持上面的筛选 / 排序; 组头 = 值 + 行数 (+ 数字列小计), 可收起.
   // 存法同筛选 (gf.groups = [{ key, dir }]; 老的 gf.group 照样认), 能存进筛选方案.
   const groupDefs = useMemo(() => (Array.isArray(gf.groups) && gf.groups.length ? gf.groups : (gf.group ? [{ key: gf.group, dir: 'asc' }] : [])).filter((g) => g.key && byKey[g.key]).slice(0, GROUP_MAX), [gf.groups, gf.group, byKey]);
@@ -313,7 +322,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     const walk = (rs, depth, prefix) => {
       if (depth >= groupDefs.length) { rs.forEach((r) => seq.push({ row: r })); return; }
       const c = byKey[groupDefs[depth].key]; const m = new Map();
-      rs.forEach((r) => { const v = gvOf(c, r); if (!m.has(v)) m.set(v, []); m.get(v).push(r); });
+      rs.forEach((r) => { const v = pins.get(rowKey(r))?.gv?.[depth] ?? gvOf(c, r); if (!m.has(v)) m.set(v, []); m.get(v).push(r); });
       const gd = groupDefs[depth]; const sgn = gd.dir === 'desc' ? -1 : 1;
       const ord = gd.dir === 'custom' ? new Map((gd.order || []).map((v, i) => [v, i])) : null;   // 自己排：按拖好的顺序，没排过的新值跟在后面按字母排
       const keys = [...m.keys()].sort((x, y) => { if (ord) { const a = ord.has(x) ? ord.get(x) : 1e6, b = ord.has(y) ? ord.get(y) : 1e6; if (a !== b) return a - b; }
@@ -323,8 +332,30 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     walk(allShown, 0, '');
     return seq;
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [allShown, groupDefs, folded]);
+  }, [allShown, groupDefs, folded, pins]);
   const shown = useMemo(() => (groupSeq ? groupSeq.filter((x) => x.row).map((x) => x.row) : allShown), [groupSeq, allShown]);
+  // 哪些留着的行真的「要走」（不符合筛选了 / 换组了 / 排序位置要变）—— 只有这些才打标
+  const leaving = useMemo(() => {
+    const out = new Set(); if (!pins.size) return out;
+    const live = filters.filter((f) => condReady(f) && byKey[f.key]);
+    const words = String(ask ? ask.rest : gf.q || '').trim().toUpperCase().split(/\s+/).filter(Boolean);
+    const cols = Object.values(byKey).filter((c) => c.label);
+    rows.forEach((r) => { const p = pins.get(rowKey(r)); if (!p) return;
+      const ok = (!live.length || (gf.any ? live.some((f) => passes(byKey[f.key], r, f)) : live.every((f) => passes(byKey[f.key], r, f)))) && (!words.length || words.every((w) => cols.some((c) => String(cellValue(c, r) ?? '').toUpperCase().includes(w))));
+      if (!ok || groupDefs.some((g, i) => gvOf(byKey[g.key], r) !== p.gv[i]) || (sort && byKey[sort.key] && String(cellValue(byKey[sort.key], r) ?? '') !== p.sv)) out.add(rowKey(r)); });
+    return out;
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pins, rows, gf, sort, byKey, groupDefs, ask]);
+  const shownRef = useRef(shown); shownRef.current = shown;
+  const pinRows = (keys) => {
+    if (!keys.length || parentOf) return;
+    if (!(liveConds.length || String(gf.q || '').trim() || groupDefs.length || sort)) return;
+    setPins((old) => { let m = old; const cur = shownRef.current;
+      keys.forEach((k) => { if (m.has(k)) return; const i = cur.findIndex((x) => rowKey(x) === k); if (i < 0) return; if (m === old) m = new Map(old);
+        m.set(k, { gv: groupDefs.map((g) => gvOf(byKey[g.key], cur[i])), after: i > 0 ? rowKey(cur[i - 1]) : null, sv: sort && byKey[sort.key] ? String(cellValue(byKey[sort.key], cur[i]) ?? '') : '' }); });
+      return m; });
+  };
+  const reselect = useRef(null);
   // 11-22 卡顿: 长表 (物料 2000+ 行) 先画前 200 行, 往下滑到底自动再画 200 行 —— 筛选 / 排序 / 复制 / 全选照样作用在全部行上
   const [lim, setLim] = useState(200);
   const [jump, setJump] = useState(false); const jumpOn = useRef(false);
@@ -524,12 +555,12 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
     if (r < 0 || c < 0) { const row = rows.find((x) => rowKey(x) === ch.rowK); const col = byKey[ch.colK]; ed = row && col?.edit?.(row, -1); } else ed = editFor(r, c);
     if (ed && !ed.disabled) ed.onChange(dir === 'undo' ? ch.prev : ch.next, meta);
   };
-  const applyAll = (list, dir) => { const n = list.length; list.forEach((ch, i) => applyChange(ch, dir, { batch: n > 1, index: i, total: n, last: i === n - 1 })); };
+  const applyAll = (list, dir) => { const n = list.length; pinRows([...new Set(list.map((ch) => ch.rowK))]); list.forEach((ch, i) => applyChange(ch, dir, { batch: n > 1, index: i, total: n, last: i === n - 1 })); };
   const doUndo = () => { const last = undo[undo.length - 1]; if (!last) return; setUndo((u) => u.slice(0, -1)); setRedo((x) => [...x, last]); applyAll([...last].reverse(), 'undo'); flash(`已撤销 ${last.length} 格`); };
   const doRedo = () => { const nxt = redo[redo.length - 1]; if (!nxt) return; setRedo((x) => x.slice(0, -1)); setUndo((u) => [...u, nxt]); applyAll(nxt, 'redo'); flash(`已重做 ${nxt.length} 格`); };
   // 一次批量操作 (粘贴 / 清空 / 填入 / 撤销) = 一步: 先收集要改的格, 再统一写; onChange(v, meta) 的 meta = {batch, index, total, last}, 页面据此只提示一次
   const setCell = (r, c, v, batch) => { const ed = editFor(r, c); if (!ed || ed.disabled) return false; const prev = ed.value ?? ''; if (String(prev) === String(v ?? '')) return false; batch.push({ rowK: rowKey(shown[r]), colK: vis[c].key, prev, next: v, ed }); return true; };
-  const flush = (batch) => { const n = batch.length; batch.forEach((ch, i) => { ch.ed.onChange(ch.next, { batch: n > 1, index: i, total: n, last: i === n - 1 }); delete ch.ed; }); };
+  const flush = (batch) => { const n = batch.length; pinRows([...new Set(batch.map((ch) => ch.rowK))]); batch.forEach((ch, i) => { ch.ed.onChange(ch.next, { batch: n > 1, index: i, total: n, last: i === n - 1 }); delete ch.ed; }); };
   const commitEdit = (value, move) => {
     const e = editingRef.current; if (!e) return;
     editingRef.current = null; setEditing(null);
@@ -578,6 +609,30 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   // ── range selection + copy + batch fill ──
   const [sel, setSel] = useState(null); // {a:[r,c], b:[r,c]}
   const anchor = useRef(null);
+  // 放行：选到别的行、点表格外面、换了筛选 / 分组 / 排序 → 留着的行按规矩走；选中的格跟着行走，不跟着行号走
+  const releasePins = () => setPins((old) => {
+    if (!old.size) return old;
+    const s = selRef.current; const cur = shownRef.current;
+    if (s && cur[s.a[0]] && cur[s.b[0]]) reselect.current = { a: rowKey(cur[s.a[0]]), b: rowKey(cur[s.b[0]]), ac: s.a[1], bc: s.b[1] };
+    return new Map(); });
+  const selRef = useRef(null); selRef.current = sel;
+  useEffect(() => {
+    if (!pins.size || editing || !sel) return;
+    const r0 = Math.min(sel.a[0], sel.b[0]), r1 = Math.max(sel.a[0], sel.b[0]);
+    const inSel = new Set(); for (let i = r0; i <= r1; i++) if (shown[i]) inSel.add(rowKey(shown[i]));
+    if ([...pins.keys()].some((k) => !inSel.has(k))) releasePins();
+  }, [sel, editing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { releasePins(); }, [gf.conds, gf.q, gf.any, gf.groups, gf.group, sort]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    if (!pins.size) return undefined;
+    const down = (e) => { const root = tableRef.current?.closest('.grid-root') || tableRef.current?.parentElement; if (root && !root.contains(e.target) && !e.target.closest?.('.cell-pop, .sugg, .rp-pop, .modal')) releasePins(); };
+    document.addEventListener('pointerdown', down, true); return () => document.removeEventListener('pointerdown', down, true);
+  }, [pins.size]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    const w = reselect.current; if (!w || pins.size) return; reselect.current = null;
+    const a = shown.findIndex((x) => rowKey(x) === w.a), b = shown.findIndex((x) => rowKey(x) === w.b);
+    if (a >= 0 && b >= 0) { setSel({ a: [a, w.ac], b: [b, w.bc] }); anchor.current = [a, w.ac]; } else setSel(null);
+  }, [shown, pins.size]); // eslint-disable-line react-hooks/exhaustive-deps
   const selecting = useRef(false);
   const range = sel && { r0: Math.min(sel.a[0], sel.b[0]), r1: Math.max(sel.a[0], sel.b[0]), c0: Math.min(sel.a[1], sel.b[1]), c1: Math.max(sel.a[1], sel.b[1]) };
   // 375 (Frank 11-18): 内容放不下的格子 —— 悬停出小框看全; 点一下选中时只把这一格放大浮在上面 (行高不变, 别的格子不动), 选别的就收回.
@@ -1224,12 +1279,13 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
               const k = rowKey(row);
               return (<React.Fragment key={k}>
                 {groupHeads?.before.get(k)?.map(groupHead)}
-                <tr data-row={r} className={`${rowClass?.(row) || ''} ${rowOpen ? 'click' : ''} ${dragRow?.block.has(r) ? 'row-lift' : ''}`} onClick={rowOpen ? (e) => !e.target.closest('input,select,button,.shared,.thumb,.rowhead,.cell-pop') && rowOpen(row) : undefined}>
+                <tr data-row={r} className={`${rowClass?.(row) || ''} ${rowOpen ? 'click' : ''} ${dragRow?.block.has(r) ? 'row-lift' : ''} ${leaving.has(k) ? 'row-leaving' : ''}`} onClick={rowOpen ? (e) => !e.target.closest('input,select,button,.shared,.thumb,.rowhead,.cell-pop') && rowOpen(row) : undefined}>
                   <td className={`rowhead ${range && range.r0 <= r && r <= range.r1 ? 'sel' : ''}`} onPointerDown={(e) => { if (e.pointerType === 'touch' || e.target.closest('input,.rgrip,.ropen')) return;   /* 手机：手指按行号是要滑，不选整行（不然会冒出计数条） */ e.preventDefault(); if (editing) commitEdit(); if ((e.metaKey || e.ctrlKey) && selectable) { const s2 = new Set(selectable.selected); if (range && range.c0 === 0 && range.c1 === vis.length - 1 && !s2.size) for (let i = range.r0; i <= range.r1; i++) s2.add(rowKey(shown[i])); s2.has(k) ? s2.delete(k) : s2.add(k); selectable.onChange(s2); return; }   /* ⌘ / Ctrl 点行号 = 挑这一行（勾上方框），挑好几行一起拖 */
                       if (e.shiftKey && sel) setSel({ a: [sel.a[0], 0], b: [r, vis.length - 1] }); else { setSel({ a: [r, 0], b: [r, vis.length - 1] }); anchor.current = [r, 0]; } }}>
                     <span className="rgrip" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); startRowDrag(e, r); }}>⋮⋮</span>
                     {selectable && <input type="checkbox" checked={selectable.selected.has(k)} onChange={() => { const s = new Set(selectable.selected); s.has(k) ? s.delete(k) : s.add(k); selectable.onChange(s); }} />}
                     <span className="rnum">{r + 1}</span>
+                    {leaving.has(k) && <span className="leave-tag" title="这行改完以后已经不符合现在的筛选 / 分组 / 排序了。先留在这里让你接着改；点到别的行，它就按规矩走。">记录将被过滤</span>}
                     {onRowClick && <button type="button" className="ropen" title="打开" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onRowClick(row); }}>↗</button>}
                   </td>
                   {vis.map((c, ci) => {
