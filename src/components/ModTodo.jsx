@@ -44,6 +44,12 @@ export const LINES = [
   // 622：通用性导入后对不上的屏，等中方点（编码甄别 → 通用性）
   { k: 'compat_pending', slot: 'compat_pending', roles: ['admin'], hub: 'pricing', to: 'codes', sec: 'green', text: (n) => `${n} 组通用机型等你确认写进哪个屏（编码甄别 → 通用性）` },
   { k: 'att_appeal', slot: 'att_appeal', roles: ['admin'], hub: 'attendance', to: 'attendance', sec: 'amber', text: (n) => `${n} 条打卡申诉等你批（打卡 → 申诉）` },
+  // 647：到货（函数里已经按人分好：提货人 / 收货人 / 中方·财务 / 中方·仓库主管）
+  { k: 'arr_pick', slot: 'arr_pick', roles: ['admin', 'manager', 'sales_manager', 'picker', 'finance', 'country_manager', 'sales', 'hotline'], hub: 'replenish', to: 'arrivals', sec: 'red', own: true, text: (n) => `${n} 张提货任务：去物流公司提货，装好车下推送货单` },
+  { k: 'arr_recv', slot: 'arr_recv', roles: ['admin', 'manager', 'picker', 'sales_manager'], hub: 'replenish', to: 'arrivals', sec: 'red', own: true, text: (n) => `${n} 车货在路上：到了每批点箱数、拍照、写放哪` },
+  { k: 'arr_pay', slot: 'arr_pay', roles: ['admin', 'finance'], hub: 'replenish', to: 'arrivals', sec: 'red', own: true, text: (n) => `${n} 张到货单收完货了，等付运费` },
+  { k: 'arr_diff', slot: 'arr_diff', roles: ['admin', 'manager'], hub: 'replenish', to: 'arrivals', sec: 'red', own: true, text: (n) => `${n} 批到货箱数对不上（装车的和收到的不一样）` },
+  { k: 'arr_stock', slot: 'arr_stock', roles: ['admin', 'manager'], hub: 'replenish', to: 'arrivals', sec: 'amber', own: true, text: (n) => `${n} 张到货单运费付完了，等录箱单 · 入库` },
   { k: 'kd_audit', slot: 'kd_audit', roles: ['manager', 'finance'], hub: 'kingdee', to: 'kingdee', sec: 'green', text: (n) => `${n} 张金蝶单已提交，等审核` },
 ];
 
@@ -88,8 +94,10 @@ function load(org, role, tick) {
       one(`select value from app.org_settings where org_id = $1 and key = 'todo_route'`, org),
       call(role, `select count(*)::int as debt_rel from app.debt_release_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 593 放行申请 / 回复 / 人民币在路上太久
       role !== 'admin' ? Promise.resolve({}) : call(role, `select app.grn_cost_todo($1) as grn_cost`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 594 入库单还没确认成本
+      call(role, `select (count(*) filter (where kind = 'pick'))::int as arr_pick, (count(*) filter (where kind = 'recv'))::int as arr_recv, (count(*) filter (where kind = 'pay'))::int as arr_pay,
+        (count(*) filter (where kind = 'diff'))::int as arr_diff, (count(*) filter (where kind = 'stock'))::int as arr_stock from app.arrival_todo($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 647 到货
       call(role, `select (count(*) filter (where kind like 'inq%'))::int as nc_inq, (count(*) filter (where kind like 'ship%'))::int as nc_ship from app.newcust_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 0161
-    ]).then(([a, b, c, d, e, r, f, g, h]) => ({ n: { ...a, ...b, ...c, ...d, ...e, ...f, ...g, ...h }, route: r.value || {} })) };
+    ]).then(([a, b, c, d, e, r, f, g, ar, h]) => ({ n: { ...a, ...b, ...c, ...d, ...e, ...f, ...g, ...ar, ...h }, route: r.value || {} })) };
   }
   return memo.p;
 }

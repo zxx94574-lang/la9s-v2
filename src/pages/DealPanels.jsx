@@ -26,6 +26,8 @@ import { ContactPick, useContacts, rememberContact, contactRole } from '../compo
 import { can, whoCan, seesPrice, dealPriceVisible, NOTE_OPTIONS, SHIP_METHODS, PAY_METHODS, RETURN_REASONS, RETURN_BASES, FREIGHT_BASES, CONFIRM_METHODS, CHECK_RESULTS, priceLevel, getThresholds, TIERS } from '../lib/domain.js';
 import { money, qty, dt, dDate, today, pad, ymd, friendlyError } from '../lib/format.js';
 import { ModelLink, CustLink, EmpLink } from '../components/Archives.jsx';
+import { MoveLink } from '../components/PostRules.jsx';
+import { NewInTag } from './Arrivals.jsx';
 
 const N = (v) => Number(v || 0);
 const Blocked = ({ action }) => <span className="lock">当前岗位不能操作，需要：{whoCan(action)}</span>;
@@ -287,7 +289,7 @@ export function PickPanel({ deal, lines, employees, events, act, role }) {
   const cols = [
     ...baseCols({ price: false }),
     { key: 'warehouse', label: '仓库', w: 50 },
-    { key: 'bin', label: '库位 · 片数', w: 150, value: (l) => l.bins || l.bin || '', render: (l) => <span className="small" data-tip={l.bins ? `这个型号放在：${l.bins}` : undefined}><b>{l.bins || l.bin || '—'}</b></span> },   // 513: 一个型号在几个库位都列出来
+    { key: 'bin', label: '库位 · 片数', w: 170, value: (l) => l.bins || l.bin || '', render: (l) => <span className="small row" style={{ gap: 4, flexWrap: 'wrap' }} data-tip={l.bins ? `这个型号放在：${l.bins}` : undefined}><b>{l.bins || l.bin || '—'}</b><NewInTag productId={l.product_id} unbinned={l.unbinned} newIn={l.new_in} hide={hideQty(role)} /></span> },   // 647：还有没上架的（新到的）→ 点开看哪一批、放哪、箱单   // 513: 一个型号在几个库位都列出来
     { key: 'pick_bin', label: '从哪拿', w: 90, render: (l) => l.pick_bin || '' },
     { key: 'qty_req', label: '需求数量', w: 70, render: (l) => qty(l.qty_req) },
     { key: 'qty_reserved_line', label: '预占数量', w: 70, value: (l) => (picking ? l.qty_supply : l.qty_picked ?? l.qty_supply), render: (l) => qty(picking ? l.qty_supply : (l.qty_picked ?? l.qty_supply)) },
@@ -978,7 +980,7 @@ function FreightCell({ s, role, act }) {
   const [pay, setPay] = useState(false);
   if (!s.freight_bearer) return <span className="muted small">没填</span>;
   if (s.freight_bearer === 'customer') return <span className="pill gray">客户出</span>;
-  if (s.freight_paid_at) return <span className="row" style={{ gap: 6 }}><span className="pill green">{optName('freight_bearer', s.freight_bearer, BEARER, s.freight_label)} · 已付 {money(s.freight_amount)}</span><Thumb src={s.freight_proof} size={30} label={`${s.out_no} 运费支付截图`} /></span>;
+  if (s.freight_paid_at) return <span className="row" style={{ gap: 6 }}><span className="pill green">{optName('freight_bearer', s.freight_bearer, BEARER, s.freight_label)} · 已付 {money(s.freight_amount)}</span><Thumb src={s.freight_proof} size={30} label={`${s.out_no} 运费支付截图`} />{['admin', 'finance'].includes(role) && <MoveLink id={s.freight_move_id} />}</span>;
   return (<span className="row" style={{ gap: 6 }}><span className="pill red">{optName('freight_bearer', s.freight_bearer, BEARER, s.freight_label)} · 没付{s.freight_est ? ` 约 ${money(s.freight_est)}` : ''}</span>
     {(can(role, 'receipt') || role === 'admin') && <button type="button" className="btn sm primary" onClick={() => setPay(true)}>付运费</button>}
     {pay && <FreightModal s={s} act={act} onClose={() => setPay(false)} />}</span>);
@@ -990,7 +992,7 @@ function FreightModal({ s, act, onClose }) {
   const ok = account && N(amt) > 0 && proof;
   return (
     <Modal title={`付运费 · ${s.out_no}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" />{!ok && <span className="why">还差：{[!account && '账户', !(N(amt) > 0) && '金额', !proof && '支付截图'].filter(Boolean).join('、')}</span>}
-      <button type="button" className="btn primary" disabled={!ok} onClick={() => act(`运费 ${money(amt)} 已付，已记一笔本地物流费支出`, `select app.pay_ship_freight($1,$2,$3,$4)`, [s.id, account, N(amt), proof]).then(onClose, () => {})}>已付，记账</button></>}>
+      <button type="button" className="btn primary" disabled={!ok} onClick={() => act(`运费 ${money(amt)} 已付，已记一笔支出（分类按「自动记账规则」带，点「看流水 ›」能看）`, `select app.pay_ship_freight($1,$2,$3,$4)`, [s.id, account, N(amt), proof]).then(onClose, () => {})}>已付，记账</button></>}>
       <div className="stack">
         {acc && !acc.length && <div className="pill red" style={{ whiteSpace: 'normal' }}>还没有资金账户：先到「资金账户 → 账户设置」建 Wave / 现金账户</div>}
         <FRow label="从哪个账户付" req><OptChoice optKey="cash_accounts" title="资金账户" data value={account} onChange={setAccount} options={(acc || []).map((a) => [a.id, a.name])} placeholder="选账户…" flat={false} /></FRow>

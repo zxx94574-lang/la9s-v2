@@ -11,6 +11,7 @@ import { q, call } from '../db/client.js';
 import { useApp, useData, Pill, Modal, Info, PhotoInput, FileDrop, Drawer, Thumb, DatePicker, Choice, ConfirmBtn, usePeriod, PeriodBar } from '../components/ui.jsx';
 import Grid from '../components/Grid.jsx';
 import { GrnCostModal } from '../components/GrnCost.jsx';
+import { PoArrivals } from './Arrivals.jsx';
 import { ModelLink } from '../components/Archives.jsx';
 import { can, hasAny } from '../lib/domain.js';
 import { parsePackingBook } from '../lib/packingList.js';
@@ -283,6 +284,7 @@ export function PoDrawer({ id, onClose }) {
         {<button type="button" className="btn sm ghost" onClick={() => setEdit({ id: po.id, mode: po.mode || 'sea', forwarder: po.forwarder || '', tracking_no: po.tracking_no || '', boxes: po.boxes ?? '', purpose: po.purpose, fob_project_id: po.fob_project_id || '', batch_name: po.batch_name || '', inbound_no: (po.warehouse_nos || [])[0] || '', shipped_on: dDate(po.shipped_on), eta: dDate(po.eta), supplier: po.supplier || '', lines: lines.map((l) => ({ product_id: l.product_id, descr: l.descr || l.pmodel || l.model, qty: l.qty, unit_price: l.unit_price ?? '' })) })}>改采购行</button>}
       </div>}
       <PoLogistics po={po} docs={docs} etaLog={etaLog} canEdit={can(role, 'po_edit')} onEdit={() => setInfo(true)} />
+      <PoArrivals po={po} />
       <section className="card" style={{ marginBottom: 12 }}>
         <div className="card-h"><h2>采购行</h2><Info>在途 = 采购数 − 已入库 − 已关差额。没对上编码的行不能入库：点中那一行 → 上方「对上编码」，挑一次系统就记住这种写法。</Info></div>
         <Grid id="po-lines" noTools rows={lines} columns={lineCols}
@@ -295,10 +297,10 @@ export function PoDrawer({ id, onClose }) {
         <div className="card-h"><h2>箱号</h2><Pill tone="blue">{new Set(transitBoxes.map((b) => b.box_no)).size} 箱在途</Pill>
           <Info>货到了：勾选到了的箱 → 「到了选中的箱 → 下推入库」。没到的箱留着在途；确定不会到了，由中方在上面「关差额」。</Info>
           <span className="grow" />
-          {can(role, 'receive_po') && <button type="button" className="btn sm primary" disabled={!selN} onClick={() => setRecv(true)}>到了选中的 {selN} 箱 → 下推入库</button>}</div>
+          {role === 'admin' && <button type="button" className="btn sm ghost" disabled={!selN} title="特殊情况才用：不走「到货」（没有提货 / 运费记录）直接入库。平时一律从上面「到货 → 派人提货」走" onClick={() => setRecv(true)}>不走到货，直接入库 {selN} 箱</button>}</div>
         {boxes.length ? <Grid id="po-boxes" noTools rows={boxGroups} rowKey={(g) => g.box_no} columns={boxCols} selectable={can(role, 'receive_po') ? { selected: sel, onChange: (s) => setSel(new Set([...s].filter((x) => transitBoxes.some((b) => b.box_no === x)))) } : undefined} />
-          : <div className="card-b row" style={{ gap: 8, flexWrap: 'wrap' }}><span className="muted small">这张单没有箱单（老的金蝶采购单 / 国内还没导）。国内导入箱单后就能按箱收；急着收可以按行入库。</span>
-              {can(role, 'receive_po') && po.status !== 'closed' && <button type="button" className="btn sm" onClick={() => setLineRecv(true)}>按行入库</button>}</div>}
+          : <div className="card-b row" style={{ gap: 8, flexWrap: 'wrap' }}><span className="muted small">这张单还没有箱单。货到了在上面「到货」里「录 / 改箱单」（每箱装了什么、几片），再走到货入库。</span>
+              {role === 'admin' && po.status !== 'closed' && <button type="button" className="btn sm ghost" title="特殊情况才用：不走「到货」直接按行入库" onClick={() => setLineRecv(true)}>不走到货，按行入库</button>}</div>}
       </section>
       <section className="card">
         <div className="card-h"><h2>采购入库单</h2><Info>每次到货下推一张，进金蝶「采购入库」待录（金蝶同步页 → 采购入库）。</Info></div>

@@ -3096,3 +3096,13 @@ button.pill.kd-in { border: 0; cursor: pointer; font: inherit; font-size: 12px; 
 .t tr.row-leaving > td { border-top: 2px solid #f97316 !important; border-bottom: 2px solid #f97316 !important; }
 .t tr.row-leaving > td.rowhead { overflow: visible; z-index: 6; }
 .t td.rowhead .leave-tag { position: absolute; left: 0; bottom: 100%; background: #f97316; color: #fff; font-size: 11px; line-height: 18px; padding: 0 7px; border-radius: 4px 4px 0 0; white-space: nowrap; pointer-events: auto; cursor: help; }
+
+/* 647 到货 */
+.arr-lot { border: 1px solid #e3e7ee; border-radius: 10px; padding: 10px 12px; background: #fff; }
+.arr-lot.ok { border-color: #b7e2c3; background: #f6fcf8; }
+.arr-lot.bad { border-color: #f1b4b4; background: #fff6f6; }
+button.pill.newin { border: 0; cursor: pointer; font-size: 11px; }
+button.pill.newin:hover { filter: brightness(0.95); }
+.t tr.row-bad > td { background: #fff4f4; }
+.t tr.row-hl > td { background: #f2f6ff; }
+.t .in.err, input.in.err { border-color: #e5484d; }

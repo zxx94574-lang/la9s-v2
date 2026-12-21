@@ -65,6 +65,7 @@ export default function Orders() {
   // 待收款超期：现金客户（没设账期）过了出库当天，有账期的过了账期天数
   const overdue = (d) => { if (dealLight(d) !== 'unpaid') return false; const s0 = dDate(d.first_shipped_at || d.created_at); if (!s0) return false; const due = new Date(s0 + 'T00:00:00Z'); due.setUTCDate(due.getUTCDate() + Number(d.credit_days || 0)); return due.toISOString().slice(0, 10) < today(); };
   const rows = useMemo(() => (data || []).filter((d) => {
+    if (d.biz_line === 'fob') return false;   // 647（Frank 12-21）：订单页只放本地的；FOB 的（金蝶人民币期初欠款）在 FOB 页
     if (stepF) { if (d.status === 'cancelled' || STEPS[reachedStep(d) + 1]?.key !== stepF) return false; }
     // 12-15 Frank：金蝶期初欠款不算进订单的状态数，单独一个「期初欠款」按钮
     if (light === 'opening') { if (d.kind !== 'opening') return false; } else if (d.kind === 'opening') return false;
@@ -161,7 +162,7 @@ export default function Orders() {
       r.req += Number(l.qty_req || 0); r.pcs += pcs; if (d.currency === 'XOF') r.amount += pcs * Number(l.unit_price || 0); }
     return [...m.values()].map((r) => ({ ...r, pct: r.known ? r.profit / r.known * 100 : null })).sort((a, b) => b.amount - a.amount || b.n - a.n);
   }, [rows, olines, gridShown, margins]);
-  const counts = useMemo(() => { const c = { done: 0, unpaid: 0, active: 0, cancelled: 0, kdtodo: 0, opening: 0, all: 0 }; for (const d of data || []) { if (d.kind === 'opening') { c.opening += 1; continue; } c.all += 1; c[dealLight(d)] += 1; if (d.status !== 'cancelled' && (d.kind === 'opening' ? false : kdMap.get(d.id) === 'todo')) c.kdtodo += 1; } return c; }, [data, kdMap]);
+  const counts = useMemo(() => { const c = { done: 0, unpaid: 0, active: 0, cancelled: 0, kdtodo: 0, opening: 0, all: 0, fob: 0 }; for (const d of data || []) { if (d.biz_line === 'fob') { c.fob += 1; continue; } if (d.kind === 'opening') { c.opening += 1; continue; } c.all += 1; c[dealLight(d)] += 1; if (d.status !== 'cancelled' && (d.kind === 'opening' ? false : kdMap.get(d.id) === 'todo')) c.kdtodo += 1; } return c; }, [data, kdMap]);
   return (
     <>
       <div className="pagehead">
@@ -188,6 +189,7 @@ export default function Orders() {
           {[['', '全部'], ['active', '进行中'], ['unpaid', '待收款'], ['done', '已完成'], ['cancelled', '已取消']].map(([k, l]) => (
             <button type="button" key={k || 'all'} className={`chip ${light === k ? 'on' : ''}`} onClick={() => setLight(k)}>{k ? <Light v={k} /> : l} <b>{k ? counts[k] : counts.all}</b></button>))}
           {kdRole && <button type="button" className={`chip ${light === 'kdtodo' ? 'on' : ''}`} title="已经签收、还没录进金蝶的单（不等收完钱）" onClick={() => setLight(light === 'kdtodo' ? '' : 'kdtodo')}><Pill tone="amber">待录金蝶</Pill> <b>{counts.kdtodo}</b></button>}
+          {counts.fob > 0 && <button type="button" className="chip" title="FOB 的单（金蝶导进来的人民币期初欠款）不放在订单页，点了去 FOB 页看" onClick={() => go('fob')}><Pill tone="amber">FOB 的单在 FOB 页</Pill> <b>{counts.fob}</b> ›</button>}
           {counts.opening > 0 && <button type="button" className={`chip ${light === 'opening' ? 'on' : ''}`} title="金蝶导进来的期初欠款单，不算进上面订单的状态数" onClick={() => setLight(light === 'opening' ? '' : 'opening')}><Pill tone="gray">金蝶期初欠款</Pill> <b>{counts.opening}</b></button>}
         </div><div className="seg sm ord-mode"><button type="button" className={mode === 'orders' ? 'on' : ''} onClick={() => setMode('orders')}>按订单看</button><button type="button" className={mode === 'models' ? 'on' : ''} onClick={() => setMode('models')}>按机型看</button><button type="button" className={mode === 'custs' ? 'on' : ''} onClick={() => setMode('custs')}>按客户看</button></div></div>
         {mode === 'custs' && <Grid id="orders-custs" rows={byCust} rowKey={(r) => r.id} empty="这些条件下没有客户下单" columns={[

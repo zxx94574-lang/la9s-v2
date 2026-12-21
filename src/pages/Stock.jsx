@@ -1,6 +1,7 @@
 import { prodHit } from '../lib/compat.js';
 import SumBar from '../components/SumBar.jsx';
 import { hasAny } from '../lib/domain.js';
+import { NewInTag } from './Arrivals.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { q } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -48,7 +49,7 @@ export default function Stock() {
     { key: 'level', label: '有没有货', w: 90, value: (r) => lvOf(r)[1], render: (r) => { const l = lvOf(r); return <Pill tone={LV_TONE[l[2]]}>{l[1]}</Pill>; } },
   ] : [
     { key: 'warehouse', label: '仓库', w: 70, render: (r) => <Pill tone={r.warehouse_kind === 'local' ? 'blue' : 'gray'}>{r.warehouse_name}</Pill> },
-    { key: 'bin', label: '库位 · 片数', w: 150, value: (r) => r.bins || r.bin || '', render: (r) => <span className="small" data-tip={r.bins ? `放在：${r.bins}` : undefined}><b>{r.bins || r.bin || ''}</b></span> },   // 11-25: 盘点 / 上架后的真实库位
+    { key: 'bin', label: '库位 · 片数', w: 150, value: (r) => r.bins || r.bin || '', render: (r) => <span className="small row" style={{ gap: 4, flexWrap: 'wrap' }} data-tip={r.bins ? `放在：${r.bins}` : undefined}><b>{r.bins || r.bin || ''}</b><NewInTag productId={r.product_id} unbinned={r.unbinned} newIn={r.new_in} hide={hideQty(role)} /></span> },   // 11-25: 盘点 / 上架后的真实库位
     { key: 'code', label: '编码', w: 64, render: (r) => <span className="mono">{r.code}</span> },
     { key: 'category', label: '种类', w: 100 },
     { key: 'model', label: '型号', w: 90, render: (r) => <ModelLink id={r.product_id} model={r.model} /> },

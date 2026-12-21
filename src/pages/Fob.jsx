@@ -3,6 +3,7 @@
 // 常规 30% 订金 70% 尾款; 放货由中方人工决定, 没收齐也能放, 但要写原因.
 import { FobPortSteps, FobTodo } from '../components/FobPort.jsx';
 import { FobMoneyCard, FobLogiCard } from '../components/FobFees.jsx';
+import { FobLoansCard, FobOpeningDeals } from '../components/FobLoans.jsx';
 import { useDirectForm, DirectFields, rememberDirect, FobDirectCard } from '../components/FobDirect.jsx';
 import React, { useMemo, useState } from 'react';
 import FreeItem from '../components/FreeItem.jsx';
@@ -137,6 +138,7 @@ function FobList() {
         <PeriodBar p={P}>{can(role, 'fob_create') && <button type="button" className="btn primary" onClick={() => setNw(true)}>＋ 新 FOB</button>}</PeriodBar>
       </div>
       <div className="xmod"><FobTodo go={go} /></div>
+      <FobOpeningDeals />
       {price && <div className="d2-sec">
         <DCard title="FOB 生意" sub="按接单算 · 这批单能赚多少" tog={<Tog s={s} />} open={o0 === 'took'} onFold={() => tg0('took')}
           foot={<><span>{took.length} 单 · {new Set(took.map((f) => f.customer_id)).size} 位客户</span><span>订金已收 {s.f(sum(took, 'paid'))} {s.cur}</span>{ex === null && <span className="muted">利润只有能看成本的岗位看得到</span>}</>}>
@@ -310,6 +312,7 @@ function FobDetail({ id }) {
       <div className="card"><Grid id="fob-lines" columns={cols} rows={lines} foot={(rs) => ({ code: `${rs.length} 行`, qty: rs.reduce((a, l) => a + N(l.qty), 0) })} /></div>
       <FobMoneyCard f={f} />
       <FobLogiCard f={f} />
+      <FobLoansCard f={f} />
       <div className="grid2" style={{ marginTop: 12 }}>
         <div className="card card-b"><h3 style={{ marginTop: 0 }}>收款</h3>
           {pays.length === 0 ? <div className="muted small">还没收款</div> : <Grid id="fob-pays" table="fob_payments" noTools rows={pays} columns={[

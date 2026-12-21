@@ -59,6 +59,7 @@ import Inquiry from './pages/Inquiry.jsx';
 import Purchase from './pages/Purchase.jsx';
 import CnFinance from './pages/CnFinance.jsx';
 import PoPage from './pages/Po.jsx';
+import Arrivals from './pages/Arrivals.jsx';
 import Attendance from './pages/Attendance.jsx';
 import Staff from './pages/Staff.jsx';
 import Sop from './pages/Sop.jsx';
@@ -304,7 +305,7 @@ export default function App() {
   let { page, id } = route;
   if (portal && !page.startsWith('p/')) page = 'p/shop';
   // 中国支持: 打开不是给它的页 (订单 / 客户 / 钱) 一律回到待办
-  if (role === 'cn_support' && !['todo', 'sop', 'stock', 'po', 'purchase', 'replenish'].includes(page)) page = 'todo';
+  if (role === 'cn_support' && !['todo', 'sop', 'stock', 'po', 'arrivals', 'purchase', 'replenish'].includes(page)) page = 'todo';
   if (role === 'cn_business' && !['todo', 'sop', 'stock', 'purchase'].includes(page)) page = 'todo';
   // 11-26 配权限：打开（或首页按钮落到）自己岗位看不到的页 → 回到我的待办（库管员、销售员的首页就是待办）
   const homeOpts = [['dashboard', '经营总览'], ['todo', '我的待办'], ['orders', '订单总览']].filter(([k]) => ITEMS[k] && visibleTo(k, role, navCfg));
@@ -319,6 +320,7 @@ export default function App() {
     case 'inquiry': view = <Inquiry />; break;
     case 'purchase': view = <Purchase />; break;
     case 'po': view = <PoPage />; break;
+    case 'arrivals': view = <Arrivals />; break;
     case 'cnfin': view = <CnFinance />; break;
     case 'attendance': view = <Attendance />; break;
     case 'kpi': view = <Kpi />; break;

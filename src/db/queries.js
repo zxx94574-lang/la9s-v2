@@ -39,7 +39,7 @@ const dealTotals = `
      from app.deal_lines l where l.deal_id = d.id) as amount`;
 
 export const orders = `
-select d.id, d.owner_employee_id, d.biz_no, d.quote_no, d.pick_no, d.so_no, d.kind, d.status, d.currency, d.created_at, d.updated_at, d.planned_ship_date, d.urgent, d.staged_at, d.staged_photo, d.staged_note, (select count(*) from app.deal_events ev where ev.deal_id = d.id and ev.action = 'hotline_busy')::int as busy_n, d.approval, d.source, d.want_on, d.hotline_opened_at, d.hotline_busy_at,
+select d.id, d.owner_employee_id, d.biz_line, d.biz_no, d.quote_no, d.pick_no, d.so_no, d.kind, d.status, d.currency, d.created_at, d.updated_at, d.planned_ship_date, d.urgent, d.staged_at, d.staged_photo, d.staged_note, (select count(*) from app.deal_events ev where ev.deal_id = d.id and ev.action = 'hotline_busy')::int as busy_n, d.approval, d.source, d.want_on, d.hotline_opened_at, d.hotline_busy_at,
   c.id as customer_id, coalesce(c.code, c.temp_code) as customer_code, c.name as customer_name, c.city, c.tier,
   (select string_agg(distinct coalesce(p.model, l.req_model), ' / ') from app.deal_lines l left join app.products p on p.id = l.product_id where l.deal_id = d.id) as models,
   ${dealTotals},
@@ -112,7 +112,10 @@ select l.*, p.code, p.brand, coalesce(p.model, l.req_model) as model, p.variant,
   (select x.cost_xof from app.v_cost_xof x where x.product_id = l.product_id) as cost_xof   /* 0115：算式挪到数据库里，只有能看成本的人查得到；别人是空的 */,
   (select coalesce(jsonb_agg(jsonb_build_object('result', pc.result, 'note', pc.note, 'at', pc.at) order by pc.at), '[]') from app.pick_checks pc where pc.deal_line_id = l.id) as checks,
   w.code as warehouse, s.bin, s.qty_on_hand, s.qty_reserved, s.qty_on_hand - s.qty_reserved as qty_available,
-  (select string_agg(b.code || ' ' || i.qty, ' · ' order by i.qty desc) from app.bin_items i join app.bins b on b.id = i.bin_id where b.org_id = dd.org_id and i.product_id = l.product_id and i.qty > 0) as bins
+  (select string_agg(b.code || ' ' || i.qty, ' · ' order by i.qty desc) from app.bin_items i join app.bins b on b.id = i.bin_id where b.org_id = dd.org_id and i.product_id = l.product_id and i.qty > 0) as bins,
+  (select greatest(u.on_hand - u.binned, 0) from app.v_unbinned u where u.org_id = dd.org_id and u.product_id = l.product_id) as unbinned,   /* 647：没上架的 */
+  (select coalesce(sum(b.qty), 0) from app.po_boxes b join app.po_lines pl on pl.id = b.po_line_id join app.po_receipts g on g.id = b.receipt_id
+     where pl.product_id = l.product_id and g.created_at > now() - interval '30 days' and pl.fob_qty = 0) as new_in   /* 647：30 天内到货的（本地的）*/
 from app.deal_lines l
 join app.deals dd on dd.id = l.deal_id
 join app.customers cu on cu.id = dd.customer_id
@@ -251,8 +254,12 @@ order by coalesce(t.first_shipped_at, '-infinity'::timestamptz), t.deal_id`;
 
 export const stock = `
 select v.*, w.name as warehouse_name,
-  case when v.warehouse_kind = 'local' then (select string_agg(b.code || ' ' || i.qty, ' · ' order by i.qty desc) from app.bin_items i join app.bins b on b.id = i.bin_id where b.org_id = v.org_id and i.product_id = v.product_id and i.qty > 0) end as bins
+  case when v.warehouse_kind = 'local' then (select string_agg(b.code || ' ' || i.qty, ' · ' order by i.qty desc) from app.bin_items i join app.bins b on b.id = i.bin_id where b.org_id = v.org_id and i.product_id = v.product_id and i.qty > 0) end as bins,
+  case when v.warehouse_kind = 'local' then ub.unbinned end as unbinned, case when v.warehouse_kind = 'local' then ni.new_in end as new_in
 from app.v_stock v join app.warehouses w on w.code = v.warehouse and w.org_id = v.org_id
+left join (select u.product_id, greatest(u.on_hand - u.binned, 0) as unbinned from app.v_unbinned u where u.org_id = $1) ub on ub.product_id = v.product_id
+left join (select pl.product_id, sum(b.qty) as new_in from app.po_boxes b join app.po_lines pl on pl.id = b.po_line_id join app.po_receipts g on g.id = b.receipt_id
+  where g.org_id = $1 and g.created_at > now() - interval '30 days' and pl.fob_qty = 0 group by 1) ni on ni.product_id = v.product_id
 where v.org_id = $1
 order by case v.warehouse_kind when 'local' then 0 when 'fob' then 1 else 2 end, v.warehouse, v.category, v.model`;
 
@@ -412,7 +419,7 @@ where m.org_id = $1 and m.on_date between $2::date and $3::date
 order by m.on_date desc, m.created_at desc`;
 
 export const cashOpen = `
-select m.id, m.account_id, a.name as account, a.currency, m.kind, m.amount, m.on_date, m.status, m.payer, m.ref, m.category, m.proof, m.note, m.source,
+select m.id, m.account_id, a.name as account, a.currency, m.kind, m.amount, m.on_date, m.status, m.payer, m.ref, m.category, m.proof, m.note, m.source, m.biz_type, m.flow_class,
   (select jsonb_agg(jsonb_build_object('notice_id', x.notice_id, 'customer_id', x.customer_id, 'gap', x.gap_days, 'n', x.candidates))
      from app.v_notice_matches x where x.move_id = m.id) as matches
 from app.cash_moves m join app.cash_accounts a on a.id = m.account_id

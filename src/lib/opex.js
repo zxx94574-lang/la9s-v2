@@ -1,4 +1,5 @@
 // 全部开支（净利 = 毛利 − 全部开支）——经营总览和月报共用这一份，口径只在这里定一次（深检 11-30：以前两页各写一套）。
+// 647：到货单付的运费（ref = arrival:…）进货的成本 / 替 FOB 客户垫的，不算开支（不然和毛利里的到岸成本重复）。
 // 算什么：资金流水里记的所有支出（含等审批的；退给客户的钱不算；收款手续费已经在毛利里扣过不重复算）+ 没说明的银行出账
 //        + 工资（有工资表用工资表「实发 + 社保」，没有就按在职员工月薪 + 补贴估）+ 库存盘亏 / 报废（按成本）+ 回款手续费 / 汇率差。
 // 工资一律按天折到所选时间段（选一周就只算一周的工资，不是整月）。
@@ -21,7 +22,7 @@ export const REMIT_LINES = (r) => [['回款手续费（含少到的钱）', N(r.
 const MOVES_SQL = `select m.on_date::text as d, case when m.kind = 'bank_out' then '没说明的流水出账（先按开支算）' else coalesce(m.category, '没选科目') end as category, a.currency, m.amount
     from app.cash_moves m join app.cash_accounts a on a.id = m.account_id
     where m.org_id = $1 and m.on_date >= $2::date and m.on_date <= $3::date and m.receipt_id is null
-      and ((m.kind = 'expense' and m.status in ('approved', 'confirmed', 'pending') and coalesce(m.category, '') not like '%退款%' and coalesce(m.flow_class, '') not in ('员工借款', '代垫运费')) or (m.kind = 'bank_out' and m.status = 'unexplained'))`;
+      and ((m.kind = 'expense' and m.status in ('approved', 'confirmed', 'pending') and coalesce(m.category, '') not like '%退款%' and coalesce(m.flow_class, '') not in ('员工借款', '代垫运费') and coalesce(m.ref, '') not like 'arrival:%') or (m.kind = 'bank_out' and m.status = 'unexplained'))`;
 const PAY_SQL = `select p.month::text as mon, coalesce(sum(coalesce(p.net, 0) + coalesce(p.cnps, 0)), 0) as v, count(*) as n
     from app.payroll p where p.org_id = $1 and p.month >= date_trunc('month', $2::date)::date and p.month <= $3::date group by 1`;
 const STAFF_SQL = `select coalesce(sum(coalesce(v.base_salary, 0) + coalesce(v.allowance, 0)), 0) as v, count(*) as n from app.employees e join app.v_pay_employees v on v.employee_id = e.id where e.org_id = $1 and coalesce(e.active, true)`;   // 0115：工资列走专用入口

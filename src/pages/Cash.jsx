@@ -6,6 +6,7 @@ import { regBase } from '../lib/optRegistry.js';
 import { useControls, CONTROL_TABS, ControlPanels, ControlAlerts, RefundModal } from './CashControls.jsx';
 import { OptChoice, useOpts } from '../components/Opts.jsx';
 import HolderLedger, { VerifyHolderExpense } from '../components/HolderLedger.jsx';
+import { PostRulesButton } from '../components/PostRules.jsx';
 import RemitCard from '../components/Remit.jsx';
 import { FobDirectCard } from '../components/FobDirect.jsx';
 import { CustLink } from '../components/Archives.jsx';
@@ -141,7 +142,7 @@ export default function Cash() {
   const oneCur = new Set(movesShown.map((m) => m.currency)).size <= 1 ? movesShown[0]?.currency : null;
   return (
     <>
-      <div className="pagehead"><div><div className="eyebrow">Comptes de trésorerie</div><h1>资金账户 <RuleGear anchor="cash-rules" title="资金规则" ids={['cash.held', 'freight.acct']} /></h1>
+      <div className="pagehead"><div><div className="eyebrow">Comptes de trésorerie</div><h1>资金账户 <RuleGear anchor="cash-rules" title="资金规则" ids={['cash.held', 'freight.acct']} />{role === 'admin' && <PostRulesButton />}</h1>
         <div className="sub">到账先挂在账户上，不动客户欠款；中方认领到客户才冲账。持有人压款超上限或超天数会标红；交款要中方确认收到才算交了。</div></div>
         <PeriodBar p={P} />
       </div>

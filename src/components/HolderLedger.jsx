@@ -151,7 +151,8 @@ export function HolderExpenseModal({ holders, onClose }) {
 // 财务核对持有人的代付：选分类 = 生效
 export function VerifyHolderExpense({ m, classes, onClose }) {
   const { role, toast, refresh } = useApp();
-  const [f, setF] = useState({ biz: '备件', flow: '运营费用', cat: '', note: '' }); const [no, setNo] = useState(false);
+  // 647：系统自动生成的代付（到货运费等）已经按规则带好分类 → 直接用，核对只点一下
+  const [f, setF] = useState({ biz: m.biz_type || '备件', flow: m.flow_class || '运营费用', cat: m.category || '', note: '' }); const [no, setNo] = useState(false);
   const B = useOpts('cash_biz', classes.biz, f.biz), F = useOpts('cash_flow_out', undefined, f.flow), S = useOpts('cash_subject', classes.subject.filter((x) => x !== '退款'), f.cat);
   const lab = (o, v) => (o.all || []).find(([k]) => String(k) === String(v))?.[1] || (String(v || '').startsWith('x:') ? String(v).slice(2) : v || '');
   const needCat = f.flow === '运营费用';

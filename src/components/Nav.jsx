@@ -46,6 +46,7 @@ export const ITEMS = {
   stock: ['▦', '库存（实存/预占/可售）', 'wh', []],
   bins: ['▤', '库位与盘点', 'wh', STAFF],   // 510 / 513: 库位图 + 待上架 + 盘点 一页 (大家拿手机盘)
   po: ['⇵', '采购单与到货', 'wh', ['admin', 'manager', 'cn_support', 'cn_finance', 'finance', 'picker']],
+  arrivals: ['⇲', '到货', 'wh', ['admin', 'manager', 'finance', 'picker', 'sales_manager', 'cn_support']],   // 647：派人提货 → 送货单 → 收货 → 付运费 → 入库 → 箱单
   replenish: ['⇡', '备货看板', 'wh', ['admin', 'manager', 'picker', 'sales_manager']],
   unmet: ['◇', '未满足需求', 'wh', ['admin', 'manager', 'sales_manager', 'hotline', 'picker', 'finance', 'sales']],
   purchase: ['⇣', '采购与物资申请', 'wh', [...STAFF, 'cn_support', 'cn_business']],
@@ -66,7 +67,7 @@ export const ITEMS = {
 export const HUBS = {
   orders: [['orders', '订单'], ['inquiry', '询单']],   // 12-15 Frank：询单并进「订单」入口
   stock: [['stock', '库存'], ['bins', '库位与盘点']],
-  replenish: [['replenish', '备货看板'], ['unmet', '未满足需求'], ['purchase', '物资申请'], ['po', '采购单与到货']],
+  replenish: [['replenish', '备货看板'], ['unmet', '未满足需求'], ['purchase', '物资申请'], ['po', '采购单'], ['arrivals', '到货']],
   customers: [['customers', '客户档案'], ['stores', '门店']],
   hotline: [['hotline', '热线回访'], ['visits', '客户拜访']],
   receipts: [['receipts', '收款与冲账'], ['balances', '客户总账'], ['ar', '应收与催账'], ['cash', '资金账户']],

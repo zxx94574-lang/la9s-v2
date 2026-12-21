@@ -329,3 +329,34 @@ export function domTranslate() {
   obs = new MutationObserver((ms) => { for (const m of ms) { if (m.type === 'characterData') { const n = m.target; if (OUT.get(n) === n.nodeValue) continue; if (!n.parentElement?.closest('input,textarea,.no-tr,.lang-switch,.doc')) { ORIG.delete(n); OUT.delete(n); if (JOINED.has(n.parentElement)) fixEl(n.parentElement); else { fix(n); if (n.parentElement?.childNodes.length > 1) fixEl(n.parentElement); } } } else if (m.type === 'attributes') { if (m.target.nodeType === 1) attrEl(m.target); } else m.addedNodes.forEach((x) => (x.nodeType === 3 ? (!x.parentElement?.closest('input,textarea,.no-tr,.lang-switch,.doc') && fix(x)) : x.nodeType === 1 && walk(x))); } });
   obs.observe(document.body, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['title', 'placeholder'] });
 }
+
+// 647（12-21）：到货 —— 提货人 / 收货人（本地员工）用法语，这些词切法语 / 英语时自动换
+addTerms({
+  '到货': ['Arrivals', 'Arrivages'], '到货单': ['Arrival', 'Arrivage'], '派人提货': ['Assign pickup', 'Envoyer chercher'], '＋ 派人提货': ['＋ Assign pickup', '＋ Envoyer chercher'],
+  '等提货': ['To pick up', 'À enlever'], '在物流公司': ['At forwarder', 'Chez le transitaire'], '在路上': ['On the way', 'En route'], '已收货': ['Received', 'Reçu'],
+  '等付运费': ['Freight to pay', 'Transport à payer'], '运费付完': ['Freight paid', 'Transport payé'], '等入库': ['To stock in', 'À entrer en stock'], '已入库': ['In stock', 'En stock'],
+  '提货': ['Pickup', 'Enlèvement'], '派单': ['Assigned', 'Assigné'], '提货人': ['Picker', 'Enleveur'], '收货人': ['Receiver', 'Réceptionnaire'],
+  '① 提货': ['① Pickup', '① Enlèvement'], '② 送货单': ['② Delivery note', '② Bon de livraison'], '④ 运费': ['④ Freight', '④ Transport'], '⑤ 入库 → 确认成本': ['⑤ Stock in → confirm cost', '⑤ Entrée en stock → coût'],
+  '③ 收货（每批：实收几箱 · 一张照片 · 放在哪）': ['③ Receive (each lot: boxes received · one photo · where)', '③ Réception (chaque lot : cartons reçus · une photo · emplacement)'],
+  '到了物流公司：填对接人': ['At the forwarder: contact person', 'Chez le transitaire : contact'], '改对接人 / 日期': ['Edit contact / date', 'Modifier contact / date'],
+  '＋ 我垫付了一笔（搬运 / 帮忙 / 车费）': ['＋ I paid a fee (handling / help / transport)', '＋ J\'ai avancé des frais (manutention / aide / transport)'],
+  '装好车了 → 下推送货单': ['Loaded → send delivery note', 'Chargé → envoyer le bon de livraison'], '下推送货单': ['Send delivery note', 'Envoyer le bon de livraison'],
+  '物流公司对接人': ['Forwarder contact', 'Contact transitaire'], '对接人电话': ['Contact phone', 'Tél. du contact'], '提货日期': ['Pickup date', 'Date d\'enlèvement'],
+  '用什么车': ['Vehicle', 'Véhicule'], '司机电话': ['Driver phone', 'Tél. chauffeur'], '车费（Yango 上要付多少，西法）': ['Fare (amount on Yango, XOF)', 'Course (montant Yango, XOF)'],
+  '车费谁付': ['Who pays the fare', 'Qui paie la course'], '到了公司付': ['Paid on arrival by company', 'Payé à l\'arrivée par la société'], '我已经付了（垫付）': ['I already paid (advance)', 'J\'ai déjà payé (avance)'],
+  'Yango 截图（司机 / 车牌 / 金额）': ['Yango screenshot (driver / plate / amount)', 'Capture Yango (chauffeur / plaque / montant)'], '每批装了几箱': ['Boxes loaded per lot', 'Cartons chargés par lot'],
+  '实收几箱': ['Boxes received', 'Cartons reçus'], '放在哪': ['Placed where', 'Rangé où'], '这一批拍一张照片（箱子 + 箱号）': ['One photo for this lot (boxes + numbers)', 'Une photo de ce lot (cartons + numéros)'],
+  '这一批收好了': ['This lot received', 'Lot reçu'], '待上架区': ['To-shelve area', 'Zone à ranger'], 'FOB 区': ['FOB area', 'Zone FOB'],
+  '✓ 收好了': ['✓ Received', '✓ Reçu'], '箱数对不上，中方会看': ['Box count differs — manager will check', 'Nombre de cartons différent — le chef vérifie'],
+  '在路上，等收货人点数': ['On the way, receiver will count', 'En route, le réceptionnaire comptera'], '送货单还没下推': ['Delivery note not sent yet', 'Bon de livraison pas encore envoyé'],
+  '应到': ['Expected', 'Attendu'], '装车': ['Loaded', 'Chargé'], '实收': ['Received', 'Reçu'],
+  '箱单 · 发仓管': ['Packing list · to warehouse', 'Liste de colisage · au magasin'], '到货箱单': ['Arrival packing list', 'Liste de colisage'], '复制发给仓管': ['Copy for warehouse', 'Copier pour le magasin'], '打印': ['Print', 'Imprimer'],
+  '录箱单': ['Enter packing list', 'Saisir la liste de colisage'], '录 / 改箱单': ['Enter / edit packing list', 'Saisir / modifier la colisage'], '改箱单': ['Edit packing list', 'Modifier la colisage'], '存箱单': ['Save packing list', 'Enregistrer la colisage'],
+  '箱号': ['Box no.', 'N° carton'], '重量 kg': ['Weight kg', 'Poids kg'], '入库': ['Stock in', 'Entrer en stock'], '确认入库': ['Confirm stock-in', 'Confirmer l\'entrée'],
+  '记一笔运费': ['Record freight', 'Saisir un transport'], '＋ 记一笔运费': ['＋ Record freight', '＋ Saisir un transport'], '国际物流费': ['International freight', 'Fret international'],
+  '本地物流费（车）': ['Local transport (vehicle)', 'Transport local (véhicule)'], '搬运 / 帮忙费': ['Handling / help', 'Manutention / aide'], '应付没付': ['To pay', 'À payer'], '付掉': ['Pay', 'Payer'],
+  '运费都付完了 → 可以入库': ['Freight all paid → can stock in', 'Transport payé → entrer en stock'], '看流水 ›': ['View entry ›', 'Voir l\'écriture ›'], '看这笔流水 ›': ['View this entry ›', 'Voir cette écriture ›'],
+  '✓ 流水已生成': ['✓ Cash entry created', '✓ Écriture créée'], '🔒 自动记账规则': ['🔒 Auto-posting rules', '🔒 Règles d\'écriture auto'], '自动记账规则': ['Auto-posting rules', 'Règles d\'écriture auto'],
+  '新到未上架': ['New, not shelved', 'Nouveau, non rangé'], '借本地的货': ['Borrowed local stock', 'Stock local emprunté'], '＋ 从本地先拿': ['＋ Take from local first', '＋ Prendre du stock local'],
+  '换人': ['Change people', 'Changer'], '作废': ['Void', 'Annuler'],
+});

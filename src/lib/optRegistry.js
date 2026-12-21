@@ -80,6 +80,7 @@ export const OPT_REG = {
   expense_cats: { title: '支出科目', home: 'cash', kind: 'opts', used: ['资金账户 · 记支出'] },
   fob_fee_kind: { title: 'FOB 运费项', home: 'cash', kind: 'opts', options: arr(['到港物流费', '感谢费（搬货）', '货车到仓运费']), used: ['FOB 项目 · 运费（代垫）'] },
   fob_pickup_way: { title: 'FOB 提货方式', home: 'cash', kind: 'opts', options: arr(['叫货车到港口提', '物流公司送到仓库', '客户自己去提']), used: ['FOB 项目 · 物流与提货'] },
+  arr_vehicle: { title: '提货用的车', home: 'po', kind: 'opts', options: arr(['Yango 摩托', 'Yango 小车', 'Yango 货车', '其他车', '自己带回']), used: ['到货 · 下推送货单'] },   // 647：名字里带「自己 / 带回」= 不用填司机和车费
   cash_biz: { title: '业务板块', home: 'cash', kind: 'opts', options: arr(['备件', '回收', '商企', '配件']), used: ['资金账户 · 记支出', '账户流水'] },
   cash_flow_out: { title: '支出的收支大类', home: 'cash', kind: 'opts', options: arr(['运营费用', '采购支出']), used: ['资金账户 · 记支出'] },
   cash_subject: { title: '财务科目（运营费用才选）', home: 'cash', kind: 'opts', options: arr(['办公费', '差旅费', '业务招待费', '生活费', '租赁费', '福利费', '本地物流费', '国际物流费', '人工成本', '维修费', '物料消耗', '其他']), used: ['资金账户 · 记支出', '账户流水'] },
