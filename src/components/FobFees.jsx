@@ -3,7 +3,9 @@
 //   FobLogiCard   FOB 单里：物流公司联系人 + 提货方式 + 提货几步（换谁做都照这几步）
 //   FobReceiptModal 记一笔 FOB 客户的钱：系统自动冲最老的，也可以指定一张 / 几张
 //   FobStatement  对账单（照 Frank 的表）；CourierBlock 客户档案里的固定送货员 / 备选
-import React, { useState } from 'react';
+import { MoveLink } from './PostRules.jsx';
+import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { q, call } from '../db/client.js';
 import { useApp, useData, Pill, Modal, PhotoInput, DatePicker, MoneyIn, Info, LazyThumb } from './ui.jsx';
 import Grid from './Grid.jsx';
@@ -76,7 +78,7 @@ export function FobMoneyCard({ f }) {
           { key: 'kind', label: '哪一种', w: 150, render: (r) => <span style={r.status !== 'active' ? { textDecoration: 'line-through', opacity: .55 } : null}>{r.kind}</span> },
           { key: 'payee', label: '付给谁', w: 130 },
           { key: 'amount', label: '金额 XOF', w: 110, type: 'number', value: (r) => (r.status === 'active' ? N(r.amount) : 0), sum: true, render: (r) => money(r.amount, 'XOF') },
-          { key: 'who', label: '谁付的', w: 170, value: (r) => r.holder || '', render: (r) => (r.status !== 'active' ? <Pill tone="gray">已作废 · {r.void_note}</Pill> : r.move_id ? <span>{r.holder} 代付 <Pill tone={['approved', 'confirmed'].includes(r.move_status) ? 'green' : r.move_status === 'rejected' ? 'red' : 'amber'}>{['approved', 'confirmed'].includes(r.move_status) ? '已核对 · 已从他的账里减' : r.move_status === 'rejected' ? '没通过' : '等中方核对'}</Pill></span> : <Pill tone="amber">没挂流水</Pill>) },
+          { key: 'who', label: '谁付的', w: 170, value: (r) => r.holder || '', render: (r) => (r.status !== 'active' ? <Pill tone="gray">已作废 · {r.void_note}</Pill> : r.move_id ? <span>{r.holder} 代付 <Pill tone={['approved', 'confirmed'].includes(r.move_status) ? 'green' : r.move_status === 'rejected' ? 'red' : 'amber'}>{['approved', 'confirmed'].includes(r.move_status) ? '已核对 · 已从他的账里减' : r.move_status === 'rejected' ? '没通过' : '等中方核对'}</Pill> <MoveLink id={r.move_id} /></span> : <Pill tone="amber">没挂流水</Pill>) },
           { key: 'proof', label: '凭证', w: 60, value: (r) => (r.has_proof ? '有' : ''), render: (r) => (r.has_proof ? <LazyThumb has load={async () => (await q(`select proof from app.fob_fees where id = $1`, [r.id]))[0]?.proof} /> : <Pill tone="red">没有</Pill>) },
           { key: 'note', label: '备注', w: 160 },
         ]} rowActions={admin ? [{ label: '作废', danger: true, when: (r) => r.status === 'active', run: (rs) => setOpen({ void: rs }) }] : undefined} /></>}
@@ -178,13 +180,27 @@ export function FobReceiptModal({ customerId, customerName, only, onClose }) {
 
 // 对账单：照 Frank 12-16 的表（交货日 / 已过天数 / 型号 / 数量 / 单号 / 单价 / 货款 / 运费），底下两个余额
 export function FobStatement({ customerId }) {
-  const { org, role } = useApp();
+  const { org, role, toast } = useApp();
   const { data } = useData(async () => {
-    const [rows, m] = await Promise.all([call(role, `select * from app.fob_statement($1,$2)`, [org, customerId]), call(role, `select * from app.fob_money($1) where customer_id = $2`, [org, customerId])]);
-    return { rows, m };
+    const [rows, m, pays, [cu]] = await Promise.all([call(role, `select * from app.fob_statement($1,$2)`, [org, customerId]), call(role, `select * from app.fob_money($1) where customer_id = $2`, [org, customerId]),
+      // 已付款逐笔（Frank 12-16）：货款 / 运费分开，按日期
+      q(`select 'goods' as what, p.on_date, p.amount, f.currency, f.fob_no from app.fob_payments p join app.fob_projects f on f.id = p.project_id where f.customer_id = $1
+         union all select 'fee', x.on_date, x.amount, 'XOF', f.fob_no from app.fob_fee_pays x join app.fob_projects f on f.id = x.project_id where f.customer_id = $1 and x.status = 'active'
+         order by 2, 1`, [customerId]).catch(() => []),
+      q(`select name, code from app.customers where id = $1`, [customerId])]);
+    return { rows, m, pays, cu };
   }, [org, role, customerId]);
+  const sheet = useRef();
+  const copyImg = async () => {
+    try {
+      const { toBlob } = await import('html-to-image');
+      const blob = await toBlob(sheet.current, { pixelRatio: 2, backgroundColor: '#fff' });
+      try { await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]); toast('对账单图片已复制，可直接粘贴到 WhatsApp'); }
+      catch { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = `FOB-${data?.cu?.code || 'releve'}.png`; a.click(); toast('浏览器不允许直接复制，已下载图片'); }
+    } catch (e) { toast('生成图片失败：' + e.message, 'err'); }
+  };
   if (!data) return <div className="empty">加载中…</div>;
-  const curs = [...new Set(data.rows.map((r) => r.currency))]; const cur = curs[0] || 'CNY';
+  const curs = [...new Set(data.rows.map((r) => r.currency))]; const cur = curs[0] || data.m.find((x) => x.currency)?.currency || data.pays.find((p) => p.what === 'goods')?.currency || 'CNY';
   const paidOf = new Map(data.m.map((x) => [x.project_id, x]));
   const goods = data.m.reduce((a, x) => a + N(x.goods_due) - N(x.goods_paid), 0), fee = data.m.reduce((a, x) => a + N(x.fee_due) - N(x.fee_paid), 0);
   return (<>
@@ -205,6 +221,22 @@ export function FobStatement({ customerId }) {
       <div className="d2-m"><span className="k">Solde des marchandises ({cur})</span><span className="v"><b className={goods > 0.5 ? 'num-red' : ''}>{money(goods, cur)}</b></span></div>
       <div className="d2-m"><span className="k">Solde des frais de transport (XOF)</span><span className="v"><b className={fee > 0.5 ? 'num-red' : ''}>{money(fee, 'XOF')}</b></span></div>
     </div>
+    <h4 style={{ margin: '14px 0 6px' }}>已付款（逐笔）</h4>
+    {data.pays.length ? <div className="tscroll"><table className="t"><thead><tr><th>Date</th><th>付的什么</th><th>FOB</th><th style={{ textAlign: 'right' }}>金额</th></tr></thead>
+      <tbody>{data.pays.map((p, i) => <tr key={i}><td>{dDate(p.on_date)}</td><td>{p.what === 'goods' ? 'Marchandises 货款' : 'Transport 运费'}</td><td className="mono small">{p.fob_no}</td><td style={{ textAlign: 'right' }}>{money(p.amount, p.currency)} {p.currency}</td></tr>)}</tbody></table></div>
+      : <div className="small muted">还没有收过款</div>}
+    <div className="row" style={{ marginTop: 10, justifyContent: 'flex-end' }}><button type="button" className="btn primary" disabled={!data.rows.length && !data.pays.length} onClick={copyImg}>⧉ 复制成图片（发客户）</button></div>
+    {createPortal(<div style={{ position: 'fixed', left: -10000, top: 0 }}><div ref={sheet} className="fobst-sheet">
+      <div className="row between" style={{ alignItems: 'flex-start' }}><img src="./la9s-logo.png" alt="LA&9S" style={{ width: 150 }} />
+        <div style={{ textAlign: 'right' }}><div style={{ fontSize: 20, fontWeight: 800 }}>{data.cu?.name}</div><div className="small muted">{data.cu?.code} · Relevé FOB · {dDate(today())}</div></div></div>
+      {data.rows.length > 0 && <table className="t" style={{ marginTop: 14 }}><thead><tr><th>Date de livraison</th><th>Jours</th><th>MODÈLE</th><th style={{ textAlign: 'right' }}>QTÉ</th><th>N° de suivi</th><th style={{ textAlign: 'right' }}>{cur}</th><th style={{ textAlign: 'right' }}>TOTAL ({cur})</th><th style={{ textAlign: 'right' }}>Transport (XOF)</th></tr></thead>
+        <tbody>{data.rows.map((r, i) => <tr key={i}><td>{dDate(r.shipped_on)}</td><td>{daysAgo(r.shipped_on)}</td><td>{r.model}</td><td style={{ textAlign: 'right' }}>{qty(r.qty)}</td><td>{r.source || r.tracking || ''}</td><td style={{ textAlign: 'right' }}>{N(r.unit_price)}</td><td style={{ textAlign: 'right' }}>{money(r.total, r.currency)}</td><td style={{ textAlign: 'right' }}>{money(r.fee, 'XOF')}</td></tr>)}</tbody></table>}
+      {data.pays.length > 0 && <><div style={{ fontWeight: 700, margin: '12px 0 4px' }}>Paiements reçus</div>
+        <table className="t"><tbody>{data.pays.map((p, i) => <tr key={i}><td>{dDate(p.on_date)}</td><td>{p.what === 'goods' ? 'Marchandises' : 'Transport'}</td><td style={{ textAlign: 'right' }}>{money(p.amount, p.currency)} {p.currency}</td></tr>)}</tbody></table></>}
+      <div className="row" style={{ gap: 24, marginTop: 14, justifyContent: 'flex-end' }}>
+        <div>Solde marchandises : <b style={{ color: goods > 0.5 ? '#c62828' : undefined }}>{money(goods, cur)} {cur}</b></div>
+        <div>Solde transport : <b style={{ color: fee > 0.5 ? '#c62828' : undefined }}>{money(fee, 'XOF')} XOF</b></div></div>
+    </div></div>, document.body)}
   </>);
 }
 

@@ -3106,3 +3106,6 @@ button.pill.newin:hover { filter: brightness(0.95); }
 .t tr.row-bad > td { background: #fff4f4; }
 .t tr.row-hl > td { background: #f2f6ff; }
 .t .in.err, input.in.err { border-color: #e5484d; }
+/* FOB 对账单图片（12-22）：发客户用，白底、固定宽 */
+.fobst-sheet { width: 900px; padding: 24px 28px; background: #fff; color: #111; font-size: 13px; }
+.fobst-sheet .t th, .fobst-sheet .t td { padding: 6px 8px; }

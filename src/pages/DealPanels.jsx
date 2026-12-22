@@ -854,6 +854,9 @@ function ShipForm({ deal, lines, shipments, act }) {
   const placeBase = useMemo(() => [...new Set([deal.city, 'Adjamé 市场', 'Abobo', 'Yopougon', 'Treichville', 'Cocody', '交通站（外区客户）', '客户到仓库自取'].filter(Boolean))].concat([OTHER_PLACE]), [deal.city]);
   const [place, setPlace] = useKeep(`ship.${deal.id}.${shipments.length}`, 'place', deal.city || ''); const [placeNote, setPlaceNote] = useKeep(`ship.${deal.id}.${shipments.length}`, 'placeNote', '');
   const [contact, setContact] = useKeep(`ship.${deal.id}.${shipments.length}`, 'contact', { role: '', name: '', phone: '' });
+  // 633（Frank 12-16）：客户档案里的固定送货员 / 备选 —— 联系人空着时自动带固定的，下面一排点一下换
+  const { data: couriers } = useData(() => q(`select name, phone, is_default from app.customer_couriers where customer_id = $1 and active order by is_default desc, created_at`, [deal.customer_id]).catch(() => []), [deal.customer_id]);
+  useEffect(() => { const d = (couriers || []).find((c) => c.is_default); if (d && !contact?.name?.trim()) setContact({ role: 'driver', name: d.name, phone: d.phone ? fmtPhone(d.phone) : '' }); }, [couriers]);   // eslint-disable-line react-hooks/exhaustive-deps
   const placeText = place === OTHER_PLACE ? placeNote.trim() : place;
   const addrText = [placeText, contact?.name?.trim() && `${contact.name.trim()}${contact.role ? `（${contactRole(contact.role)}）` : ''}`, contact?.phone?.trim()].filter(Boolean).join(' · ');
   const addr = addrText;
@@ -926,7 +929,8 @@ function ShipForm({ deal, lines, shipments, act }) {
                 <OptChoice optKey="ship_places" title="收货地址" value={place} onChange={setPlace} options={placeBase} flat={false} placeholder="选地址…" err={errs && !placeText} />
                 {place === OTHER_PLACE && <input className={`in ${errs && !placeNote.trim() ? 'err-in' : ''}`} style={{ marginTop: 6, width: 220 }} value={placeNote} onChange={(e) => setPlaceNote(e.target.value)} placeholder="写清楚送到哪" />}</div>
               <div className="field req grow"><label>联系人（收货的人）</label>
-                <ContactPick customerId={deal.customer_id} value={contact} onChange={setContact} errs={errs} newRole="driver" /></div>
+                <ContactPick customerId={deal.customer_id} value={contact} onChange={setContact} errs={errs} newRole="driver" />
+                {(couriers || []).length > 0 && <div className="row" style={{ gap: 4, flexWrap: 'wrap', marginTop: 4 }}><span className="small muted">客户的送货员：</span>{couriers.map((c) => <button type="button" key={c.name + c.phone} className={`chip sm ${contact?.name === c.name ? 'on' : ''}`} onClick={() => setContact({ role: 'driver', name: c.name, phone: c.phone ? fmtPhone(c.phone) : '' })}>{c.name}{c.is_default ? '（固定）' : ''}</button>)}</div>}</div>
             </div></div>
           <div className="fgroup"><div className="fgroup-t">③ 运费</div>
             <div className="row" style={{ gap: 16, alignItems: 'flex-end', flexWrap: 'wrap' }}>
