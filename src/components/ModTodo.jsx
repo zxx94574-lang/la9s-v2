@@ -26,6 +26,7 @@ export const LINES = [
   { k: 'open_items', slot: 'open_items', roles: ['admin', 'finance'], hub: 'receipts', to: 'ar', sec: 'red', own: true, text: (n) => `${n} 件事没了结（签收 / 差异 / 收款 / 多付）· 在「应收与催账 → 没了结的事」` },
   { k: 'pw_changed', slot: 'pw', roles: ['admin'], hub: 'customers', to: 'customers', sec: 'red', text: (n) => `${n} 个客户改了下单密码，确认是不是本人` },
   { k: 'follow', slot: 'follow', roles: ['hotline', 'sales', 'manager'], hub: 'hotline', to: 'hotline', sec: 'amber', text: (n) => `今天要回访 ${n} 位客户` },
+  { k: 'fob_plan', slot: 'fob_plan', roles: ['admin', 'finance', 'country_manager'], hub: 'fob', to: 'fob', sec: 'red', text: (n) => `${n} 个 FOB 到了回款计划的日子还没收够` },   // 0176
   { k: 'fob_release', slot: 'fob_release', roles: ['admin'], hub: 'fob', to: 'fob', sec: 'red', text: (n) => `${n} 个 FOB 已到货，等决定放货` },
   { k: 'fob_price', slot: 'fob_price', roles: ['admin'], hub: 'fob', to: 'fob', sec: 'amber', text: (n) => `${n} 个 FOB 申请等定价` },
   { k: 'pr_new', slot: 'pr', roles: ['manager', 'finance'], hub: 'replenish', to: 'purchase', sec: 'amber', text: (n) => `${n} 张采购 / 物资申请还没下单` },
@@ -96,8 +97,9 @@ function load(org, role, tick) {
       role !== 'admin' ? Promise.resolve({}) : call(role, `select app.grn_cost_todo($1) as grn_cost`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 594 入库单还没确认成本
       call(role, `select (count(*) filter (where kind = 'pick'))::int as arr_pick, (count(*) filter (where kind = 'recv'))::int as arr_recv, (count(*) filter (where kind = 'pay'))::int as arr_pay,
         (count(*) filter (where kind = 'diff'))::int as arr_diff, (count(*) filter (where kind = 'stock'))::int as arr_stock from app.arrival_todo($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 647 到货
+      !hasAny(role, ['admin', 'finance', 'country_manager']) ? Promise.resolve({}) : call(role, `select count(distinct project_id)::int as fob_plan from app.fob_plan_due($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 0176 回款计划到期
       call(role, `select (count(*) filter (where kind like 'inq%'))::int as nc_inq, (count(*) filter (where kind like 'ship%'))::int as nc_ship from app.newcust_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 0161
-    ]).then(([a, b, c, d, e, r, f, g, ar, h]) => ({ n: { ...a, ...b, ...c, ...d, ...e, ...f, ...g, ...ar, ...h }, route: r.value || {} })) };
+    ]).then(([a, b, c, d, e, r, f, g, ar, fp, h]) => ({ n: { ...a, ...b, ...c, ...d, ...e, ...f, ...g, ...ar, ...fp, ...h }, route: r.value || {} })) };
   }
   return memo.p;
 }
