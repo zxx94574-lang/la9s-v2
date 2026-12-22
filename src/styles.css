@@ -2858,7 +2858,7 @@ html.layer-lock .overlay, html.layer-lock .drawer, html.layer-lock .msheet, html
 /* 564: 流水表顶上按业务板块看；确认窗口里的明细 */
 .cash-biz { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 6px; padding: 0 12px; }
 .kv-sure { display: grid; grid-template-columns: max-content 1fr; gap: 6px 14px; margin: 0; font-size: 14px; }
-.kv-sure dt { color: var(--muted); } .kv-sure dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+.kv-sure dt { color: var(--muted); } .kv-sure dd { margin: 0; min-width: 0; overflow-wrap: anywhere; white-space: normal; }
 .lazy-thumb { min-height: 28px; height: 28px; padding: 0 6px; }
 /* 「当前账户人」小块：账号级别的范围 */
 .scope-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 10px 3px 4px; border: 1px solid var(--line); border-radius: 999px; background: #fff; font-size: 12.5px; font-weight: 500; line-height: 1.3; color: var(--ink, #0b1220); vertical-align: middle; flex-wrap: wrap; }

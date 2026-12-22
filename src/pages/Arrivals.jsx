@@ -186,7 +186,7 @@ function ArrivalDrawer({ id, me, onClose }) {
   const lotName = (lid) => (lid ? a.lots.find((l) => l.id === lid)?.po_no || '?' : '整车');
   return (
     <Drawer title={<span className="row" style={{ gap: 8 }}>到货单 <span className="mono">{a.no}</span><Pill tone={ST[a.status]?.[1]}>{ST[a.status]?.[0]}</Pill></span>} onClose={onClose}
-      actions={<>{a.lots.some((l) => l.receipt_id || N(l.transit_boxes)) && <button type="button" className="btn sm" onClick={() => setM({ t: 'sheet' })}>箱单 · 发仓管</button>}
+      actions={<>{a.lots.some((l) => l.receipt_id || N(l.transit_boxes)) && <button type="button" className="btn sm" style={{ whiteSpace: 'nowrap' }} onClick={() => setM({ t: 'sheet' })}>箱单</button>}
         {role === 'admin' && !['stocked', 'cancelled'].includes(a.status) && <button type="button" className="btn sm ghost" onClick={() => setM({ t: 'cancel' })}>作废</button>}</>}>
       {a.status !== 'cancelled' && <div className="flowline" style={{ marginBottom: 12 }}>{ARR_STEPS.map(([k, l], i) => <span key={k} className={`fl ${i <= cur ? 'done' : i === cur + 1 ? 'cur' : ''}`}>{i <= cur ? '✓ ' : `${i + 1} `}{l}</span>)}</div>}
       {a.status === 'cancelled' && <div className="banner warn">作废了：{a.cancel_note}</div>}
@@ -220,16 +220,16 @@ function ArrivalDrawer({ id, me, onClose }) {
       {(fin || live.some((f) => f.holder)) && <section className="card card-b" style={{ marginBottom: 12 }}>
         <div className="row between"><h3 style={{ margin: 0 }}>④ 运费 <span className="small muted">已付 {money(totXof)} XOF{toPay.length ? ` · 还有 ${toPay.length} 笔应付没付` : ''}</span></h3>
           {fin && !['stocked', 'cancelled'].includes(a.status) && <button type="button" className="btn sm" onClick={() => setM({ t: 'fee' })}>＋ 记一笔运费</button>}</div>
-        <table className="t" style={{ marginTop: 6 }}><thead><tr><th>哪种</th><th>哪批</th><th style={{ textAlign: 'right' }}>金额</th><th>谁付的</th><th>状态</th><th /></tr></thead>
+        <div className="tscroll" style={{ marginTop: 6 }}><table className="t"><thead><tr><th>哪种</th><th>哪批</th><th style={{ textAlign: 'right' }}>金额</th><th>谁付的</th><th>状态</th><th /></tr></thead>
           <tbody>{fees.map((f) => <tr key={f.id} className={f.status === 'void' ? 'muted' : ''}>
             <td>{KIND[f.kind]}{f.payee && <div className="small muted">{f.payee}{f.note ? ` · ${f.note}` : ''}</div>}</td><td>{lotName(f.lot_id)}</td>
             <td style={{ textAlign: 'right' }}><b>{money(f.amount, f.currency)}</b> {f.currency}{f.currency !== 'XOF' && <div className="small muted">≈ {money(f.amount_xof)} XOF</div>}</td>
             <td className="small">{f.payer === 'holder' ? `${f.holder} 垫付` : f.status === 'to_pay' ? '公司（还没付）' : `${f.paid_by || ''} · ${f.account || ''}`}</td>
             <td>{f.status === 'void' ? <Pill tone="red">作废</Pill> : f.status === 'to_pay' ? <Pill tone="amber">应付没付</Pill> : <Pill tone="green">已付</Pill>}</td>
-            <td className="row" style={{ gap: 6, justifyContent: 'flex-end' }}>{f.status === 'to_pay' && fin && <button type="button" className="btn sm primary" onClick={() => setM({ t: 'pay', f })}>付掉</button>}
+            <td><div className="row" style={{ gap: 6, justifyContent: 'flex-end', flexWrap: 'wrap' }}>{f.status === 'to_pay' && fin && <button type="button" className="btn sm primary" onClick={() => setM({ t: 'pay', f })}>付掉</button>}
               <MoveLink id={f.move_id} />
-              {f.status !== 'void' && role === 'admin' && a.status !== 'stocked' && <button type="button" className="linkbtn small" onClick={() => setM({ t: 'void', f })}>作废</button>}</td></tr>)}
-            {!fees.length && <tr><td colSpan={6} className="empty">还没有运费</td></tr>}</tbody></table>
+              {f.status !== 'void' && role === 'admin' && a.status !== 'stocked' && <button type="button" className="linkbtn small" onClick={() => setM({ t: 'void', f })}>作废</button>}</div></td></tr>)}
+            {!fees.length && <tr><td colSpan={6} className="empty">还没有运费</td></tr>}</tbody></table></div>
         {a.status === 'received' && fin && <div className="row" style={{ gap: 8, marginTop: 8, flexWrap: 'wrap' }}>
           <button type="button" className="btn primary" disabled={toPay.length > 0} title={toPay.length ? '还有应付没付的，先付掉' : ''} onClick={() => setM({ t: 'done' })}>运费都付完了 → 可以入库</button>
           <span className="small muted">国际物流费、提货车费、搬运费都记在这里；这车没有运费也点，写一句原因。</span></div>}
