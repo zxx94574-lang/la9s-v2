@@ -6,9 +6,9 @@
 //  ② 有盖住页面的上层（弹窗、侧边档案、手机侧栏、底部卡片、搜索）打开时，后面的页面整个锁住（body 固定在原位，关掉回到原来的位置）。
 //  ③ 每一层自己都是滚动容器、`overscroll-behavior: contain`，高度用「看得见的屏幕高」(dvh)，iPad 地址栏占掉的那截不会让侧栏底下的入口够不着。
 // 页面自己滑到底 / 顶也不再弹、不再带动外面（`overscroll-behavior: none`），手机上也不会误下拉刷新把正在填的东西刷掉。
-export const LAYERS = '.side, .scrim, .overlay, .menu, .per-menu, .msheet, .dp-pop, .cell-pop, .ask-veil, .tw-on, .drawer, .drawer-scrim, .pe-body, .pe-win, .mnav, .top, .rsheet, .rsheet-veil, .slot-sheet, .slot-veil';
+export const LAYERS = '.side, .scrim, .overlay, .menu, .per-menu, .msheet, .dp-pop, .cell-pop, .ask-veil, .tw-on, .drawer, .drawer-scrim, .pe-body, .pe-win, .mnav, .top, .rsheet, .rsheet-veil, .slot-sheet, .slot-veil, .pksheet, .pk-big';
 // 盖住页面的上层：开着时后面的页面锁住不动
-const COVERS = '.overlay, .drawer-scrim, .msheet, .ask-veil, .scrim, .rsheet-veil, .slot-veil';
+const COVERS = '.overlay, .drawer-scrim, .msheet, .ask-veil, .scrim, .rsheet-veil, .slot-veil, .pksheet, .pk-big';
 
 const canScroll = (el, dy) => {
   const st = getComputedStyle(el); if (!/(auto|scroll|overlay)/.test(st.overflowY)) return false;

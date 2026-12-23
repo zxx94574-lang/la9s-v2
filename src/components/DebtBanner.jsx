@@ -23,7 +23,7 @@ export default function DebtBanner({ customerId, deal, compact }) {
   if (!(debt > 0) && !data.block_on_debt && !(deal && gate)) return <RepBanner customerId={customerId} deal={deal} />;   // 0159: 自己没欠款、但被销售员名下欠款拦着的单，也要有「申请放行」那一条
   const blocked = data.block_on_debt && debt > 0;
   const released = deal?.debt_released_at;
-  const parts = [debt > 0 ? `${deal ? '除这张单外' : '现在'}还欠 ${money(debt)} XOF` : '目前没有欠款',
+  const parts = [debt > 0 ? `${deal ? '除这张单外' : '现在'}还欠 ${money(debt)} XOF` : g?.codes?.includes?.('rep') || (deal && gate) ? '他自己没有欠款，是同一个销售员名下别的客户欠着' : '目前没有欠款',
     data.oldest_days > 0 && debt > 0 ? `最老一笔 ${data.oldest_days} 天没付` : null,
     data.over_limit ? `超上限（${money(data.credit_limit)}）` : null, data.over_days ? `超账期（${data.credit_days} 天）` : null].filter(Boolean);
   return (<>

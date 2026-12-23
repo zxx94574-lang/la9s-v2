@@ -1,6 +1,6 @@
 import { AskButton, NewMenu } from './components/AskBox.jsx';
 import { CreditCount } from './components/CreditReview.jsx';
-import { ModCount, ModTodo } from './components/ModTodo.jsx';
+import { FromTodo, ModCount, ModTodo } from './components/ModTodo.jsx';
 import { ActionSheet, MoreSheet } from './components/MobileSheet.jsx';
 import { installScrollLayers } from './lib/scrollLayers.js';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -445,6 +445,7 @@ export default function App() {
             {/* Frank 11-11 (224 ⑤): 说明小字不占版面, 收进右上角 ⓘ; 只有「存不住数据」这种真问题才显示红条 */}
             {!isPersistent() && <div className="demo-banner"><span className="dot warn" /><span>浏览器禁止存储，关闭页面后数据会重置</span></div>}
             {org && !portal && <HubTabs counts={{ bins: countN, ar: creditN }} page={page} role={role} cfg={navCfg} go={go} />}
+            {org && !portal && <FromTodo page={page} go={go} />}
             {org && !portal && page !== 'todo' && <DirBar />}
             {org && !portal && !pv && page !== 'todo' && !['boss', 'clerk'].includes(role) && <ModTodo hub={hubOf(page) || page} page={page} go={go} />}
             {pv ? <Ctx.Provider value={{ ...ctx, role: role === 'admin' ? 'boss' : role, preview: true }}><PortalPreviewBar />{view}</Ctx.Provider> : view}

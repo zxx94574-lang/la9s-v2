@@ -25,23 +25,23 @@ const NEW = [
     { r: 'fob', l: '新 FOB 申请', d: '一客一单', ico: 'fob', ok: (ro) => can(ro, 'fob_create') }]],
   ['钱', [{ r: 'receipts', l: '登记收款', d: '收到钱 → 冲订单', ico: 'receipts', ok: (ro) => can(ro, 'receipt') },
     { r: 'cash', l: '客户说付了', d: '挂上客户的付款截图', ico: 'cash', i: 'notice', ok: (ro) => can(ro, 'payment_notice') && !can(ro, 'receipt') },
-    { r: 'cash', l: '登记支出', d: '花了公司的钱', ico: 'cash', i: 'expense', ok: (ro) => can(ro, 'cash_register') },
-    { r: 'cash', l: '交款', d: '手里的现金交给公司', ico: 'cash', i: 'handover', ok: (ro) => can(ro, 'cash_register') }]],
+    { r: 'cash', l: '登记支出', d: '花了公司的钱', ico: '#cashout', i: 'expense', ok: (ro) => can(ro, 'cash_register') },
+    { r: 'cash', l: '交款', d: '手里的现金交给公司', ico: '#handover', i: 'handover', ok: (ro) => can(ro, 'cash_register') }]],
   ['客户', [{ r: 'visits', l: '记一次拜访', d: '新潜客也在这里', ico: 'visits', ok: (ro) => can(ro, 'prospect') },
     { r: 'hotline', l: '热线回访', d: '给客户打电话', ico: 'hotline' }]],
   ['仓库', [{ r: 'po', l: '到货收货', d: '采购单到了，按箱收', ico: 'po', ok: (ro) => can(ro, 'receive_po') },
     { r: 'count', l: '盘点', d: '领任务，一层一层点', ico: 'count', gate: 'bins', ok: (ro) => hasAny(ro, ['manager', 'picker']) },
     { r: 'purchase', l: '物资申请', d: '要买东西', ico: 'purchase', ok: (ro) => can(ro, 'purchase_request') }]],
-  ['我自己', [{ r: 'attendance', l: '打卡', d: '上班 / 下班', ico: 'attendance', ok: staff }, { r: 'attendance', l: '请假', d: '半天 / 全天', ico: 'attendance', i: 'leave', ok: staff }]],
+  ['我自己', [{ r: 'attendance', l: '打卡', d: '上班 / 下班', ico: 'attendance', ok: staff }, { r: 'attendance', l: '请假', d: '半天 / 全天', ico: '#calendar', i: 'leave', ok: staff }]],
 ];
 const VIEW = [
   ['单据', [{ r: 'orders', l: '订单', d: '所有订单，按状态看', ico: 'orders', i: 'o:all' },
     { r: 'orders', l: '询单', d: '客户问过价的', ico: 'inquiry', i: 'o:inq', gate: 'inquiry' }, { r: 'fob', l: 'FOB 项目', d: '订金、尾款', ico: 'fob' }]],
   ['钱', [{ r: 'balances', l: '客户总账', d: '谁还欠多少', ico: 'balances' }, { r: 'receipts', l: '收款记录', d: '谁付了、冲了哪单', ico: 'receipts' }, { r: 'cash', l: '资金账户', d: '每个账户的钱', ico: 'cash' }]],
-  ['其他', [{ r: 'orders', l: '已作废', d: '取消掉的订单', ico: 'orders', i: 'o:void' }, { r: 'kingdee', l: '金蝶同步', d: '哪些单还没录金蝶', ico: 'kingdee' }]],
+  ['其他', [{ r: 'orders', l: '已作废', d: '取消掉的订单', ico: '#trash', i: 'o:void' }, { r: 'kingdee', l: '金蝶同步', d: '哪些单还没录金蝶', ico: 'kingdee' }]],
 ];
 // 每张卡最常用的两个（按这个顺序挑岗位能用的前两个）做成大块
-const TOP = { new: ['新订单', '登记收款', '新询单', '记一次拜访', '到货收货', '登记支出', '盘点', '打卡'], view: ['订单', '客户总账', '收款记录', '出库单 / BL'] };
+const TOP = { new: ['新订单', '登记收款', '新询单', '记一次拜访', '到货收货', '登记支出', '盘点', '打卡'], view: ['订单', '客户总账', '收款记录'] };
 
 function Sheet({ title, onClose, children }) {
   useEffect(() => { const k = (e) => { if (e.key === 'Escape') onClose(); }; window.addEventListener('keydown', k); return () => window.removeEventListener('keydown', k); }, [onClose]);
@@ -51,10 +51,14 @@ function Sheet({ title, onClose, children }) {
       <div className="msheet-b">{children}</div>
     </div>);
 }
-const Cell = ({ ico, label, onClick, big, sub, n }) => (
-  <button type="button" className={big ? 'msheet-big' : 'msheet-cell'} onClick={onClick}>
-    <span className="msheet-ico">{typeof ico === 'string' ? <RouteIcon route={ico} size={big ? 26 : 24} /> : ico}{n > 0 && <span className="badge">{n}</span>}</span>
-    <span className="msheet-l">{t(label)}</span>{big && sub && <small>{t(sub)}</small>}</button>);
+// 651（12-23 Frank：右边空一片、一眼找不到）：不再一组一行 —— 所有格子连着排满，一组一个颜色；格子高度按屏幕分，尽量一屏看完
+const HUE = { 卖货: 'blue', 单据: 'blue', 销售主链: 'blue', 钱: 'green', 财务: 'green', 客户: 'amber', 仓库: 'violet', 我自己: 'slate', 工作台: 'slate', 其他: 'slate', 设置: 'slate' };
+const HUES = ['blue', 'green', 'amber', 'violet', 'teal', 'slate'];
+const Cell = ({ ico, label, onClick, big, sub, n, hue }) => (
+  <button type="button" className={`${big ? 'msheet-big' : 'msheet-cell'} h-${hue || 'blue'}`} onClick={onClick}>
+    <span className="msheet-ico">{typeof ico === 'string' && ico[0] === '#' ? <Icon name={ico.slice(1)} size={28} /> : typeof ico === 'string' ? <RouteIcon route={ico} size={big ? 30 : 28} /> : ico}{n > 0 && <span className="badge">{n}</span>}</span>
+    <span className="msheet-l">{t(label)}</span>{sub && <small>{t(sub)}</small>}</button>);
+const cols = (n) => (n <= 6 ? 2 : n <= 15 ? 3 : 4);
 
 export function ActionSheet({ kind, onClose }) {
   const { role, go } = useApp();
@@ -67,9 +71,7 @@ export function ActionSheet({ kind, onClose }) {
   return (
     <Sheet title={kind === 'new' ? '新建' : '订单与单据'} onClose={onClose}>
       {top.length > 0 && <div className="msheet-top">{top.map((x) => <Cell key={x.l} big ico={x.ico} label={x.l} sub={x.d} onClick={() => pick(x)} />)}</div>}
-      {rest.map(([g, xs]) => (
-        <div key={g} className="msheet-g"><div className="msheet-gl">{t(g)}</div>
-          <div className="msheet-grid">{xs.map((x) => <Cell key={x.l} ico={x.ico} label={x.l} onClick={() => pick(x)} />)}</div></div>))}
+      {rest.length > 0 && (() => { const n = rest.reduce((k, [, xs]) => k + xs.length, 0); return <div className={`msheet-all c${cols(n)}`}>{rest.flatMap(([g, xs]) => xs.map((x) => <Cell key={x.l} hue={HUE[g]} ico={x.ico} label={x.l} sub={cols(n) === 2 ? x.d : ''} onClick={() => pick(x)} />))}</div>; })()}
       {!flat.length && <div className="empty">{t('你的岗位这里没有要做的')}</div>}
     </Sheet>);
 }
@@ -81,12 +83,10 @@ export function MoreSheet({ cfg, onClose, onSettings, onMenu, counts = {} }) {
   const groups = buildNav(cfg, role);
   return (
     <Sheet title="全部功能" onClose={onClose}>
-      {groups.map((g) => (
-        <div key={g.id} className="msheet-g"><div className="msheet-gl">{t(g.label)}</div>
-          <div className="msheet-grid">{g.items.map((it) => <Cell key={it.route} n={nOf(it)} ico={it.hub || it.route} label={it.label} onClick={() => { onClose(); go(it.route); }} />)}</div></div>))}
-      <div className="msheet-g"><div className="msheet-gl">{t('设置')}</div><div className="msheet-grid">
-        <Cell ico={<Icon name="sliders" size={24} />} label="设置" onClick={() => { onClose(); onSettings(); }} />
-        {role === 'admin' && <Cell ico={<Icon name="layout" size={24} />} label="调整侧栏" onClick={() => { onClose(); onMenu(); }} />}
-      </div></div>
+      {(() => { const n = groups.reduce((k, g) => k + g.items.length, 0) + (role === 'admin' ? 2 : 1); return <div className={`msheet-all c${cols(n)}`}>
+        {groups.flatMap((g, gi) => g.items.map((it) => <Cell key={it.route} hue={HUE[g.label] || HUES[gi % HUES.length]} n={nOf(it)} ico={it.hub || it.route} label={it.label} onClick={() => { onClose(); go(it.route); }} />))}
+        <Cell hue="slate" ico={<Icon name="sliders" size={28} />} label="设置" onClick={() => { onClose(); onSettings(); }} />
+        {role === 'admin' && <Cell hue="slate" ico={<Icon name="layout" size={28} />} label="调整侧栏" onClick={() => { onClose(); onMenu(); }} />}
+      </div>; })()}
     </Sheet>);
 }

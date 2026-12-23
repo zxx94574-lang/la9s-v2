@@ -1,6 +1,7 @@
 // 398 / 399 (Frank 11-18): 主管派人找货 + 手机打勾找货 (无纸化). 电脑上也是同一个页面.
 // 设计按「一只手、防误触」: 整行就是按钮 (≥ 56px 高, 全宽), 点一下打勾变绿、再点取消; 改数量用大号 − / ＋, 不用找格子打字;
 // 少于要的数自动出原因; 找完的沉到下面; 顶上固定进度; 最后「提交」才是不能撤的那一步, 放在底部、和别的按钮隔开.
+import { TickPic } from './PhotoPick.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { call } from '../db/client.js';
 import { useApp, Modal, PhotoInput, Assumed, Info } from './ui.jsx';
@@ -93,7 +94,7 @@ export default function PickTicks({ deal, lines, employees, role, act }) {
         <div key={l.id} data-tick={l.id} className={`tick-row ${t ? 'done' : ''} ${short ? 'short' : ''} ${busyRef.current.has(l.id) ? 'busy' : ''}`}>
           <button type="button" className="tick-main" onClick={() => tap(l)} disabled={!mine} aria-pressed={t}>
             <span className="tick-box">{t ? '✓' : ''}</span>
-            <span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub"><span className="tick-binl">{l.bin || '—'}<small>{l.warehouse}</small></span>{l.category} · {l.code}{l.variant ? ` · ${l.variant}` : ''}</span></span>
+            <TickPic l={l} /><span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub"><span className="tick-binl">{l.bin || '—'}<small>{l.warehouse}</small></span>{l.category} · {l.code}{l.variant ? ` · ${l.variant}` : ''}</span></span>
             <span className="tick-bin">{l.warehouse}<b>{l.bin || '—'}</b></span>
           </button>
           <span className="tick-side">

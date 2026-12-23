@@ -1,6 +1,7 @@
 // 398 / 400 / 402 (Frank 11-18): 出库前追加货 = 流程条第 3 步下面的一条分支 (3.2 / 3.3…), 单独走一遍小流程:
 //   等安排找货 → 打勾找货 + 照片 → 销售单 -O2 → 客户确认 (截图) → 复检 → 并进原单一起出库.
 // 原单已经确认 / 复检好的那批不动; 货一发出去就不能再开新的追加批.
+import { TickPic } from './PhotoPick.jsx';
 import React, { useMemo, useState } from 'react';
 import { baseOf } from '../lib/optRegistry.js';
 import { q, call } from '../db/client.js';
@@ -118,7 +119,7 @@ function Pick({ addon, role }) {
         <div key={l.id} className={`tick-row ${c.on ? 'done' : ''} ${short ? 'short' : ''}`}>
           <button type="button" className="tick-main" onClick={() => tap(l)} aria-pressed={c.on}>
             <span className="tick-box">{c.on ? '✓' : ''}</span>
-            <span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub">{l.category} · {l.code}{l.variant ? ` · ${l.variant}` : ''}</span></span>
+            <TickPic l={l} /><span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub">{l.category} · {l.code}{l.variant ? ` · ${l.variant}` : ''}</span></span>
             <span className="tick-bin">{l.warehouse}<b>{l.bin || '—'}</b></span>
           </button>
           <span className="tick-qty">
@@ -176,7 +177,7 @@ function Review({ addon, employees }) {
     <div className="card-b stack">
       {real.map((l) => (
         <div key={l.id} className={`tick-row ${c(l) < N(l.qty_picked) ? 'short' : 'done'}`}>
-          <span className="tick-main" style={{ cursor: 'default' }}><span className="tick-box">{c(l) < N(l.qty_picked) ? '!' : '✓'}</span><span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub">{l.category} · {l.code} · 找货交了 {qty(l.qty_picked)} 片</span></span><span className="tick-bin">{l.warehouse}<b>{l.bin || '—'}</b></span></span>
+          <span className="tick-main" style={{ cursor: 'default' }}><span className="tick-box">{c(l) < N(l.qty_picked) ? '!' : '✓'}</span><TickPic l={l} /><span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub">{l.category} · {l.code} · 找货交了 {qty(l.qty_picked)} 片</span></span><span className="tick-bin">{l.warehouse}<b>{l.bin || '—'}</b></span></span>
           <span className="tick-qty">
             <button type="button" className="step" disabled={c(l) <= 0} onClick={() => setCnt({ ...cnt, [l.id]: c(l) - 1 })} aria-label="少一片">−</button>
             <span className="num">{qty(c(l))}<small>/ {qty(l.qty_picked)}</small></span>

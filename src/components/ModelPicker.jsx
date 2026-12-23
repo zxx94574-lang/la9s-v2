@@ -5,16 +5,18 @@ import CatFilter, { useCatPrefs } from './CatFilter.jsx';
 import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { money } from '../lib/format.js';
-import { useOutside, useApp } from './ui.jsx';
+import { useOutside, useApp, useNarrowScreen } from './ui.jsx';
 import { hideQty } from '../lib/stockLevel.js';
 import { AvailPill } from './DocPeek.jsx';
+import PickSheet from './PhotoPick.jsx';
 
 export const avail = (p) => p.stock.reduce((a, s) => a + s.on_hand - s.reserved, 0);
 // 内部看库存 (230): 直接给数量 + 颜色 —— 充足绿 / 快没了黄 (< 20) / 0 红; 全站同一个
 // 464: 改成全站统一的 可售 (绿, 带片数) / 可预订 (黄)
 export const StockPill = ({ n, pid }) => <AvailPill n={n} pid={pid} />;
 
-export default function ModelPicker({ catalog: catalogAll, categories, tier, onPick, onUnpick, showPrice = true, extra, picked, forSale = true, placeholder }) {
+export default function ModelPicker({ catalog: catalogAll, categories, tier, onPick, onUnpick, showPrice = true, extra, picked, forSale = true, placeholder, qtyOf, onQty }) {
+  const narrow = useNarrowScreen(); const [sheet, setSheet] = useState(false);   // 651：手机 = 看图选货
   // 种类筛选全站同一个 CatFilter；选货场景（forSale）里「不卖」的种类连型号一起不出现
   const cp = useCatPrefs();
   const { role } = useApp(); const hq = hideQty(role);
@@ -64,10 +66,12 @@ export default function ModelPicker({ catalog: catalogAll, categories, tier, onP
   useEffect(() => { if (!open) setTip(null); }, [open]);
   return (
     <div className="stack" style={{ gap: 10 }}>
-      <CatFilter categories={categories} value={cat} forSale={forSale} only={present} onChange={(v) => { setCat(v); if (v) setOpen(true); input.current?.focus(); }} />
+      {narrow ? <button type="button" className="btn primary pk-open" onClick={() => setSheet(true)}><span>▦</span> 看图选货<small>按种类、品牌，库存多的在前</small></button>
+        : <CatFilter categories={categories} value={cat} forSale={forSale} only={present} onChange={(v) => { setCat(v); if (v) setOpen(true); input.current?.focus(); }} />}
+      {sheet && <PickSheet catalog={catalog} categories={categories} tier={tier} showPrice={showPrice} picked={picked} qtyOf={qtyOf} onQty={onQty} onPick={onPick} onUnpick={onUnpick} onClose={() => setSheet(false)} />}
       <div className="row mp-row" style={{ alignItems: 'stretch' }}>
         <div className={`picker grow ${open ? 'open' : ''}`} ref={box}>
-          <input ref={input} className="in" value={text} placeholder={placeholder || "⌕ 加一行：输入型号 / 编码 / 通用型号，↑↓ 选择，Enter 添加"}
+          <input ref={input} className="in" value={text} placeholder={narrow ? '⌕ 知道型号就直接输' : placeholder || "⌕ 加一行：输入型号 / 编码 / 通用型号，↑↓ 选择，Enter 添加"}
             onFocus={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setOpen(true); setFocus(0); }} onKeyDown={key} />
           {open && (
             <div className="sugg" ref={sugg} style={shift ? { left: -shift, right: 'auto' } : null}>

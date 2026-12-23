@@ -210,9 +210,10 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   // 11-26 Frank：钉哪一列自己选（做单时编码放前面，找货时看机型）—— 手机上点表头的 📌，记在这台手机上
   const [userPin, setUserPin] = useState(() => { try { return localStorage.getItem('la9s.gpin.' + id) || null; } catch { return null; } });
   const choosePin = (k) => { setUserPin(k); try { localStorage.setItem('la9s.gpin.' + id, k); } catch { /* ignore */ } };
-  const pinFirst = (userPin && vis0.some((c) => c.key === userPin) ? userPin : null) || pin || vis0.find((c) => c.label)?.key;
+  const pinFirst = (userPin && vis0.some((c) => c.key === userPin) ? userPin : null) || pin || (narrow && table === 'deal_lines' && vis0.some((c) => c.key === 'model') ? 'model' : null) || vis0.find((c) => c.label)?.key;
   // 手机: 钉住列 → 要填的列 → 页面指定的「手机上先看」列 (mFirst, 例: 订单先看客户 / 状态 / 金额) → 其余
-  const mf = (mFirst || []).join(',');
+  // 651：订单明细（只看的那几张表）手机上型号后面先放数量和钱，不用往右滑才看得到
+  const mf = (mFirst || (table === 'deal_lines' ? ['qty_req', 'qty_supply', 'qty_shipped', 'ship_now', 'price', 'unit_price', 'amount'] : [])).join(',');
   const vis = useMemo(() => {
     if (!narrow) return vis0;
     const firsts = mf ? mf.split(',') : [];
@@ -1043,10 +1044,29 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
       // 586：表比一屏半还长、正在屏幕里 → 右下角出「到顶 / 到底」
       const lg = r.height > window.innerHeight * 1.5 && r.top < window.innerHeight - 120 && r.bottom > 160;
       if (lg !== jumpOn.current) { jumpOn.current = lg; setJump(lg); } };
-    const on = () => { if (!raf) raf = requestAnimationFrame(upd); };
+    // 651（12-23 Frank：往下滑能看到一条缝）：表头是跟着滚动位置算出来的，手指滑的时候永远慢半拍 → 和标题条之间露出一条缝。
+    // 滑动当中换成一条真正钉死的复制表头（不用算，不会慢）；停下来 140 毫秒换回真表头，▾ 照样能点
+    let fx = null; let idle = 0;
+    const barTop = () => { let top = 0; for (const b of [document.querySelector('header.top'), document.querySelector('.content .pagehead')]) { if (!b) continue; const p = getComputedStyle(b).position; if (p === 'sticky' || p === 'fixed') top = Math.max(top, b.getBoundingClientRect().bottom); } return top; };
+    const drop = () => { if (fx) { fx.remove(); fx = null; t.classList.remove('head-ghost'); } };
+    const ghost = () => {
+      const tb = t.tHead; const tw = t.parentElement; if (!tb || !tw) return; const r = t.getBoundingClientRect(); const top = barTop();
+      if (r.top >= top - 1 || r.bottom < top + tb.offsetHeight + 36 || document.querySelector('.overlay, .menu, .slot-sheet')) return drop();
+      const w = tw.getBoundingClientRect();
+      if (!fx) {
+        fx = document.createElement('div'); fx.className = 'hf-fix'; fx.setAttribute('aria-hidden', 'true');
+        const ct = document.createElement('table'); ct.className = t.className.replace('head-float', '').replace('foot-float', ''); ct.style.cssText = `width:${r.width}px;table-layout:fixed;margin:0`;
+        const h = tb.cloneNode(true); const src = tb.querySelectorAll('th'); h.querySelectorAll('th').forEach((c, i) => { c.style.width = c.style.minWidth = c.style.maxWidth = `${src[i].getBoundingClientRect().width}px`; }); h.querySelectorAll('[id]').forEach((x) => x.removeAttribute('id'));
+        ct.append(h); fx.append(ct); (tw.parentElement || tw).append(fx); t.classList.add('head-ghost');
+      }
+      fx.style.cssText = `top:${Math.floor(top) - 1}px;left:${w.left}px;width:${w.width}px`; fx.scrollLeft = tw.scrollLeft;
+    };
+    const on = (e) => {
+      if (e?.type === 'scroll' && (e.target === document || e.target === window)) { ghost(); clearTimeout(idle); idle = setTimeout(() => { upd(); drop(); }, 140); }
+      if (!raf) raf = requestAnimationFrame(upd); };
     window.addEventListener('scroll', on, { capture: true, passive: true }); window.addEventListener('resize', on);
     upd();
-    return () => { window.removeEventListener('scroll', on, { capture: true }); window.removeEventListener('resize', on); if (raf) cancelAnimationFrame(raf); };
+    return () => { drop(); clearTimeout(idle); window.removeEventListener('scroll', on, { capture: true }); window.removeEventListener('resize', on); if (raf) cancelAnimationFrame(raf); };
   }, [maxHeight, shown.length]);
   const toEnd = useRef(false);
   useEffect(() => { if (!toEnd.current || lim < shown.length) return; toEnd.current = false; tableRef.current?.scrollIntoView({ block: 'end' }); }, [lim, shown.length]);

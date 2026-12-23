@@ -10,7 +10,11 @@ import { LongLeaveTodo } from '../components/LongLeave.jsx';
 import ApprovalInbox, { ReceiptDigest } from '../components/ApprovalInbox.jsx';
 import { DealLink, CustLink, EmpLink } from '../components/Archives.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { useBackClose } from '../lib/backStack.js';
+import { RouteIcon } from '../components/Icons.jsx';
+import { hubOf } from '../components/Nav.jsx';
+import { markFrom } from '../components/ModTodo.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, useNarrowScreen, Pill, Info, Modal, MultiChoice, Assumed } from '../components/ui.jsx';
@@ -182,13 +186,24 @@ export default function Todo() {
   const mine = (id) => (routeSet?.[id] || SLOTS[id].roles).some((r) => roleSet(role).includes(r));   // 国家经理 / 销售主管按 roleSet 继承
   // 650：每件事一行，默认收着；展开哪几行按账号记在本机。手机上点开 = 从底部弹一张，看完关掉还在原来的位置
   const [open, setOpen] = useState(() => { try { return JSON.parse(localStorage.getItem('la9s.todo.open') || '{}'); } catch { return {}; } });
-  const flip = (id, v) => setOpen((o) => { const n = narrow ? (v ? { [id]: true } : {}) : { ...o, [id]: v }; if (!narrow) { try { localStorage.setItem('la9s.todo.open', JSON.stringify(n)); } catch { /* 存不了就算了 */ } } return n; });
+  // 651：电脑宽屏 = 左边一列事、右边直接是明细，不用一条一条展开；sel = 右边正在看哪一件
+  const wide = useWide() && !narrow; const [pane, setPane] = useState(null); const [sel, setSel] = useState(null);
+  const flip = (id, v) => (wide ? setSel(id) : setOpen((o) => { const n = narrow ? (v ? { [id]: true } : {}) : { ...o, [id]: v }; if (!narrow) { try { localStorage.setItem('la9s.todo.open', JSON.stringify(n)); } catch { /* 存不了就算了 */ } } return n; }));
   const [ns, setNs] = useState({});   // {行 id: 段} —— 真的有事的行，用来数每段几件
   const onHas = useCallback((id, sec, has) => setNs((o) => ((o[id] || null) === (has ? sec : null) ? o : { ...o, [id]: has ? sec : null })), []);
-  const S = (sec, id, title, node, to, inline) => <Slot key={id} id={id} sec={sec} title={title} to={to} open={!!open[id]} flip={flip} onHas={onHas} narrow={narrow} inline={inline} go={go}>{node}</Slot>;
+  const seq = { red: [], amber: [], green: [] }; const isOpen = (id) => (wide ? shown === id : !!open[id]);
+  const S = (sec, id, title, node, to, inline) => { seq[sec].push(id); return <Slot key={id} id={id} sec={sec} title={title} to={to} open={isOpen(id)} wide={wide} pane={pane} ico={hubOf(to) || to || ICO[id]} flip={flip} onHas={onHas} narrow={narrow} inline={inline && !wide} go={go}>{node}</Slot>; };
   const slot = (sec, id, node, to) => mine(id) && S(sec, id, SLOTS[id].label, node, to);
   const SHOWN = ['collect', 'open_items', 'cash_gap', 'dir_late'];   // own = 平时由自己那块组件显示；这几样待办里没有别的组件，就用这一行
-  const lines = (sec) => mod.list.filter((l) => l.sec === sec && !['returns', 'approvals'].includes(l.k) && (!l.own || SHOWN.includes(l.k) || l.k.startsWith('arr_')));
+  const all = (sec) => mod.list.filter((l) => l.sec === sec && !['returns', 'approvals'].includes(l.k) && (!l.own || SHOWN.includes(l.k) || l.k.startsWith('arr_')));
+  const lines = (sec) => all(sec).filter((l) => !l.seen);
+  const goLine = (l) => (to) => { if (l.k === 'dir_late') return toDir(); markFrom({ k: l.k, label: l.label, to }); return go(to); };
+  const unseen = async (l) => { try { await call(role, `select app.todo_seen_set($1,$2,null)`, [org, l.k]); refresh(); } catch (er) { toast(friendlyError(er), 'err'); } };
+  const cntOf = (k) => things.filter((x) => x.lv === k).length + lines(k).length + Object.values(ns).filter((v) => v === k).length;
+  // 一次只看一段（电脑、手机都是）；没选过就停在第一个有事的段
+  const [pick, setPick] = useState(null); const cur = pick || (SEC.find(([k]) => cntOf(k) > 0)?.[0] || 'red');
+  const cand = [...things.filter((x) => x.lv === cur).map((x) => 'o:' + x.key), ...Object.keys(ns).filter((id) => ns[id] === cur)];
+  const shown = cand.includes(sel) ? sel : cand[0];
   const items = {
     red: [
       slot('red', 'approvals', <ApprovalInbox />, 'orders'),
@@ -232,37 +247,39 @@ export default function Todo() {
         <div className="row" style={{ flexShrink: 0 }}>{admin && <button type="button" className="btn sm ghost hide-m" onClick={(e) => urgent(e, d)}>{d.urgent ? '取消紧急' : '设为紧急'}</button>}<span className="hide-m"><Pill tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Pill></span><span className="muted">›</span></div>
       </div>);
   };
-  const cnt = (k) => things.filter((x) => x.lv === k).length + lines(k).length + Object.values(ns).filter((v) => v === k).length;
+  const cnt = cntOf;
   // 侧栏 / 🔔 的数字 = 这一页的件数：App 自己数不到的那几件（只有这页的组件才知道）告诉它
   const allN = cnt('red') + cnt('amber') + cnt('green'); const known = things.length + mod.things + ['leave', 'fob', 'count', 'credit'].filter((k) => ns[k]).length;
   const extra = data && mod.ready ? allN - known : null;
   useEffect(() => { if (extra !== null) window.dispatchEvent(new CustomEvent('la9s:todoextra', { detail: { role, n: extra } })); }, [extra, role]);
   const dirLate = mod.raw.dir_late || 0, dirDone = mod.raw.dir_done || 0;
-  // 手机：一次只看一段，不用一路往下滑；没选过就停在第一个有事的段
-  const [pick, setPick] = useState(null); const cur = pick || (SEC.find(([k]) => cnt(k) > 0)?.[0] || 'red');
   const dirRef = useRef(null); const toDir = () => { setPick('dir'); setTimeout(() => dirRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); };
-  const anyOpen = Object.values(open).some(Boolean);
+  const anyOpen = !narrow && !wide && Object.values(open).some(Boolean);
+  const G = [...SEC.map(([k, l]) => [k, l, cnt(k), { red: '今天必须处理', amber: '今天推进一步', green: '到日子自动回来' }[k]]), ...(admin ? [['dir', '指令', dirLate || dirDone, dirLate ? '超时了，要你管' : dirDone ? '有反馈，看一眼' : '派出去的都正常']] : [])];
   return (
     <>
-      <div className="pagehead td-head"><div><div className="eyebrow">Mes tâches</div><h1 tabIndex={0}>我的待办 <Info>当前岗位：{ROLES[role].label}。一件事一行，点开看明细；做完自动消失，对应页面和侧栏的红数字一起少。</Info></h1></div>
-        <div className="row">{!narrow && anyOpen && <button type="button" className="btn sm" onClick={() => { setOpen({}); try { localStorage.removeItem('la9s.todo.open'); } catch { /* */ } }}>全部收起</button>}
-          {admin && <button type="button" className="btn sm" onClick={() => setRouteOpen(true)}>⚙ 归谁</button>}</div></div>
+      <div className="pagehead td-head"><div><div className="eyebrow">Mes tâches</div><h1 tabIndex={0}>我的待办 <Info>当前岗位：{ROLES[role].label}。上面点哪一格就看哪一格；一件事一行，{wide ? '右边是它的明细' : '点开看明细'}。做完自动消失，对应页面和侧栏的红数字一起少。</Info></h1></div>
+        <div className="row">{anyOpen && <button type="button" className="btn sm" onClick={() => { setOpen({}); try { localStorage.removeItem('la9s.todo.open'); } catch { /* */ } }}>全部收起</button>}
+          {admin && <button type="button" className="btn sm" onClick={() => setRouteOpen(true)}>⚙<span className="hide-m"> 归谁</span></button>}</div>
+        {data && <div className="td-guide" role="tablist">{G.map(([k, l, n, d]) => <button type="button" role="tab" aria-selected={cur === k} key={k} className={`tc-${k} ${cur === k ? 'on' : ''} ${n ? '' : 'zero'}`} onClick={() => { setPick(k); window.scrollTo({ top: 0 }); }}><b>{n}</b><span>{l}<small>{d}</small></span></button>)}</div>}</div>
       <PushNudge />
-      {!data ? <div className="card"><div className="empty">加载中…</div></div> : <div className="stack td-page" style={{ gap: 12 }}>
-        {narrow && <div className="td-tabs">{SEC.map(([k, l]) => <button type="button" key={k} className={`td-${k} ${cur === k ? 'on' : ''}`} onClick={() => setPick(k)}><b>{cnt(k)}</b>{l}</button>)}
-          {admin && <button type="button" className={`td-dir ${cur === 'dir' ? 'on' : ''}`} onClick={() => setPick('dir')}><b>{dirLate || dirDone}</b>{dirLate ? '指令要管' : dirDone ? '指令反馈' : '指令'}</button>}</div>}
-        {SEC.map(([k, label, tip]) => (
-          <div key={k} className={`card todo-sec todo-${k}`} style={(narrow ? cur !== k : k !== 'red' && cnt(k) === 0) ? { display: 'none' } : undefined}>
-            {!narrow && <div className="card-h"><h2><span className={`pill ${k}`}>{label}</span> {cnt(k)} 件 <Info>{tip}</Info></h2></div>}
-            {k === 'red' && !admin && S('red', 'directives', '中方给我的指令', <DirectiveBoard />)}
-            {things.filter((x) => x.lv === k).map((x) => { const inl = !admin && x.rows.length <= 3 && k !== 'green';
-              return <Slot key={x.key} id={'o:' + x.key} fixed={x.rows.length} title={`订单 · ${x.label}`} unit="张" to="orders" open={!!open['o:' + x.key]} flip={flip} narrow={narrow} inline={inl} go={go}>{x.rows.map(row)}</Slot>; })}
-            {items[k].filter(Boolean)}
-            {lines(k).map((l) => <ModLine key={l.k} l={l} go={l.k === 'dir_late' ? toDir : go} />)}
-            {cnt(k) === 0 && <div className="empty small">没有 ✓</div>}
-          </div>
-        ))}
-        {admin && <div ref={dirRef} className="stack" style={{ gap: 12, scrollMarginTop: 80, ...(narrow && cur !== 'dir' ? { display: 'none' } : {}) }}><DirectiveBoard /><ReceiptDigest /><ChangeNotices /></div>}
+      {!data ? <div className="card"><div className="empty">加载中…</div></div> : <div className={`td-page ${wide ? 'td-wide' : ''}`}>
+        <div className="td-left">
+          {SEC.map(([k, , tip]) => (
+            <div key={k} className={`td-sec tc-${k}`} style={cur !== k ? { display: 'none' } : undefined}>
+              {!narrow && <div className="td-tip">{tip}</div>}
+              {k === 'red' && !admin && S('red', 'directives', '中方给我的指令', <DirectiveBoard />)}
+              {things.filter((x) => x.lv === k).map((x) => { const inl = !wide && !admin && x.rows.length <= 3 && k !== 'green';
+                return <Slot key={x.key} id={'o:' + x.key} fixed={x.rows.length} title={`订单 · ${x.label}`} unit="张" to="orders" ico="orders" open={isOpen('o:' + x.key)} wide={wide} pane={pane} flip={flip} narrow={narrow} inline={inl} go={go}>{x.rows.map(row)}</Slot>; })}
+              {items[k].filter(Boolean)}
+              {lines(k).map((l) => <ModLine key={l.k} ico l={l} go={goLine(l)} />)}
+              {cnt(k) === 0 && <div className="td-none">✓ 这里没有事</div>}
+              {all(k).some((l) => l.seen) && <details className="td-seen"><summary>今天先放下的 {all(k).filter((l) => l.seen).length} 件（明天没办完自己回来）</summary>{all(k).filter((l) => l.seen).map((l) => <div key={l.k} className="row between"><span>{l.label}</span><button type="button" className="btn sm" onClick={() => unseen(l)}>放回待办</button></div>)}</details>}
+            </div>
+          ))}
+        </div>
+        {wide && <div className={`td-pane tc-${cur}`} style={cur === 'dir' ? { display: 'none' } : undefined} ref={setPane}>{!shown && <div className="td-none">{cnt(cur) ? '左边点一件，直接去对应的页面处理' : '没有要看的明细'}</div>}</div>}
+        {admin && <div ref={dirRef} className="stack td-dirs" style={{ gap: 12, scrollMarginTop: 80, ...(cur !== 'dir' ? { display: 'none' } : {}) }}><DirectiveBoard /><ReceiptDigest /><ChangeNotices /></div>}
       </div>}
       {routeOpen && <RouteModal cur={routeSet || {}} onClose={() => setRouteOpen(false)} />}
     </>
@@ -311,7 +328,10 @@ export const SLOTS = {
 const ITEM = '.todo-row, .todo-line, .t2-item, tbody tr[data-row]';
 const BUSY = ITEM + ', .card-h .pill.red, .card-h .pill.amber, .card-h .pill.blue';   // 常驻的板块 (空着也画一张卡) 靠这个判断「里面有没有事」
 // 650：fixed = 已经知道有几条（订单）；inline = 就两三条，直接摊开不用点（员工）；to = 对应的页面
-function Slot({ id, sec, title, children, to, open, flip, onHas, narrow, inline, fixed, unit = '条', go }) {
+const ICO = { directives: 'todo', anomaly: 'orders', issues: 'todo', addons: 'orders', tasks: 'todo', m_other: 'cash' };
+const WQ = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(min-width: 1180px)') : null;
+function useWide() { const [w, setW] = useState(!!WQ?.matches); useEffect(() => { if (!WQ) return undefined; const f = () => setW(WQ.matches); WQ.addEventListener?.('change', f); return () => WQ.removeEventListener?.('change', f); }, []); return w; }
+function Slot({ id, sec, title, children, to, open, flip, onHas, narrow, inline, fixed, unit = '条', go, wide, pane, ico }) {
   const ref = useRef(null); const [n, setN] = useState(''); const [has, setHas] = useState(!!fixed); const [pre, setPre] = useState('');
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return undefined;
@@ -320,23 +340,26 @@ function Slot({ id, sec, title, children, to, open, flip, onHas, narrow, inline,
       setN(k ? `${k} 条` : ([...el.querySelectorAll('.card-h .pill.red, .card-h .pill.amber, .card-h .pill.blue')].map((x) => (x.textContent || '').match(/\d[\d,]*\s*[条笔单张个人项天位]?/)?.[0]).find(Boolean) || ''));
       const f = rows[0]?.querySelector('b'); setPre(f ? [...rows].slice(0, 3).map((x) => x.querySelector('b')?.textContent?.trim()).filter(Boolean).join('、').slice(0, 60) : ''); };
     chk(); const mo = new MutationObserver(chk); mo.observe(el, { childList: true, subtree: true, characterData: true }); return () => mo.disconnect();
-  }, [fixed]);
+  }, [fixed, wide, pane]);
   useEffect(() => { onHas?.(id, sec, has); }, [has, id, sec, onHas]);
   useEffect(() => () => onHas?.(id, sec, false), [id, sec, onHas]);
   const num = fixed ? `${fixed} ${unit}` : n; const sheet = narrow && open && has && !inline;
   // 做完最后一条，弹出来的那张自己关掉
   useEffect(() => { if (narrow && open && !has) flip(id, false); }, [narrow, open, has]);   // eslint-disable-line react-hooks/exhaustive-deps
   useBackClose(sheet, () => flip(id, false));
+  const away = () => { markFrom({ label: title, to }); go(to); };
   return (
     <div className="slot" style={has ? null : { display: 'none' }}>
-      <div className="row between todo-row slot-h" role="button" aria-expanded={!!open || !!inline} onClick={inline ? undefined : () => flip(id, !open)}>
-        <span className="slot-t"><b>{title}</b>{num && <span className="pill gray" style={{ marginLeft: 8 }}>{num}</span>}{!open && !inline && pre && <span className="slot-pre">{pre}</span>}</span>
-        {!inline && <span className="slot-x">{narrow ? '›' : open ? '收起 ⌃' : '明细 ⌄'}</span>}</div>
+      <div className={`row between todo-row slot-h td-line ${wide && open ? 'sel' : ''}`} role="button" aria-expanded={!!open || !!inline} onClick={inline ? undefined : () => flip(id, wide ? true : !open)}>
+        <span className="td-ico"><RouteIcon route={ico || 'todo'} size={20} /></span>
+        <span className="slot-t"><b>{narrow ? title.replace(/（.*）/, '') : title}</b>{num && <span className="td-num">{num}</span>}{(!open || wide) && !inline && pre && <span className="slot-pre">{pre}</span>}</span>
+        {!inline && <span className="slot-x">{narrow || wide ? '›' : open ? '收起 ⌃' : '明细 ⌄'}</span>}</div>
       {sheet && <div className="slot-veil" onClick={() => flip(id, false)} />}
-      <div className={sheet ? 'slot-sheet' : ''} role={sheet ? 'dialog' : undefined} aria-label={sheet ? title : undefined}>
-        {sheet && <div className="slot-sh"><b>{title}</b>{num && <span className="pill gray">{num}</span>}<span className="grow" />{to && <button type="button" className="btn sm" onClick={() => go(to)}>去对应页面 ›</button>}<button type="button" className="btn sm" aria-label="关闭" onClick={() => flip(id, false)}>✕</button></div>}
-        <div ref={ref} className="todo-merge slot-b" style={open || inline ? null : { display: 'none' }}>{children}</div>
-      </div>
+      {wide ? pane && createPortal(<div style={open && has ? null : { display: 'none' }}><div className="slot-sh"><b>{title}</b>{num && <span className="td-num">{num}</span>}<span className="grow" />{to && <button type="button" className="btn sm" onClick={away}>去对应页面 ›</button>}</div><div ref={ref} className="todo-merge slot-b">{children}</div></div>, pane)
+        : <div className={sheet ? 'slot-sheet' : ''} role={sheet ? 'dialog' : undefined} aria-label={sheet ? title : undefined}>
+          {sheet && <div className="slot-sh"><b>{title}</b>{num && <span className="td-num">{num}</span>}<span className="grow" />{to && <button type="button" className="btn sm" onClick={away}>去对应页面 ›</button>}<button type="button" className="btn sm" aria-label="关闭" onClick={() => flip(id, false)}>✕</button></div>}
+          <div ref={ref} className="todo-merge slot-b" style={open || inline ? null : { display: 'none' }}>{children}</div>
+        </div>}
     </div>);
 }
 

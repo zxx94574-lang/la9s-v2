@@ -32,8 +32,9 @@ export function WantLines({ cat, lines, onChange, id = 'want-lines' }) {
   const set = (i, v) => onChange(lines.map((x, j) => (j === i ? { ...x, qty: v } : x)));
   return (<>
     <ModelPicker catalog={cat.catalog} categories={cat.categories} onPick={(p) => onChange(addLine(lines, p))} picked={new Set(lines.filter((l) => l.product_id).map((l) => l.product_id))}
-      onUnpick={(p) => onChange(lines.filter((x) => x.product_id !== p.id))} showPrice={false} />
-    <Grid id={id} noTools rowKey={(l) => l._k} rows={lines.map((l, i) => ({ ...l, _k: String(i) }))} onDelete={(l, i, rs) => { const ks = new Set((rs || [l]).map((y) => y._k)); onChange(lines.filter((_, j) => !ks.has(String(j)))); }}
+      onUnpick={(p) => onChange(lines.filter((x) => x.product_id !== p.id))} showPrice={false}
+      qtyOf={(id2) => lines.find((l) => l.product_id === id2)?.qty} onQty={(p, v) => onChange(lines.map((x) => (x.product_id === p.id ? { ...x, qty: v } : x)))} />
+    <Grid id={id} noTools pin="model" rowKey={(l) => l._k} rows={lines.map((l, i) => ({ ...l, _k: String(i) }))} onDelete={(l, i, rs) => { const ks = new Set((rs || [l]).map((y) => y._k)); onChange(lines.filter((_, j) => !ks.has(String(j)))); }}
       empty="上面选型号，或在下面填客户要的没编码的货" columns={[
         { key: 'category', label: '种类', w: 110, value: (l) => l.category || '' },
         { key: 'model', label: '型号', w: 150, value: (l) => l.model, render: (l) => (l.product_id ? <ModelLink id={l.product_id} model={l.model} /> : <b>{l.model}</b>) },

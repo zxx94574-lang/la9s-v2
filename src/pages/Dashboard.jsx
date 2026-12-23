@@ -1,3 +1,4 @@
+import JumpBar from '../components/JumpBar.jsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import { q } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -8,7 +9,7 @@ import { money, qty, dDate } from '../lib/format.js';
 import { TIERS } from '../lib/domain.js';
 import { LayoutGrid, setLayoutEdit, useLayoutEdit } from '../components/Layout.jsx';
 import { useDashAll } from '../components/DashBlocks.jsx';
-import { SalesSec, StockSec, AcctSec, PeopleSec, Attention } from '../components/Dash2.jsx';
+import { SalesSec, StockSec, AcctSec, PeopleSec, SecAttn } from '../components/Dash2.jsx';
 
 const N = (v) => Number(v || 0);
 const shift = (d, days) => { const x = new Date(d + 'T00:00:00Z'); x.setUTCDate(x.getUTCDate() + days); return x.toISOString().slice(0, 10); };
@@ -49,12 +50,13 @@ export default function Dashboard() {
     return { k, rc, bal, cards, cmp, fobs };
   }, [org, from, to]);
   const k = data?.k; const c = data?.cards;
+  const [moreOpen, setMoreOpen] = useState(false); const openMore = () => setMoreOpen(true);
   const jumpCompare = () => document.getElementById('cust-compare')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   const transit = (data?.fobs || []).filter((f) => ['applied', 'purchasing', 'in_transit', 'arrived', 'released'].includes(f.status));
   const fobTransit = { n: transit.length, paid: transit.filter((f) => N(f.paid) > 0).length };   // 438: 紧急待办那行不放了 (进待办看); FOB 在途挪进 FOB 板块的小方框
   const more = !data ? [] : [
     { id: 'c_sales', title: '销售工作', span: 3, render: () => (
-      <div className="dcard">
+      <div className="dcard" id="sec-visit">
         <div className="h"><span>销售工作</span><button type="button" className="btn sm ghost" onClick={() => go('visits')}>拜访 →</button></div>
         <div className="big">{c.visits}<small>次拜访</small></div>
         <div className="cmp"><Delta cur={c.visits} prev={c.visits_prev} /></div>
@@ -64,7 +66,7 @@ export default function Dashboard() {
           今天打卡 {c.clock_today} 人{N(c.late_today) ? ` · 迟到 ${c.late_today}` : ''}{N(c.offsite_today) ? ` · 不在规定地点 ${c.offsite_today}` : ''}{!N(c.late_today) && !N(c.offsite_today) ? ' · 没有异常' : ''} →</button></div>
       </div>) },
     { id: 'c_hot', title: '热线工作', span: 3, render: () => (
-      <div className="dcard">
+      <div className="dcard" id="sec-hot">
         <div className="h"><span>热线</span><button type="button" className="btn sm ghost" onClick={() => go('hotline')}>回访 →</button></div>
         <div className="big">{c.calls}<small>次联系</small></div>
         <div className="cmp"><Delta cur={c.calls} prev={c.calls_prev} /></div>
@@ -72,7 +74,7 @@ export default function Dashboard() {
         <div className="warn"><button type="button" className={N(c.follow_late) ? '' : 'ok'} onClick={() => go('hotline')}>{N(c.follow_late) ? `⚠ ${c.follow_late} 位客户约好回访但过期没回 →` : '✓ 没有过期没回访的客户'}</button></div>
       </div>) },
     { id: 'c_cust', title: '客户销售', span: 3, render: () => (
-      <div className="dcard">
+      <div className="dcard" id="sec-cust">
         <div className="h"><span>客户</span><button type="button" className="btn sm ghost" onClick={() => go('customers')}>客户档案 →</button></div>
         <div className="big">{c.buyers}<small>位客户有出库</small></div>
         <div className="cmp"><Delta cur={c.buyers} prev={c.buyers_prev} /></div>
@@ -94,21 +96,25 @@ export default function Dashboard() {
     { id: 'money', title: '账款', span: 12, render: () => <AcctSec bal={data.bal} rc={data.rc} fobs={data.fobs} ship={c.sales} from={from} to={to} label={P.label} onAlert={onAlert} /> },
     { id: 'people', title: '人员', span: 12, render: () => <PeopleSec all={all} from={from} to={to} label={P.label} cards={c} cmp={data.cmp} onAlert={onAlert} /> },
     { id: 'more', title: '更多（销售工作 / 热线 / 客户）', span: 12, render: () => (
-      <details className="more-box"><summary>更多：销售工作 · 热线 · 客户对比</summary>
+      <details className="more-box" open={moreOpen} onToggle={(e) => setMoreOpen(e.currentTarget.open)}><summary>更多：销售工作 · 热线 · 客户对比</summary>
         <div className="more-grid">{more.map((m) => <React.Fragment key={m.id}>{m.render()}</React.Fragment>)}</div>
         <div style={{ marginTop: 12 }}><CustomerCompare rows={data.cmp} go={go} /></div>
       </details>) },
   ];
+  const AT = { ov: alerts.sale, stock: [...(alerts.ops || []), ...(alerts.stock || [])], money: alerts.acct, people: alerts.people };
+  const secs = blocks.map((b) => ({ ...b, render: () => <div id={'sec-' + b.id}><SecAttn list={AT[b.id]} />{b.render()}</div> }));
+  const J = [['ov', '销售'], ['stock', '库存'], ['money', '账款'], ['people', '人员']].map(([k, l]) => ({ id: 'sec-' + k, l, n: AT[k]?.length || 0, tone: AT[k]?.some((x) => x.tone === 'red') ? 'red' : 'amber' }))
+    .concat([['sec-visit', '拜访', N(c?.late_today) + N(c?.offsite_today)], ['sec-hot', '热线', N(c?.follow_late)], ['sec-cust', '客户', N(c?.cust_down) + N(c?.cust_silent)]].map(([id, l, n]) => ({ id, l, n: n ? 1 : 0, tone: 'amber', open: openMore })));
   return (
     <>
-      <div className="pagehead">
+      <div className="pagehead has-jump">
         <div><div className="eyebrow">LA&9S / Votre partenaire</div><h1>经营总览</h1></div>
         <PeriodBar p={P}>
-          {admin && <button type="button" className={`btn sm ${edit ? 'primary' : ''}`} onClick={() => setLayoutEdit(!edit)} title="大板块和板块里小卡片的顺序、宽度、显示不显示（全员一样）">⚙ 配置看板</button>}
+          {admin && <button type="button" className={`btn sm ${edit ? 'primary' : ''}`} onClick={() => setLayoutEdit(!edit)} title="大板块和板块里小卡片的顺序、宽度、显示不显示（全员一样）">⚙<span className="hide-m"> 配置看板</span></button>}
         </PeriodBar>
+        {data && <JumpBar items={J} />}
       </div>
-      {data && <Attention alerts={alerts} />}
-      {!data ? <div className="empty">加载中…</div> : <LayoutGrid page="dash" blocks={blocks} />}
+      {!data ? <div className="empty">加载中…</div> : <LayoutGrid page="dash" blocks={secs} />}
     </>
   );
 }

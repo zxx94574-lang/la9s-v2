@@ -178,7 +178,7 @@ export default function Deal({ id }) {
         <AddonBranch deal={deal} addons={addons} curKey={curKey} setView={setView} mainLabel={STATUS[deal.status]?.label} />
         <div className="flow2-now" ref={stepsRef}>
           <Light v={dealLight(deal)} />
-          <span>{dealLight(deal) === 'done' || cancelled ? '' : '卡在：'}<b>{stuckOf(deal)}</b>{!cancelled && dealLight(deal) !== 'done' && nextLabel && <span className="muted"> · 下一步：{nextLabel}</span>}</span>
+          <span>{dealLight(deal) === 'done' || cancelled ? '' : <i className="hide-m" style={{ fontStyle: 'normal' }}>卡在：</i>}<b>{stuckOf(deal)}</b>{!cancelled && dealLight(deal) !== 'done' && nextLabel && <span className="muted hide-m"> · 下一步：{nextLabel}</span>}</span>
           {(overdue || dueToday) && <span className={`pill ${overdue ? 'red' : 'amber'}`}>约定 {dDate(deal.planned_ship_date)} 发货{overdue ? ' · 已过期未出库' : ' · 今天该出库'}</span>}
           <span className="grow" />
           {!atNow && !cancelled && curKey !== 'return' && !isAddon && <><span className="pill gray">回看已完成的步骤 · 只读</span><button type="button" className="btn sm" onClick={() => setView(null)}>回到当前步 →</button></>}

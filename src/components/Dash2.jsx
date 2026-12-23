@@ -769,10 +769,9 @@ export function PeopleSec({ all, from, to, label, cards, cmp, onAlert }) {
     </div>);
 }
 
-// 全页一行「要你注意的」: 只写异常, 没有就不显示
-export function Attention({ alerts }) {
+// 651（12-23 Frank）：总览上不再放「我的待办」和「要你注意的」那两条 —— 哪一块有问题，就写在哪一块自己的头上，顶上的跳转按钮带红数字
+export function SecAttn({ list }) {
   const { go } = useApp();
-  const list = ['ops', 'sale', 'stock', 'acct', 'people'].flatMap((k) => alerts[k] || []).sort((a, b) => (a.tone === 'red' ? 0 : 1) - (b.tone === 'red' ? 0 : 1)).slice(0, 6);
-  if (!list.length) return null;
-  return <div className="d2-attn"><b>要你注意的</b>{list.map((a, i) => <button type="button" key={i} className={`pill ${a.tone}`} onClick={() => go(a.go)}>{a.text}</button>)}</div>;
+  if (!list?.length) return null;
+  return <div className="d2-attn">{list.map((a, i) => <button type="button" key={i} className={`pill ${a.tone}`} onClick={() => go(a.go)}>{a.text} ›</button>)}</div>;
 }

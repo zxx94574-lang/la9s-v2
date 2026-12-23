@@ -1,3 +1,4 @@
+import { TickPic } from '../components/PhotoPick.jsx';
 import { ReturnSettle, ReturnGiveBack, ReturnUndo } from '../components/ReturnMoney.jsx';
 import { submitDecision } from '../lib/decision.js';
 import { hideQty } from '../lib/stockLevel.js';
@@ -474,7 +475,7 @@ export function ReviewPanel({ deal, lines, employees, events, act, role }) {
               <div key={l.id} className={`tick-row ${a.seen ? 'done' : ''} ${dq !== 0 ? 'short' : ''} ${mu && !a.seen ? 'must' : ''}`}>
                 <button type="button" className="tick-main" onClick={tap} aria-pressed={!!a.seen}>
                   <span className="tick-box">{a.seen ? '✓' : ''}</span>
-                  <span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub">{l.category} · {l.code} · 该有 {qty(l.qty_supply)} 片{dq !== 0 ? ` · ${dq > 0 ? '多' : '少'} ${qty(Math.abs(dq))}` : ''}</span></span>
+                  <TickPic l={l} /><span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub">{l.category} · {l.code} · 该有 {qty(l.qty_supply)} 片{dq !== 0 ? ` · ${dq > 0 ? '多' : '少'} ${qty(Math.abs(dq))}` : ''}</span></span>
                   <span className="tick-bin">{l.warehouse}<b>{l.bins || l.bin || '—'}</b></span>
                 </button>
                 <span className="tick-qty">

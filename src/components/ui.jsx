@@ -691,7 +691,7 @@ export function UndoBar({ h, scope }) {
   return (
     <span className="row undo-bar" style={{ gap: 4 }}>
       <button type="button" className="btn sm" disabled={!h.canUndo} title={h.canUndo ? `撤销：${h.undoLabel}（⌘/Ctrl+Z）` : '没有可撤销的操作'}
-        onClick={() => { const l = h.undo(); if (l) toast(`已撤销：${l}`); }}>← 撤销{h.canUndo ? `「${h.undoLabel}」` : ''}</button>
+        onClick={() => { const l = h.undo(); if (l) toast(`已撤销：${l}`); }}>← 撤销{h.canUndo ? <span className="undo-l">「{h.undoLabel}」</span> : ''}</button>
       <button type="button" className="btn sm" disabled={!h.canRedo} title={h.canRedo ? `重做：${h.redoLabel}（⇧⌘Z / Ctrl+Shift+Z）` : '没有可重做的操作'}
         onClick={() => { const l = h.redo(); if (l) toast(`已重做：${l}`); }}>重做 →</button>
     </span>
@@ -1119,9 +1119,16 @@ export function PeriodBar({ p, children, all }) {
   const [menu, setMenu] = useState(null);
   const btns = useRef({});
   const click = (k) => { if (g === k) setMenu(menu === k ? null : k); else { p.setPeriod(k); setMenu(null); } };
-  return (
+  // 651（12-23 Frank：日期占一大行）：手机上收成一个按钮，和页面名字同一行；点开才是 本日 / 本周 … / 自定义
+  const narrow = useNarrowScreen(); const [sheet, setSheet] = useState(false);
+  useEffect(() => { if (!sheet) return undefined; const f = (e) => { if (e.key === 'Escape') setSheet(false); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [sheet]);
+  const sd = (v) => String(v || '').slice(5, 10).replace('-', '/');
+  const one = narrow && <button type="button" className="btn per-one" aria-expanded={sheet} onClick={() => setSheet(!sheet)}><b>{g === 'all' ? '全部' : p.period === 'custom' ? '自定义' : periodLabel(p.period)}</b>{g !== 'all' && <span>{sd(p.from) === sd(p.to) ? sd(p.from) : `${sd(p.from)}–${sd(p.to)}`}</span>}<i>▾</i></button>;
+  if (narrow && !sheet) return <div className="row period-bar p1">{children}{one}</div>;
+  const wrap = (x) => (narrow ? <div className="row period-bar p1">{children}{one}<div className="per-back" onClick={() => setSheet(false)} /><div className="per-sheet" role="dialog" aria-label="选时间段">{x}<button type="button" className="btn primary" onClick={() => setSheet(false)}>好了</button></div></div> : x);
+  return wrap(
     <div className="row period-bar">
-      {children}
+      {!narrow && children}
       <div className="seg per-seg">{all && <button type="button" className={g === 'all' ? 'on' : ''} onClick={() => { p.setPeriod('all'); setMenu(null); }}>全部</button>}
         {[['day', '本日'], ['week', '本周'], ['month', '本月'], ['quarter', '本季度'], ['year', '本年度']].map(([k, l]) => (
         <button type="button" key={k} ref={(el) => { btns.current[k] = el; }} className={g === k ? 'on' : ''} onClick={() => click(k)} aria-haspopup="menu" aria-expanded={menu === k}>

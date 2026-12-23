@@ -7,7 +7,8 @@ import * as Q from '../db/queries.js';
 import { useApp, useData, Pill, useNarrowScreen } from './ui.jsx';
 import { DealLink } from './Archives.jsx';
 import { hasAny, roleSet } from '../lib/domain.js';
-import { dt, dDate, today } from '../lib/format.js';
+import { dt, dDate, today, friendlyError } from '../lib/format.js';
+import { RouteIcon } from './Icons.jsx';
 import { DebtRelTodo } from './DebtGate.jsx';
 import { NewCustTodo } from './NewCustGate.jsx';
 
@@ -117,6 +118,7 @@ function load(org, role, tick) {
         (count(*) filter (where kind = 'diff'))::int as arr_diff, (count(*) filter (where kind = 'stock'))::int as arr_stock from app.arrival_todo($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 647 到货
       !hasAny(role, ['admin', 'finance', 'country_manager']) ? Promise.resolve({}) : call(role, `select count(distinct project_id)::int as fob_plan from app.fob_plan_due($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 0176 回款计划到期
       call(role, `select (count(*) filter (where kind like 'inq%'))::int as nc_inq, (count(*) filter (where kind like 'ship%'))::int as nc_ship from app.newcust_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 0161
+      call(role, `select json_object_agg(k, n) as seen from app.todo_seen where org_id = $1 and user_id = app.uid() and on_date = current_date`, [org]).then((r) => ({ seen: r[0]?.seen || {} })).catch(() => ({})),   // 651 今天看过了的
     ]).then((all) => { const { value, ...n } = Object.assign({}, ...all); return { n, route: value || {} }; }) };   // 650：按名字合，不按位置数（649 加了一项，位置错了一格：没了结的事 / 新客户 / ⚙ 归谁 丢了一天）
   }
   return memo.p;
@@ -128,11 +130,11 @@ export function useModTodo() {
   const { data } = useData(() => (org ? load(org, role, tick) : Promise.resolve(null)), [org, role, tick]);
   const raw = data?.n || {}; const route = data?.route || {};
   const mine = (l) => (route[l.slot] || l.roles).some((r) => roleSet(role).includes(r));
-  const list = LINES.map((l) => ({ ...l, n: Number(raw[l.k] || 0) })).filter((l) => l.n > 0 && mine(l)).map((l) => ({ ...l, label: l.text(l.n) }));
+  const list = LINES.map((l) => ({ ...l, n: Number(raw[l.k] || 0) })).filter((l) => l.n > 0 && mine(l)).map((l) => ({ ...l, label: l.text(l.n), seen: raw.seen?.[l.k] != null && l.n <= Number(raw.seen[l.k]) }));   // seen = 今天点过「先到这」，数没变多就不再占待办；对应页面照样红
   const byHub = {}; const byPage = {};
   for (const l of list) { const h = byHub[l.hub] || (byHub[l.hub] = { n: 0, tip: [] }); h.n += l.n; h.tip.push(l.label); const pg = l.to === 'todo' ? l.hub : l.to; byPage[pg] = (byPage[pg] || 0) + l.n; }
   // things = 几件事（一类算一件）；同一类在待办里只占一行，红块上的数字用它，不再把每张单都加进去
-  return { raw, list, byHub, byPage, things: list.length, total: list.reduce((a, l) => a + l.n, 0), ready: !!data };
+  return { raw, list, byHub, byPage, things: list.filter((l) => !l.seen).length, total: list.reduce((a, l) => a + l.n, 0), ready: !!data };
 }
 
 // 退货没走完：一张一行（待办和订单总览顶上用的是这同一份）
@@ -157,12 +159,26 @@ export function OpenReturns() {
 
 const TONE = { red: 'red', amber: 'amber', green: 'green' };
 // 待办里的一行 / 页面顶上的一行：同一个样子
-export function ModLine({ l, go, here, tag }) {
+export function ModLine({ l, go, here, tag, ico }) {
   return (
-    <div className="row between todo-row" onClick={here ? undefined : () => { if (l.k === 'open_items' || l.k === 'collect') { try { sessionStorage.setItem('la9s.ar.tab', l.k === 'collect' ? 'dun' : 'open'); } catch { /* 存不了就算了 */ } } if (l.k === 'compat_pending') { try { sessionStorage.setItem('la9s.codes.page', 'compat'); } catch { /* 存不了就算了 */ } } go(l.to); }} style={here ? { cursor: 'default' } : undefined}>
+    <div className={`row between todo-row ${ico ? 'td-line' : ''}`} onClick={here ? undefined : () => { if (l.k === 'open_items' || l.k === 'collect') { try { sessionStorage.setItem('la9s.ar.tab', l.k === 'collect' ? 'dun' : 'open'); } catch { /* 存不了就算了 */ } } if (l.k === 'compat_pending') { try { sessionStorage.setItem('la9s.codes.page', 'compat'); } catch { /* 存不了就算了 */ } } go(l.to); }} style={here ? { cursor: 'default' } : undefined}>
+      {ico && <span className="td-ico"><RouteIcon route={l.hub} size={20} /></span>}
       <div>{tag && <><span className={`pill ${TONE[l.sec]}`}>{l.sec === 'red' ? '要处理' : l.sec === 'amber' ? '进行中' : '留意'}</span> </>}<b>{l.label}</b></div>
-      {!here && <span className="muted">›</span>}
+      {!here && <span className="muted">{ico ? <><span className="hide-m">去处理 </span>›</> : '›'}</span>}
     </div>);
+}
+
+// 651（12-23 Frank：从落地的页面能回待办、把这条消息了结掉）：从待办点过来的，页面顶上多一条
+export const markFrom = (l) => { try { sessionStorage.setItem('la9s.fromtodo', JSON.stringify(l)); } catch { /* 存不了就没有这一条 */ } };
+export function FromTodo({ page, go }) {
+  const { org, role, toast, refresh } = useApp(); const { raw, ready } = useModTodo();
+  let f = null; try { f = JSON.parse(sessionStorage.getItem('la9s.fromtodo') || 'null'); } catch { /* ignore */ }
+  useEffect(() => { if (['todo', 'dashboard'].includes(page)) { try { sessionStorage.removeItem('la9s.fromtodo'); } catch { /* ignore */ } } }, [page]);
+  if (!f || f.to !== page) return null;
+  const left = f.k ? Number(raw[f.k] || 0) : null; const ok = ready && f.k && !left;
+  const later = async () => { try { await call(role, `select app.todo_seen_set($1,$2,$3)`, [org, f.k, left]); toast('今天先到这：已从待办拿掉；明天还没办完会自己回来，数变多了也会回来'); refresh(); go('todo'); } catch (e) { toast(friendlyError(e), 'err'); } };
+  return <div className={`fromtodo ${ok ? 'ok' : ''}`}><span className="grow">{ok ? '✓ 这件办完了：' : '从待办过来：'}<b>{f.label}</b></span>
+    {f.k && !ok && left > 0 && <button type="button" className="btn sm" onClick={later} title="没办完，但今天不用再提醒我">今天先到这</button>}<button type="button" className="btn sm primary" onClick={() => go('todo')}>← 回待办</button></div>;
 }
 
 // 12-22 手机：提醒收成一行（几件事 + 第一件是什么），点了才展开 —— 以前占掉小半个屏幕，清单被挤到下面
@@ -174,13 +190,8 @@ export function XMod({ n, title, children }) {
 // 页面顶上那一块：这个侧栏入口下面有事才出现（没事 .xmod:empty 自动不占地方）
 export function ModTodo({ hub, page, go }) {
   const { list } = useModTodo();
-  // 经营总览：不逐条列，一行说清「有几件事等处理」，点了去待办
-  if (page === 'dashboard') {
-    const n = list.length;
-    if (!n) return null;
-    return <div className="xmod xmod-dash"><div className="row between todo-row" onClick={() => go('todo')}><div><span className="pill red">待办</span> <b>{n} 件事等处理</b> <span className="small muted">{list.slice(0, 3).map((l) => l.label).join('；')}{list.length > 3 ? ' …' : ''}</span></div><span className="muted">›</span></div></div>;
-  }
-  const rows = list.filter((l) => l.hub === hub && !(page === 'decisions' && l.k === 'decide_n'));   // 审批页自己就是那张清单，不重复
+  // 651（12-23 Frank）：一个页面只说自己的事 —— 总览上不放待办；同一入口下别的页签的事看页签上的红数字，不在这里重复
+  const rows = page === 'dashboard' ? [] : list.filter((l) => l.hub === hub && (l.to === 'todo' ? l.hub : l.to) === page && !(page === 'decisions' && l.k === 'decide_n'));   // 审批页自己就是那张清单，不重复
   if (!rows.length) return null;
   return (
     <XMod n={rows.reduce((a, l) => a + (Number(l.n) || 1), 0)} title={rows.map((l) => l.label).join('；')}>
