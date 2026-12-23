@@ -1,6 +1,7 @@
 // 资金账户 / 公户 (Frank 2026-10-29)
 // 公户在员工名下 → 到账先挂在账户上（不动客户欠款），中方认领到客户才冲账；热线报「客户说付了」自动找对得上的到账。
 // 持有人最多压 500 万、最长 7 天（每个账户自己设）；交款要中方确认收到才算；支出超过审批线要中方批。
+import { CashGapsCard, cnReceipts } from '../components/CashGaps.jsx';
 import { RuleGear } from '../components/Rules.jsx';
 import { regBase } from '../lib/optRegistry.js';
 import { useControls, CONTROL_TABS, ControlPanels, ControlAlerts, RefundModal } from './CashControls.jsx';
@@ -46,14 +47,14 @@ export default function Cash() {
     try { for (let i = 0; i < ids.length; i += 1) await call(role, `select app.set_cash_account_opts($1,$2)`, [ids[i], JSON.stringify({ sort: i + 1 })]); refresh(); } catch (e) { toast(friendlyError(e), 'err'); }
   };
   const { data } = useData(async () => {
-    const [accAll, open, notices, moves, customers, [cls], pend, staff] = await Promise.all([q(Q.cashHoldings, [org]), q(Q.cashOpen, [org]), q(Q.paymentNotices, [org]),
+    const [accAll, open, notices, moves, customers, [cls], pend, staff, cn] = await Promise.all([q(Q.cashHoldings, [org]), q(Q.cashOpen, [org]), q(Q.paymentNotices, [org]),
       q(Q.cashMoves, [org, range[0], range[1]]), q(Q.customers, [org]), q(`select value from app.org_settings where org_id = $1 and key = 'cash_classes'`, [org]),
       call(role, `select * from app.cash_pending($1)`, [org]).catch(() => []),
-      q(`select id, short_name, sys_role from app.employees where org_id = $1 and deleted_at is null and coalesce(active, true) order by (sys_role in ('recycler','recycle_manager')) desc, short_name`, [org]).catch(() => [])]);
+      q(`select id, short_name, sys_role from app.employees where org_id = $1 and deleted_at is null and coalesce(active, true) order by (sys_role in ('recycler','recycle_manager')) desc, short_name`, [org]).catch(() => []), cnReceipts(org, range[0], range[1])]);
     const pmap = Object.fromEntries((pend || []).map((x) => [x.account_id, x]));
     const acc = accAll.filter((a) => a.active !== false).map((a) => ({ ...a, pend_n: pmap[a.account_id]?.n || 0, pend_amount: Number(pmap[a.account_id]?.amount || 0) }));
     for (const m of moves) if (!m.biz_type && (m.receipt_id || m.customer_id)) { m.biz_type = '备件'; m.flow_class = m.flow_class || '收客户货款'; }   // 564: 系统里的收款默认「备件」
-    return { acc, accAll, open, notices, moves, customers, staff: staff || [], classes: { ...CASH_CLASSES, ...(cls?.value || {}) } };
+    return { acc, accAll, open, notices, moves: cn.length ? [...moves, ...cn].sort((a, b) => String(dDate(b.on_date)).localeCompare(String(dDate(a.on_date)))) : moves, customers, staff: staff || [], classes: { ...CASH_CLASSES, ...(cls?.value || {}) } };
   }, [org, range[0], range[1]]);
   const ctl = useControls();   // 220: 待核对到账 / 员工代收 / 对账盘点 / 月结 / 在途
   const custName = useMemo(() => Object.fromEntries((data?.customers || []).map((c) => [c.id, `${c.code || c.temp_code} ${c.name}`])), [data]);
@@ -111,7 +112,7 @@ export default function Cash() {
     { key: 'on_date', label: '日期', w: 100, render: (m) => dDate(m.on_date) },
     { key: 'account', label: '账户', w: 130 },
     { key: 'kind', label: '类型', w: 80, value: (m) => KIND_L[m.kind], render: (m) => KIND_L[m.kind] },
-    { key: 'in', label: '进', w: 110, value: (m) => (m.sign > 0 ? Number(m.amount) : 0), render: (m) => (m.sign > 0 ? money(m.amount, m.currency) : '') },
+    { key: 'in', label: '进', w: 110, value: (m) => (m.sign > 0 ? Number(m.amount) : 0), render: (m) => (m.cn ? <span className="muted" title="国内收的人民币，不进本地账户，所以不算进余额">¥{money(m.amount, 'CNY')}</span> : m.sign > 0 ? money(m.amount, m.currency) : '') },
     { key: 'out', label: '出', w: 110, value: (m) => (m.sign < 0 ? Number(m.amount) : 0), render: (m) => (m.sign < 0 ? money(m.amount, m.currency) : m.sign === 0 && m.kind !== 'deposit' ? <span className="muted">{money(m.amount, m.currency)}（未生效）</span> : '') },
     { key: 'who', label: '客户 / 付款人', w: 200, value: (m) => m.customer || m.payer || '',
       render: (m) => (m.customer ? <><span className="mono muted">{m.code}</span> {m.customer} <span className="muted small">{m.rcv_no}</span></> : m.payer) },
@@ -126,7 +127,7 @@ export default function Cash() {
     { key: 'proof', label: '凭证', w: 60, value: (m) => (m.has_proof ? '有' : ''), render: (m) => <LazyThumb has={m.has_proof} load={async () => (await q(`select proof from app.cash_moves where id = $1`, [m.id]))[0]?.proof} /> },
   ];
   function cls(k, list) {
-    return (m) => (can(role, 'receipt') || role === 'admin' ? { type: 'select', value: m[k] || '', options: [['', '—'], ...data.classes[list].map((o) => [o, o]), ...(m[k] && !data.classes[list].includes(m[k]) ? [[m[k], m[k]]] : [])],
+    return (m) => (!m.cn && (can(role, 'receipt') || role === 'admin') ? { type: 'select', value: m[k] || '', options: [['', '—'], ...data.classes[list].map((o) => [o, o]), ...(m[k] && !data.classes[list].includes(m[k]) ? [[m[k], m[k]]] : [])],
       onChange: async (v, meta) => { const n = { biz_type: m.biz_type, flow_class: m.flow_class, category: m.category, [k]: v };
         try { await call(role, `select app.classify_move($1,$2,$3,$4)`, [m.id, n.biz_type || '', n.flow_class || '', n.category || '']); m[k] = v; if (!meta?.batch || meta.last) { toast('已保存'); refresh(); } } catch (e) { toast(friendlyError(e), 'err'); } } } : null);
   }
@@ -156,6 +157,7 @@ export default function Cash() {
           role === 'admin' && ['退款给客户', () => setModal({ t: 'refund' })], dec && ['账户设置', () => setModal({ t: 'account' })]]} />
       </div>}
       <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['cash.pending']} from={P.from} to={P.to} />
+      <CashGapsCard />
       {data.acc.length === 0 && <div className="card card-b muted">还没有账户。中方点「账户设置」先建。</div>}
       {/* 414 (Frank 11-18): 自有账户 / 公户分两块; 卡片可以拖动换位置 (只中方, 顺序全公司一样); 待核对的收款在卡片上看得见 */}
       <div className="acc-blocks">

@@ -1,5 +1,6 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
 import { dcGet, dcSet, dcKey } from '../lib/dataCache.js';
+import { asWarm } from '../db/server.js';
 import { createPortal } from 'react-dom';
 import { ymd, today, pad, periodRange, periodGroup, periodLabel, monthWeeks, weekOf } from '../lib/format.js';
 import { t } from '../lib/i18n.js';
@@ -620,6 +621,13 @@ export function clearKeep(scope) { try { for (const k of Object.keys(localStorag
 
 export const NoCache = createContext(false);
 export const WarmPage = createContext(null);   // 后台预取时 = 那一页的地址（'#/orders'），平时空
+// 屏幕窄（手机 / 小平板竖着）：转屏、拖窗口跟着变
+const NQ = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(max-width: 760px)') : null;
+export function useNarrowScreen() {
+  const [n, setN] = useState(!!NQ?.matches);
+  useEffect(() => { if (!NQ) return undefined; const f = () => setN(NQ.matches); NQ.addEventListener?.('change', f); return () => NQ.removeEventListener?.('change', f); }, []);
+  return n;
+}
 export function useData(fn, deps) {
   const { tick, role } = useApp();
   // 12-16：先显示上次取到的（lib/dataCache.js），后台取新的；条件变了（deps）没有存过的就照旧显示「加载中」
@@ -631,7 +639,7 @@ export function useData(fn, deps) {
     let alive = true;
     const c = dcGet(key);
     if (c !== undefined) set((s) => (s.key === key && s.data === c ? s : { data: c, loading: false, error: null, key }));
-    fn().then((data) => { dcSet(key, data, me.current); if (alive) set({ data, loading: false, error: null, key }); }, (error) => alive && set({ data: null, loading: false, error, key }));
+    (me.current.warm ? asWarm(fn) : fn()).then((data) => { dcSet(key, data, me.current); if (alive) set({ data, loading: false, error: null, key }); }, (error) => alive && set({ data: null, loading: false, error, key }));
     return () => { alive = false; };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tick, key]);

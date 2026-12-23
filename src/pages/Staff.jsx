@@ -2,6 +2,7 @@
 //  表 1「员工档案」: 全名 / 工作名 / 邮箱 / 电话 / 部门 / 职位 / 入职 / 状态 / 证件照, 能单选的都单选, 日期用日期选择.
 //  表 2「工资发放记录」: 每月一张, 列和 8 月 Excel 一样, 能导出同样式的 Excel; 中方批准、中方标记已付, 付了就锁死永久留底.
 //  真实员工以飞书 STAFF INF 为准 (真实数据版开局导入), Excel 只是参考模板.
+import { PayFrom, usePayFrom } from '../components/CashGaps.jsx';
 import PwInput from '../components/PwInput.jsx';
 import { kpiPayRows } from '../lib/kpiPay.js';
 import { normPhone, fmtPhone } from '../lib/phone.js';
@@ -140,7 +141,7 @@ function StaffTable({ staff, opts }) {
   return (
     <>
       {lastDel && <div className="banner info row" style={{ gap: 8, margin: '0 14px 8px' }}><span className="grow">已删：{lastDel.names.join('、')}（名下客户进了待认领，老单据里名字照样显示）</span><button type="button" className="btn sm primary" onClick={undoDelete}>撤销</button><button type="button" className="btn sm ghost" onClick={() => setLastDel(null)}>知道了</button></div>}
-      <Grid id="staff4" table="employees" columns={cols} rows={rows} onRowClick={(e) => setEdit(e)} empty="没有员工"
+      <Grid id="staff4" pin="short_name" table="employees" columns={cols} rows={rows} onRowClick={(e) => setEdit(e)} empty="没有员工"
         foot={(rs) => ({ short_name: `${rs.length} 人` })}
         onDelete={role === 'admin' ? (e, i, rs) => setDelAsk((rs || [e]).filter((x) => x.id)) : undefined}
         tools={<>
@@ -363,7 +364,6 @@ function Payroll({ staff, opts }) {
   const [unconfirm, setUnconfirm] = useState(false);
   const [profile, setProfile] = useState(null);     // 点名字 → 完整档案
   const [attOf, setAttOf] = useState(null);         // 点打卡情况 → 该员工本月打卡明细
-  const [ack, setAck] = useState(false);
   const [loanAsk, setLoanAsk] = useState(null);     // 584：点「扣借款」那一格 → 填这个月从工资里扣多少
   const { data } = useData(async () => {
     const [months, head, lines, comm, rate, srate, llm, ano, loans] = await Promise.all([q(Q.payrollMonths, [org]), q(Q.payrollHeader, [org, month + '-01']), q(Q.payroll, [org, month + '-01']),
@@ -516,7 +516,7 @@ function Payroll({ staff, opts }) {
             <span className="grow" />
             <div className="small muted" style={{ maxWidth: 420 }}>基本工资 = 月薪 ÷ {h.days_base} × 实到工作日；实到工作日按打卡自动算{isCur ? '（本月还没结束，是到今天为止的）' : ''}，可手改，偏差超 10% 标红。社保公司承担，不进实发。</div>
           </div>
-          <Grid id="payroll3" table="payroll" columns={cols} rows={lines} rowKey={(l) => l.employee_id} empty="这个月没有人" onSelChange={(rs) => setSelRows(rs)}
+          <Grid id="payroll3" pin="short_name" mFirst={["net", "verdict"]} table="payroll" columns={cols} rows={lines} rowKey={(l) => l.employee_id} empty="这个月没有人" onSelChange={(rs) => setSelRows(rs)}
             foot={(rs) => ({ snap_name: `${rs.length} 人`, base: money(tot(fixe)), net: money(tot(net)), cnps: money(tot((l) => N(l.cnps))), cost: money(tot(cost)), loan_ded: tot((l) => loanOf(l).ded) ? money(tot((l) => loanOf(l).ded)) : '' })}
             tools={<>
               <select className="in" style={{ maxWidth: 160 }} value={dept} onChange={(e) => setDept(e.target.value)}><option value="">全部部门</option>{opts.departments.map((d) => <option key={d.v} value={d.v}>{d.l}</option>)}</select>
@@ -532,21 +532,8 @@ function Payroll({ staff, opts }) {
               {draft && admin && <button type="button" className="btn sm primary" onClick={() => setConfirm(true)}>✓ 确认发放</button>}
               {draft && !admin && <span className="hint">改好后由中方点「确认发放」</span>}</>} />
         </>)}
-      {confirm && h && (
-        <Modal title={`确认发放 ${label}工资`} onClose={() => setConfirm(false)}
-          footer={<><button type="button" className="btn" onClick={() => setConfirm(false)}>再看看</button>
-            <button type="button" className="btn primary" disabled={h.reopen_count > 0 && !ack} onClick={async () => { setConfirm(false); if (await run(`${label}工资已确认发放，记录锁定`, `select app.payroll_confirm($1,$2,null,$3)`, [org, month + '-01', ack])) exportXlsx(); setAck(false); }}>确认发放并导出 Excel</button></>}>
-          <div className="stack">
-            <div className="row" style={{ gap: 24 }}>
-              <div><div className="small muted">人数</div><b style={{ fontSize: 18 }}>{lines.length}</b></div>
-              <div><div className="small muted">实发合计</div><b style={{ fontSize: 18 }}>{money(tot(net))}</b></div>
-              <div><div className="small muted">社保（交保险局）</div><b style={{ fontSize: 18 }}>{money(tot((l) => N(l.cnps)))}</b></div>
-              <div><div className="small muted">公司成本</div><b style={{ fontSize: 18 }}>{money(tot(cost))}</b></div>
-            </div>
-            {h.reopen_count > 0 && <label className="banner warn row" style={{ gap: 8, cursor: 'pointer' }}><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />这个月之前确认过 {h.reopen_count} 次（{dDate(h.last_confirmed_at)}）。我已核实上次没有付款 / 这次不会重复付款。</label>}
-            <div className="banner info small">确认后这个月锁定；误点可以「撤回确认」，但要写原因并留记录。确认完自动导出 Excel（模板照 8 月表）。</div>
-          </div>
-        </Modal>)}
+      {confirm && h && <PayConfirm h={h} label={label} month={month} n={lines.length} cnps={money(tot((l) => N(l.cnps)))} onClose={() => setConfirm(false)}
+        onGo={async (ack2, pays) => { if (await run(`${label}工资已确认发放，流水已出，记录锁定`, `select app.payroll_confirm2($1,$2,null,$3,$4)`, [org, month + '-01', ack2, JSON.stringify(pays)])) { setConfirm(false); exportXlsx(); } }} />}
       {profile && <EmpModal e={profile} opts={opts} onClose={() => setProfile(null)} />}
       {loanAsk && (() => { const x = loanOf(loanAsk.l); const amt = N(loanAsk.amount); const name = loanAsk.l.short_name || loanAsk.l.snap_name; const bad = !(amt > 0) ? '填金额' : amt > x.bal ? `他只欠 ${money(x.bal)}` : amt > net(loanAsk.l) ? `比他这个月实发（${money(net(loanAsk.l))}）还多` : '';
         return (
@@ -564,6 +551,26 @@ function Payroll({ staff, opts }) {
       {unconfirm && h && <UnconfirmModal label={label} onClose={() => setUnconfirm(false)} onGo={(reason) => run(`${label}已撤回确认，可以再改；记录里留了原因`, `select app.payroll_unconfirm($1,$2,$3)`, [org, month + '-01', reason]).then((ok) => ok && setUnconfirm(false))} />}
     </div>
   );
+}
+
+// 0177：确认发放 = 同时写工资流水（从哪个账户付的，加起来必须等于实发）
+function PayConfirm({ h, label, month, n, cnps, onClose, onGo }) {
+  const p = usePayFrom(month); const [ack, setAck] = useState(false); const [busy, setBusy] = useState(false); const again = h.reopen_count > 0;
+  return (
+    <Modal title={`确认发放 ${label}工资`} onClose={onClose}
+      footer={<><button type="button" className="btn" onClick={onClose}>再看看</button>
+        <button type="button" className="btn primary" disabled={busy || !!p.miss || (again && !ack)} title={p.miss || (again && !ack ? '勾上「没有重复付款」' : '')} onClick={async () => { setBusy(true); await onGo(ack, p.pays); setBusy(false); }}>确认发放并导出 Excel</button></>}>
+      <div className="stack">
+        <div className="row" style={{ gap: 24, flexWrap: 'wrap' }}>
+          <div><div className="small muted">人数</div><b style={{ fontSize: 18 }}>{n}</b></div>
+          <div><div className="small muted">实发合计（全公司）</div><b style={{ fontSize: 18 }}>{money(p.net)}</b></div>
+          <div><div className="small muted">社保（交保险局）</div><b style={{ fontSize: 18 }}>{cnps}</b></div>
+        </div>
+        <PayFrom p={p} />
+        {again && <label className="banner warn row" style={{ gap: 8, cursor: 'pointer' }}><input type="checkbox" checked={ack} onChange={(e) => setAck(e.target.checked)} />这个月之前确认过 {h.reopen_count} 次（{dDate(h.last_confirmed_at)}）。我已核实上次没有付款 / 这次不会重复付款。</label>}
+        <div className="banner info small">确认后这个月锁定，流水同时出。误点可以「撤回确认」：要写原因，这几笔流水一起作废。</div>
+      </div>
+    </Modal>);
 }
 
 // 某员工某月的打卡情况 (Frank 11-07 16:49): 每天的时间 / 地点 / 迟到、申诉, 顶上汇总, 一键用打卡天数更新工资

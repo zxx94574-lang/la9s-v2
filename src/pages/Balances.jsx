@@ -1,3 +1,4 @@
+import { OldReturnForm } from '../components/ReturnMoney.jsx';
 import SumBar from '../components/SumBar.jsx';
 import { CustomerAr } from './Ar.jsx';
 import { CourierBlock } from '../components/FobFees.jsx';
@@ -120,7 +121,7 @@ export function CustomerLedger({ id }) {
             { key: 'requested_at', label: '日期', w: 100, render: (r) => dDate(r.requested_at) },
             { key: 'reason', label: '原因', w: 140, render: (r) => `${optName('return_types', r.reason_type, RETURN_REASONS, r.reason_label)} · ${r.reason}` },
             { key: 'amount', label: '金额', w: 110, render: (r) => money(r.amount) },
-            { key: 'status', label: '状态', w: 120, render: (r) => <Pill tone={r.status === 'approved' ? 'green' : r.status === 'rejected' ? 'gray' : 'amber'}>{{ requested: '待审批', approved: '已批准 · 已冲账', rejected: '已驳回' }[r.status]}</Pill> },
+            { key: 'status', label: '状态', w: 120, render: (r) => <Pill tone={r.status === 'approved' ? 'green' : r.status === 'rejected' ? 'gray' : 'amber'}>{{ requested: '等中方确认', approved: '已确认 · 账已减', rejected: '不认' }[r.status]}</Pill> },
           ]} />
         </div>
       )}
@@ -167,10 +168,12 @@ function CustomerReturnModal({ customerId, name, onClose }) {
   };
   const missing = [!photo && '实物照片', !reason?.trim() && '具体原因', type === 'other' && !typeNote.trim() && '「其他」是什么', !prod && '型号', prod && !(sum > 0) && '退货数量', rows.some((l) => N(split[l.line_id]) > maxOf(l)) && '数量超过可退'].filter(Boolean).join('、');
   const pickProd = (v) => { setProd(v); const rs = (data || []).filter((l) => l.product_id === v); auto(total, rs); };
+  const [old, setOld] = useState(false);   // 0177：上线前（金蝶）卖的货
   return (
     <Modal wide title={`按客户退货 · ${name}`} onClose={onClose}
-      footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={busy || !!missing} title={missing ? `还差：${missing}` : ''} onClick={submit}>提交退货申请（同一批次）</button></>}>
-      {!data ? <div className="empty">加载中…</div> : (
+      footer={old ? null : <><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={busy || !!missing} title={missing ? `还差：${missing}` : ''} onClick={submit}>提交退货申请（同一批次）</button></>}>
+      <div className="seg" style={{ marginBottom: 12 }}><button type="button" className={old ? '' : 'on'} onClick={() => setOld(false)}>系统里卖的</button><button type="button" className={old ? 'on' : ''} onClick={() => setOld(true)}>上线前卖的（金蝶）</button></div>
+      {old ? <OldReturnForm customerId={customerId} onDone={onClose} /> : !data ? <div className="empty">加载中…</div> : (
         <div className="stack">
           {/* 11-28：和「按原单退货」同一套顺序 ① 收到 → ② 为什么 → ③ 退多少 */}
           <div className="pd-sec"><b>① 收到退货</b> <Info>收到货才做退货单；没收到不做</Info>

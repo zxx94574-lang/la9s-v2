@@ -1023,7 +1023,9 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   // Frank 11-09 16:15 定: 鼠标滚轮 = 上下滚页面 (不动表格左右); 按住 Shift 滚轮 = 表格左右滚; 触控板横滑照旧
   const twRef = useRef(null);
   // 12-03 Frank：行号那一格按「⋮⋮ + 勾选框 + 行号位数 + ↗」算宽，四位数行号也不和勾选框叠在一起
-  const rhW = Math.round(14 + (selectable ? 20 : 0) + Math.max(2, String(shown.length).length) * 8 + (onRowClick ? 26 : 0) + 8);
+  const rhW = narrow ? Math.round(12 + (selectable ? 20 : 0) + Math.max(2, String(shown.length).length) * 8)   // 12-22 手机：行号列瘦一半，点行号 = 看这一行全部
+    : Math.round(14 + (selectable ? 20 : 0) + Math.max(2, String(shown.length).length) * 8 + (onRowClick ? 26 : 0) + 8);
+  const [rowSheet, setRowSheet] = useState(null);
   // 12-03 Frank：冻结表头 —— 整页往下滑时表头贴在顶栏下面（表格外框要左右滑，CSS sticky 管不到整页，所以按滚动位置把表头往下挪）
   useEffect(() => {
     if (maxHeight) return undefined;
@@ -1251,7 +1253,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
         <table className={`t${frozen ? ' t-fixw' : ''}`} ref={tableRef} style={{ '--rh': `${rhW}px`, ...(frozen ? { width: rhW + vis.reduce((a, c) => a + (layout.widths[c.key] || c.w || 120), 0) } : null) }} onMouseOver={cellOver} onMouseLeave={cellOut}>
           <thead>
             <tr>
-              <th className="rowhead" style={{ width: rhW, minWidth: rhW }}>{selectable ? <label className="selall"><input type="checkbox" checked={allSel} onChange={() => selectable.onChange(allSel ? new Set() : new Set(shown.map(rowKey)))} />全选</label> : <span className="muted">#</span>}</th>
+              <th className="rowhead" style={{ width: rhW, minWidth: rhW }}>{selectable ? <label className="selall"><input type="checkbox" checked={allSel} onChange={() => selectable.onChange(allSel ? new Set() : new Set(shown.map(rowKey)))} />{!narrow && '全选'}</label> : <span className="muted">#</span>}</th>
               {vis.map((c) => {
                 const fill = isFill(c);
                 const f = liveConds.some((x) => x.key === c.key);
@@ -1262,7 +1264,6 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
                     <span className="th-inner" style={{ justifyContent: headAlign() === 'right' ? 'flex-end' : headAlign() === 'center' ? 'center' : 'flex-start' }}>
                       <span className="grip" onPointerDown={(e) => startDrag(e, c.key)}>⠿</span>
                       <span className="th-label">{c.head || c.label}</span>
-                      {narrow && c.label && <button type="button" className={`pinbtn ${c.key === pinKey ? 'on' : ''}`} title="把这一列钉在左边（往右滑时一直看得到）" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); choosePin(c.key); }}>📌</button>}
                       {c.label && (
                         <button type="button" className={`funnel gf-keep ${f ? 'on' : ''} ${colMenu?.key === c.key ? 'open' : ''}`} onClick={(e) => { e.stopPropagation(); if (colMenu?.key === c.key) setColMenu(null); else { setPanel(null); setGpanel(null); setColMenu({ key: c.key, at: anchorAt(e.currentTarget), th: e.currentTarget.closest('th') }); } }}>⏷</button>
                       )}
@@ -1284,9 +1285,9 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
                       if (e.shiftKey && sel) setSel({ a: [sel.a[0], 0], b: [r, vis.length - 1] }); else { setSel({ a: [r, 0], b: [r, vis.length - 1] }); anchor.current = [r, 0]; } }}>
                     <span className="rgrip" onPointerDown={(e) => { e.preventDefault(); e.stopPropagation(); startRowDrag(e, r); }}>⋮⋮</span>
                     {selectable && <input type="checkbox" checked={selectable.selected.has(k)} onChange={() => { const s = new Set(selectable.selected); s.has(k) ? s.delete(k) : s.add(k); selectable.onChange(s); }} />}
-                    <span className="rnum">{r + 1}</span>
+                    {narrow ? <button type="button" className="rnum rnum-btn" onPointerDown={(e) => e.stopPropagation()} aria-label={`看第 ${r + 1} 行全部内容`} onClick={(e) => { e.stopPropagation(); setRowSheet(k); }}>{r + 1}</button> : <span className="rnum">{r + 1}</span>}
                     {leaving.has(k) && <span className="leave-tag" title="这行改完以后已经不符合现在的筛选 / 分组 / 排序了。先留在这里让你接着改；点到别的行，它就按规矩走。">记录将被过滤</span>}
-                    {onRowClick && <button type="button" className="ropen" title="打开" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onRowClick(row); }}>↗</button>}
+                    {onRowClick && !narrow && <button type="button" className="ropen" title="打开" onPointerDown={(e) => e.stopPropagation()} onClick={(e) => { e.stopPropagation(); onRowClick(row); }}>↗</button>}
                   </td>
                   {vis.map((c, ci) => {
                     const ed = c.edit?.(row, r);
@@ -1338,6 +1339,20 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
           )}
         </table>
       </div>
+      {narrow && rowSheet != null && (() => {
+        // 12-22 手机：屏幕窄，表格一次只看得到两三列 → 点行号，这一行的每一列从底部整张弹出来，能改的直接改，‹ › 看上一行 / 下一行
+        const r = shown.findIndex((x) => rowKey(x) === rowSheet); const row = shown[r]; if (!row) return null;
+        const cell = (c) => { let x = c.render ? c.render(row, r) : c.value ? c.value(row) : row[c.key]; if (x instanceof Date) x = fmtDate(x); else if (x !== null && typeof x === 'object' && !React.isValidElement(x) && !Array.isArray(x)) x = String(x); return typeof x === 'string' ? dateChip(x) : x; };
+        const [h, ...rest] = vis; const step = (d) => { const n = shown[r + d]; if (n) setRowSheet(rowKey(n)); };
+        return createPortal(<div className="rsheet-veil" onClick={(e) => { if (e.target === e.currentTarget) setRowSheet(null); }}><div className="rsheet" role="dialog" aria-label="这一行全部内容">
+          <div className="rsheet-h"><button type="button" className="btn sm" disabled={r === 0} onClick={() => step(-1)} aria-label="上一行">‹</button><span className="muted small">{r + 1} / {shown.length}</span><button type="button" className="btn sm" disabled={r >= shown.length - 1} onClick={() => step(1)} aria-label="下一行">›</button>
+            <span className="grow" />{onRowClick && <button type="button" className="btn sm primary" onClick={() => { setRowSheet(null); onRowClick(row); }}>打开 ›</button>}<button type="button" className="btn sm" onClick={() => setRowSheet(null)} aria-label="关闭">✕</button></div>
+          <div className="rsheet-b" onClick={(e) => { if (e.target.closest('a, .deal-link button, .linkbtn')) setTimeout(() => setRowSheet(null), 0); }}>
+            {h && <div className="rs-title">{cell(h)}</div>}
+            {rest.filter((c) => c.label).map((c) => { const ed = c.edit?.(row, r);
+              if (ed && !ed.disabled) return <div key={c.key} className="gc-kv gc-ed"><span>{c.label}</span><CardEdit ed={ed} align={alignOf(c)} onCommit={(v) => { const b = []; setCell(r, vis.indexOf(c), v, b); flush(b); push(b); }} /></div>;
+              const v = cell(c); return <div key={c.key} className="gc-kv"><span>{c.label}</span><b>{v === '' || v == null || v === false ? <span className="muted">—</span> : v}</b></div>; })}
+          </div></div></div>, document.body); })()}
     </div>
   );
 }

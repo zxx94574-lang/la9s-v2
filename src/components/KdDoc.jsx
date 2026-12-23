@@ -63,9 +63,10 @@ export function KdDocLink({ no, kind = 'so', children }) {
 
 // 期初欠款那一行的名字：金蝶来的带上订单号
 export function OpeningName({ no }) {
+  if (/^OLD-/.test(String(no || ''))) return <span><b>旧货退货</b> <span className="mono small">{String(no).slice(4)}</span></span>;
   return isKdNo(no) ? <span><b>期初欠款</b> <KdDocLink no={no} /></span> : <b>期初欠款</b>;
 }
-export const openingText = (no) => (isKdNo(no) ? `期初欠款 ${no}` : '期初欠款');
+export const openingText = (no) => (/^OLD-/.test(String(no || '')) ? `旧货退货 ${String(no).slice(4)}` : isKdNo(no) ? `期初欠款 ${no}` : '期初欠款');
 
 // 客户档案里：这位客户在金蝶的历史销售订单
 export function KdCustOrders({ id }) {

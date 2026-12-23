@@ -414,7 +414,7 @@ export default function App() {
         <div className="main">
           <header className="top">
             <div className="row top-left" style={{ gap: 10 }}>
-              <button type="button" className="btn ghost show-m" style={{ padding: 6 }} onClick={() => setDrawer(true)} aria-label="菜单">☰</button>
+              <button type="button" className="btn ghost show-m side-btn" style={{ padding: 6 }} onClick={() => setDrawer(true)} aria-label="菜单">☰</button>
               <img className="mlogo" src="./la9s-logo.png" alt="LA&9S" onClick={() => go(home)} />
               <span className="brand">LA&9S<small>{portal ? 'Commande client · 客户下单' : '科特迪瓦 · 中方管理'}</small></span>{TEST && <span className="pill red" style={{ marginLeft: 8 }} title="这里的单据都是测试数据，和真实版完全分开">测试版</span>}
               {!portal && <span className="navhist">
@@ -566,25 +566,30 @@ function MeButton({ role, onClick }) {
 // 627 (12-16 Frank「点哪页就是哪页，后台默默加载」)：登录后空闲时，把常用的清单页一页一页在后台（看不见的地方）开一下，
 // 它们取到的数进 lib/dataCache（内存 + 本机磁盘）；之后第一次点进去也立刻有数。只取数：跳转 / 提示 / 刷新在这里都是空动作。
 const WARM = { dashboard: () => <Dashboard />, orders: () => <Orders />, inquiry: () => <Inquiry />, fob: () => <Fob key="list" />, receipts: () => <Receipts key="r" />, balances: () => <Balances />, ar: () => <Ar />,
-  customers: () => <Customers />, stock: () => <Stock />, cash: () => <Cash />, hotline: () => <Hotline />, visits: () => <Visits />, po: () => <PoPage />, purchase: () => <Purchase /> };
+  customers: () => <Customers />, stock: () => <Stock />, cash: () => <Cash />, hotline: () => <Hotline />, visits: () => <Visits />, po: () => <PoPage />, purchase: () => <Purchase />,
+  todo: () => <Todo />, bins: () => <Bins key="bins" />, unmet: () => <Unmet />, replenish: () => <Replenish />, attendance: () => <Attendance />, pricing: () => <Pricing />, materials: () => <Materials />, report: () => <Report />, kpi: () => <Kpi /> };
+// 手机上最常点的先取：待办 → 订单 → 首页 → 收款 / 总账 → …
+const WARM_FIRST = ['todo', 'orders', 'dashboard', 'balances', 'receipts', 'stock', 'cash', 'customers', 'inquiry'];
 function Warmer({ ctx, role, navCfg, current }) {
   const [i, setI] = useState(-1);
-  const list = useMemo(() => Object.keys(WARM).filter((k) => ITEMS[k] && visibleTo(k, role, navCfg)), [role, navCfg]);
+  const list = useMemo(() => [...WARM_FIRST, ...Object.keys(WARM).filter((k) => !WARM_FIRST.includes(k))].filter((k) => ITEMS[k] && visibleTo(k, role, navCfg)), [role, navCfg]);
   const cur = useRef(current); cur.current = current;
   const lastNav = useRef(Date.now());
   useEffect(() => { lastNav.current = Date.now(); }, [current]);
   useEffect(() => {
     let done = false; try { done = sessionStorage.getItem('la9s.warm') === role; } catch { /* 读不了就再取一遍 */ }
     if (done) return undefined;
-    let n = -1; let t = null;
+    let n = -1; let t = null; let at = 0;
+    // 12-22：不再死等每页 3.5 秒 —— 这一页的数取完了就换下一页（最多等 8 秒）。你点的页面永远先取（server.js 两条队）。
     const step = () => {
-      if (document.hidden || Date.now() - lastNav.current < 2500 || window.__la9sBusy?.() || document.querySelector('.overlay, .drawer-scrim')) { t = setTimeout(step, 1500); return; }   // 你正在点 / 开着弹窗时先让路
-      n += 1;
+      if (document.hidden || Date.now() - lastNav.current < 1200 || window.__la9sBusy?.() || document.querySelector('.overlay, .drawer-scrim')) { t = setTimeout(step, 700); return; }   // 你正在点 / 开着弹窗时先让路
+      if (n >= 0 && Date.now() - at < 8000 && (Date.now() - at < 500 || !window.__la9sWarmIdle?.())) { t = setTimeout(step, 250); return; }
+      n += 1; at = Date.now();
       while (n < list.length && list[n] === cur.current) n += 1;
       if (n >= list.length) { setI(-1); try { sessionStorage.setItem('la9s.warm', role); } catch { /* 没存上：下次再取 */ } return; }
-      setI(n); t = setTimeout(step, 3500);
+      setI(n); t = setTimeout(step, 400);
     };
-    t = setTimeout(step, 4000);
+    t = setTimeout(step, 1500);
     return () => clearTimeout(t);
   }, [list, role]);
   const wctx = useMemo(() => ({ ...ctx, go: () => {}, toast: () => {}, refresh: () => {}, openArchive: () => {}, setRole: () => {}, tick: 0 }), [ctx]);

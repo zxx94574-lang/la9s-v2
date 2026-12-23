@@ -44,7 +44,7 @@ const CIRCLED = '①②③④⑤⑥⑦⑧⑨⑩';
 const EVENT_STEP = { quote_created: 'quote', deal_split: 'quote', split_created: 'quote', quote_edited: 'quote', hotline_confirmed: 'quote', hotline_busy: 'quote', quote_approved: 'quote', quote_rejected: 'quote', fx_set: 'quote', price_requested: 'quote',
   picking_started: 'pick', pick_submitted: 'pick', sales_order_created: 'so', price_set: 'so', customer_confirmed: 'so', lines_added: 'so', staged: 'ship', partial_reason: 'ship',
   pick_reviewed: 'ship', bl_issued: 'ship', shipped: 'ship', shipment_voided: 'ship', customer_received: 'sign', balance_confirmed: 'sign', receipt_discrepancy: 'sign', discrepancy_decided: 'sign', discrepancy_corrected: 'sign',
-  prepayment_applied: 'pay', written_off: 'pay', receipt_voided: 'pay', bad_debt_written_off: 'pay', return_requested: 'return', return_approved: 'return', return_reconciled: 'return' };
+  prepayment_applied: 'pay', written_off: 'pay', receipt_voided: 'pay', bad_debt_written_off: 'pay', return_requested: 'return', return_approved: 'return', return_reconciled: 'return', return_settled: 'return', return_given_back: 'return', return_undone: 'return' };
 export default function Deal({ id }) {
   const { org, role, toast, refresh, go: nav } = useApp();
   const [view, setView] = useState(null);
@@ -111,6 +111,7 @@ export default function Deal({ id }) {
   for (let i = STEP_KEYS.indexOf(defKey); i > 0 && !okStep(STEP_KEYS[i]); i -= 1) defKey = STEP_KEYS[i - 1];
   // Frank 11-11 16:31: 签收完 (不管收没收款) 谁来看都停在「签收 · 对账」: 上面显示已签收, 下面接着和客户对账; 收款是财务在收款页做的, 要看点流程条「收款」
   if (defKey === 'pay' && !cancelled && live.length) defKey = 'sign';
+  if (deal.kind === 'opening' && data.returns.length) defKey = 'return';   // 0177：上线前卖的货退回 —— 这张单上只有退货
   const curKey = view || defKey;
   const curIdx = STEP_KEYS.indexOf(curKey);
   // 261 (Frank 11-12): 「上报问题」「撤回」只在看当前这一步时出现; 回看已完成的步骤是纯只读

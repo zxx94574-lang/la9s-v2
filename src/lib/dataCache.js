@@ -9,7 +9,7 @@ const D = new Map(); let db = null; let scopeNow = ''; const dirty = new Set(); 
 const WEEK = 7 * 864e5;
 const idb = (mode, fn) => new Promise((res) => { if (!db) return res(null); try { const tx = db.transaction('kv', mode); const r = fn(tx.objectStore('kv')); tx.oncomplete = () => res(r?.result ?? null); tx.onerror = tx.onabort = () => res(null); } catch { res(null); } });
 export async function openDisk(scope) {
-  scopeNow = `v2|${scope || ''}`;   // 12-17：v2 = 清掉旧的（里面有被存坏的 Map）
+  scopeNow = `v3|${scope || ''}`;   // 12-17：v2 = 清掉旧的（里面有被存坏的 Map）
   if (typeof indexedDB === 'undefined') return;
   try {
     db = await new Promise((res, rej) => { const o = indexedDB.open('la9s-dc', 1); o.onupgradeneeded = () => o.result.createObjectStore('kv'); o.onsuccess = () => res(o.result); o.onerror = () => rej(o.error); });
@@ -21,24 +21,31 @@ export async function openDisk(scope) {
   } catch { db = null; }
 }
 // 12-17 事故：取回来的数里有 Map（经营总览 owners）→ JSON 存成 {}，第二天读回来 .get 不是函数，整页报错。
-// 只存「存进去、读出来一模一样」的：里面有 Map / Set / 日期 / 函数 / 类实例的一律不存磁盘（内存里那份照旧）。
-const plain = (v, d = 0) => {
-  if (v === null || typeof v === 'string' || typeof v === 'boolean') return true;
-  if (typeof v === 'number') return Number.isFinite(v);
-  if (typeof v !== 'object' || d > 40) return false;
-  if (Array.isArray(v)) { for (const x of v) if (x !== undefined && !plain(x, d + 1)) return false; return !v.includes(undefined); }
-  const pr = Object.getPrototypeOf(v); if (pr !== Object.prototype && pr !== null) return false;
-  for (const k in v) { if (v[k] !== undefined && !plain(v[k], d + 1)) return false; }
-  return true;
+// 12-22：Map / Set 存成带记号的样子、读回来还原（以前直接不存，所以经营总览每次开网页都要重新等）。
+// 日期 / 函数 / 类实例 / 自带 ~m ~s 记号的一律不存磁盘（内存里那份照旧）。
+const BAD = Symbol('bad');
+const enc = (v, d = 0) => {
+  if (v === null || typeof v === 'string' || typeof v === 'boolean') return v;
+  if (typeof v === 'number') return Number.isFinite(v) ? v : BAD;
+  if (typeof v !== 'object' || d > 40) return BAD;
+  const arr = (a) => { const o = []; for (const x of a) { const e = enc(x, d + 1); if (e === BAD) return BAD; o.push(e); } return o; };
+  if (Array.isArray(v)) return arr(v);
+  if (v instanceof Map) { const e = arr([...v].map(([a, b]) => [a, b === undefined ? null : b])); return e === BAD ? BAD : { '~m': e }; }
+  if (v instanceof Set) { const e = arr([...v]); return e === BAD ? BAD : { '~s': e }; }
+  const pr = Object.getPrototypeOf(v); if (pr !== Object.prototype && pr !== null) return BAD;
+  const o = {};
+  for (const k in v) { if (k === '~m' || k === '~s') return BAD; if (v[k] === undefined) continue; const e = enc(v[k], d + 1); if (e === BAD) return BAD; o[k] = e; }
+  return o;
 };
-const safeStr = (v) => (plain(v) ? JSON.stringify(v) : null);
+export const packJson = (v) => { const e = enc(v); return e === BAD ? null : JSON.stringify(e); };
+export const unpackJson = (s) => JSON.parse(s, (k, v) => (v && typeof v === 'object' && !Array.isArray(v) ? (v['~m'] ? new Map(v['~m']) : v['~s'] ? new Set(v['~s']) : v) : v));
 const flush = () => {
   timer = null; const ks = [...dirty]; dirty.clear(); if (!db || !ks.length) return;
   const rows = [];
-  for (const k of ks) { const e = M.get(k); if (!e) continue; try { const str = safeStr(e.v); if (str && str.length < 3e6) rows.push([k, { s: str, t: e.t }]); } catch { /* 存不了的不存 */ } }
+  for (const k of ks) { const e = M.get(k); if (!e) continue; try { const str = packJson(e.v); if (str && str.length < 3e6) rows.push([k, { s: str, t: e.t }]); } catch { /* 存不了的不存 */ } }
   idb('readwrite', (st) => { rows.forEach(([k, v]) => st.put(v, k)); });
 };
-const fromDisk = (k) => { const d = D.get(k); if (!d) return false; D.delete(k); try { M.set(k, { v: JSON.parse(d.s), t: d.t, who: null }); return true; } catch { return false; } };
+const fromDisk = (k) => { const d = D.get(k); if (!d) return false; D.delete(k); try { M.set(k, { v: unpackJson(d.s), t: d.t, who: null }); return true; } catch { return false; } };
 export const dcGet = (k) => (k && !BAN.has(k) && (M.has(k) || fromDisk(k)) ? M.get(k).v : undefined);
 export const dcSet = (k, v, who) => {
   if (!k || BAN.has(k)) return;
@@ -51,8 +58,8 @@ export const dcSet = (k, v, who) => {
   M.delete(k); M.set(k, { v, t: Date.now(), who }); if (M.size > MAX) M.delete(M.keys().next().value);
   D.delete(k); dirty.add(k); if (!timer) timer = setTimeout(flush, 800);
 };
-export const setDiskScope = (scope) => { scopeNow = `v2|${scope || ''}`; };
-export const setDiskView = (va) => { scopeNow = `v2|${scopeNow.split('|')[1] || ''}|${va || ''}`; };
+export const setDiskScope = (scope) => { scopeNow = `v3|${scope || ''}`; };
+export const setDiskView = (va) => { scopeNow = `v3|${scopeNow.split('|')[1] || ''}|${va || ''}`; };
 export const clearDataCache = () => { M.clear(); D.clear(); dirty.clear(); idb('readwrite', (st) => { st.clear(); st.put(scopeNow, '~scope'); }); };
 export const dcKey = (fn, deps, page) => {
   try { return `${page || (typeof location !== 'undefined' ? location.hash.split('?')[0] : '')}|${String(fn)}|${JSON.stringify(deps)}`; } catch { return null; }

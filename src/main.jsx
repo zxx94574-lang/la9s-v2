@@ -18,4 +18,10 @@ class Boundary extends React.Component {
   }
 }
 
+// 程序文件存在本机（sw.js）；旧网页开着时服务器换了版本、要用的文件没了 → 自己刷新一次
+if (typeof window !== 'undefined') {
+  if (import.meta.env.VITE_SERVER && 'serviceWorker' in navigator) window.addEventListener('load', () => navigator.serviceWorker.register('/sw.js').catch(() => {}));
+  window.addEventListener('vite:preloadError', (e) => { try { if (Date.now() - Number(sessionStorage.getItem('la9s.reload') || 0) > 30e3) { sessionStorage.setItem('la9s.reload', String(Date.now())); e.preventDefault(); location.reload(); } } catch { /* 刷不了就照旧报错 */ } });
+}
+
 createRoot(document.getElementById('root')).render(<Boundary><App /></Boundary>);

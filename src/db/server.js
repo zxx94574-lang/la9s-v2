@@ -58,21 +58,27 @@ const deadAuth = (error, status) => status === 401 || /JWT|NOT_AUTHENTICATED|per
 const READ_ONLY = (q) => /^\s*(select|with)\b/i.test(q) && !/^\s*select\s+app\.\w+\s*\(/i.test(q) && !/\bfrom\s+app\.\w+\s*\(/i.test(q) && !/\b(insert|update|delete)\b/i.test(q);
 const flying = new Map(); const fresh = new Map(); let gen = 0;
 let active = 0; const waiting = [];
-const slot = (first) => new Promise((res) => { if (active < 6) { active += 1; res(); } else if (first) waiting.unshift(res); else waiting.push(res); });
-const free = () => { const n = waiting.shift(); if (n) n(); else active -= 1; };
-if (typeof window !== 'undefined') window.__la9sBusy = () => active >= 3 || waiting.length > 0;   // 后台预取（Warmer）看这个：前台还在取数就先等
+// 12-22：后台预取（Warmer）发的排在另一条队里，最多占 3 个位子；你点开的页面永远先走
+let warmNow = false; let warmOn = 0; const warmQ = [];
+export const asWarm = (fn) => { warmNow = true; try { return fn(); } finally { warmNow = false; } };
+const pump = () => { while (active < 6 && waiting.length) { active += 1; waiting.shift()(); } while (active < 4 && warmOn < 3 && !waiting.length && warmQ.length) { active += 1; warmOn += 1; warmQ.shift()(); } };
+const slot = (first, warm) => new Promise((res) => { if (warm) warmQ.push(res); else if (first) waiting.unshift(res); else waiting.push(res); pump(); });
+const free = (warm) => { active -= 1; if (warm) warmOn -= 1; pump(); };
+if (typeof window !== 'undefined') { window.__la9sBusy = () => active - warmOn >= 2 || waiting.length > 0; window.__la9sWarmIdle = () => warmOn === 0 && warmQ.length === 0; }   // 后台预取（Warmer）看这个：前台还在取数就先等
 export async function exec(sql, params = []) {
+  const warm = warmNow;
   const q = clean(inlineSql(sql, params));
   // 单取一个设置（全站 1/4 的查询都是这一句、只是 key 不同）：整张设置表才十几 KB，一次取回来大家分
   const one = q.match(/^\s*select\s+value\s+from\s+app\.org_settings\s+where\s+org_id\s*=\s*'([0-9a-f-]{36})'\s+and\s+key\s*=\s*'([^']+)'\s*$/i);
-  if (one) { const all = await exec(`select key, value from app.org_settings where org_id = '${one[1]}'`); const r = all.find((x) => x.key === one[2]); return r ? [{ value: r.value }] : []; }
+  if (one) { const all = await (warm ? asWarm : (f) => f())(() => exec(`select key, value from app.org_settings where org_id = '${one[1]}'`)); const r = all.find((x) => x.key === one[2]); return r ? [{ value: r.value }] : []; }
+  if (!READ_ONLY(q) && warm) { await slot(false, true); try { return await exec1(q); } finally { free(true); } }   // 后台预取的函数读：不作废前台刚取回来的
   if (!READ_ONLY(q)) { gen += 1; fresh.clear(); await slot(true); try { return await exec1(q); } finally { free(); gen += 1; fresh.clear(); } }
   const k = `${viewAsUid()}|${q}`; const now = Date.now();
   const f = fresh.get(k); if (f && now - f.at < (q.includes('app.org_settings') ? 5000 : 1500)) return f.data;
-  if (flying.has(k)) return flying.get(k);
+  if (flying.has(k) && (warm || !flying.get(k).warm)) return flying.get(k);
   const g0 = gen;
-  const p = (async () => { await slot(false); try { const d = await exec1(q); if (g0 === gen) { fresh.set(k, { at: Date.now(), data: d }); if (fresh.size > 400) fresh.delete(fresh.keys().next().value); } return d; } finally { free(); flying.delete(k); } })();
-  flying.set(k, p);
+  const p = (async () => { await slot(false, warm); try { const d = await exec1(q); if (g0 === gen) { fresh.set(k, { at: Date.now(), data: d }); if (fresh.size > 400) fresh.delete(fresh.keys().next().value); } return d; } finally { free(warm); if (flying.get(k) === p) flying.delete(k); } })();
+  p.warm = warm; flying.set(k, p);
   return p;
 }
 async function exec1(q) {
@@ -90,6 +96,7 @@ async function exec1(q) {
   return data || [];
 }
 
+const BOOT = 'la9s.boot';
 export async function openServer() {
   const { data } = await sbc().auth.getSession();
   if (!data?.session) { const e = new Error('请先登录'); e.needLogin = true; throw e; }
@@ -97,15 +104,28 @@ export async function openServer() {
   let lastUid = data?.session?.user?.id || '';
   await Promise.race([openDisk(`${lastUid}|${viewAsUid()}`), new Promise((r) => setTimeout(r, 400))]);   // 本机存的数先读回来（最多等 0.4 秒，读不到照常开）
   sbc().auth.onAuthStateChange((ev, se) => { const u = se?.user?.id || ''; if (u !== lastUid) { lastUid = u; setDiskScope(`${u}|${viewAsUid()}`); clearDataCache(); } if (ev === 'SIGNED_OUT') toLogin(); });   // 别的标签页退出 / 续不上：这边也回登录页
-  const rows = await exec('select org_id, roles, active from app.members where user_id = auth.uid()');
-  if (!rows.length) { const e = new Error('这个账号还没有加入公司，请联系中方'); e.noMember = true; throw e; }
-  const me = data.session.user;
-  // 0116：工号账号还要问一句「要不要先改密码」。停用 / 锁住的账号 members.active = false，上面那句就已经查不到自己了
-  let staff = null; try { staff = (await exec('select app.staff_me() as m'))[0]?.m || null; } catch { /* 老库没有这个函数 */ }
-  exec('select app.staff_seen()').catch(() => {});   // 0120：记一下「上次登录」，不等它
-  if (rows.every((r) => r.active === false)) { const e = new Error('这个账号已经停用，请联系中方'); e.noMember = true; throw e; }
-  return { uid: me.id, org: rows[0].org_id, roles: [...new Set(rows.filter((r) => r.active !== false).flatMap((r) => r.roles || []))], email: me.email, persistent: true,
-    staff, mustChange: !!staff?.must_change };
+  const me = data.session.user; const bk = `${me.id}|${viewAsUid()}`;
+  const ask = async () => {
+    // 0116：工号账号还要问一句「要不要先改密码」。停用 / 锁住的账号 members.active = false，第一句就已经查不到自己了
+    const [rows, staff] = await Promise.all([exec('select org_id, roles, active from app.members where user_id = auth.uid()'),
+      exec('select app.staff_me() as m').then((r) => r[0]?.m || null, () => null)]);   // 老库没有这个函数
+    if (!rows.length) { const e = new Error('这个账号还没有加入公司，请联系中方'); e.noMember = true; throw e; }
+    if (rows.every((r) => r.active === false)) { const e = new Error('这个账号已经停用，请联系中方'); e.noMember = true; throw e; }
+    const out = { uid: me.id, org: rows[0].org_id, roles: [...new Set(rows.filter((r) => r.active !== false).flatMap((r) => r.roles || []))], email: me.email, persistent: true, staff, mustChange: !!staff?.must_change };
+    try { if (out.mustChange || !out.org) localStorage.removeItem(BOOT); else localStorage.setItem(BOOT, JSON.stringify({ k: bk, t: Date.now(), out })); } catch { /* 存不了就每次问 */ }
+    return out;
+  };
+  const seen = () => { exec('select app.staff_seen()').catch(() => {}); };   // 0120：记一下「上次登录」，不等它
+  // 12-22：上次这个人登录过、本机记着他是谁 → 马上开门（页面先显示上次的数），后台再问服务器；岗位变了 / 被停用了立刻换过来。
+  // 能看什么一直是服务器说了算，这里只省掉开门前那一秒多的等待。
+  let was = null; try { const b = JSON.parse(localStorage.getItem(BOOT) || 'null'); if (b?.k === bk && Date.now() - b.t < 3 * 864e5) was = b.out; } catch { /* 没有就照旧等 */ }
+  if (was) {
+    const sig = (x) => JSON.stringify([x.org, [...x.roles].sort(), x.mustChange, x.staff?.active]);
+    ask().then((now) => { if (!now.staff && was.staff) return; if (sig(now) !== sig(was)) { clearDataCache(); setTimeout(() => location.reload(), 300); } else seen(); },
+      (e) => { if (e.noMember) { try { localStorage.removeItem(BOOT); } catch { /* */ } clearDataCache(); setTimeout(() => location.reload(), 300); } });   // 网络不通：先用着，每句查询自己会报
+    return was;
+  }
+  const out = await ask(); seen(); return out;
 }
 export async function changePassword(oldPw, newPw) {
   await exec('select app.staff_change_password($1,$2)', [oldPw, newPw]);

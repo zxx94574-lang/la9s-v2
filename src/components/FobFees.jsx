@@ -82,13 +82,24 @@ export function FobMoneyCard({ f }) {
           { key: 'proof', label: '凭证', w: 60, value: (r) => (r.has_proof ? '有' : ''), render: (r) => (r.has_proof ? <LazyThumb has load={async () => (await q(`select proof from app.fob_fees where id = $1`, [r.id]))[0]?.proof} /> : <Pill tone="red">没有</Pill>) },
           { key: 'note', label: '备注', w: 160 },
         ]} rowActions={admin ? [{ label: '作废', danger: true, when: (r) => r.status === 'active', run: (rs) => setOpen({ void: rs }) }] : undefined} /></>}
-      {feePays.length > 0 && <div className="small muted" style={{ marginTop: 8 }}>运费收款：{feePays.map((y) => `${dDate(y.on_date)} ${money(y.amount, 'XOF')}（${y.account || '—'}）`).join('　')}</div>}
+      {feePays.length > 0 && <div className="small muted" style={{ marginTop: 8 }}>运费收款：{feePays.map((y) => <span key={y.id} className="nw" style={{ marginRight: 14 }}>{dDate(y.on_date)} {money(y.amount, 'XOF')}（{y.account || '—'}）{admin && <button type="button" className="linkbtn small" onClick={() => setOpen({ voidPay: { id: y.id, amount: y.amount, cur: 'XOF', fee: true } })}>作废</button>}</span>)}</div>}
       {open === 'fee' && <FeeModal f={f} holders={holders} onClose={() => setOpen(null)} />}
       {open === 'pay' && <FobReceiptModal customerId={f.customer_id} customerName={f.customer_name} only={f} onClose={() => setOpen(null)} />}
       {open === 'stmt' && <Modal wide title={`${f.customer_name} · FOB 对账单`} onClose={() => setOpen(null)}><FobStatement customerId={f.customer_id} /></Modal>}
+      {open?.voidPay && <VoidFobPay y={open.voidPay} onClose={() => setOpen(null)} />}
       {open?.void && <VoidFee rows={open.void} onClose={() => setOpen(null)} />}
     </div>
   );
+}
+
+// 0177：FOB 收款 / 收运费记错了 → 作废（流水一起撤）
+export function VoidFobPay({ y, onClose }) {
+  const { role, toast, refresh } = useApp(); const [why, setWhy] = useState('');
+  const go = async () => { try { await call(role, y.fee ? `select app.fob_fee_pay_void($1,$2)` : `select app.fob_payment_void($1,$2)`, [y.id, why]); toast('已作废，流水和已收都撤回了'); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  return <Modal risk="red" title={`作废这笔收款 · ${money(y.amount, y.cur)} ${y.cur}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><button type="button" className="btn primary" disabled={!why.trim()} onClick={go}>作废</button></>}>
+    <div className="stack"><div className="small">账户余额减掉这笔，这张 FOB 单的已收也跟着减。记错金额的：先作废，再重新记一笔对的。</div>
+      <div className="field req"><label>为什么作废</label><input className="in" autoFocus value={why} onChange={(e) => setWhy(e.target.value)} placeholder="例：记重了 / 金额打错" /></div></div>
+  </Modal>;
 }
 
 function VoidFee({ rows, onClose }) {
@@ -184,7 +195,7 @@ export function FobStatement({ customerId }) {
   const { data } = useData(async () => {
     const [rows, m, pays, [cu]] = await Promise.all([call(role, `select * from app.fob_statement($1,$2)`, [org, customerId]), call(role, `select * from app.fob_money($1) where customer_id = $2`, [org, customerId]),
       // 已付款逐笔（Frank 12-16）：货款 / 运费分开，按日期
-      q(`select 'goods' as what, p.on_date, p.amount, f.currency, f.fob_no from app.fob_payments p join app.fob_projects f on f.id = p.project_id where f.customer_id = $1
+      q(`select 'goods' as what, p.on_date, p.amount, f.currency, f.fob_no from app.fob_payments p join app.fob_projects f on f.id = p.project_id where p.voided_at is null and f.customer_id = $1
          union all select 'fee', x.on_date, x.amount, 'XOF', f.fob_no from app.fob_fee_pays x join app.fob_projects f on f.id = x.project_id where f.customer_id = $1 and x.status = 'active'
          order by 2, 1`, [customerId]).catch(() => []),
       q(`select name, code from app.customers where id = $1`, [customerId])]);

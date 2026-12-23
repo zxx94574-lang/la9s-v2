@@ -147,7 +147,7 @@ select r.*, coalesce((select jsonb_agg(jsonb_build_object('id', rl.id, 'deal_lin
     'model', coalesce(p.model, l.req_model), 'category', c.name, 'code', p.code) order by l.seq)
   from app.return_lines rl join app.deal_lines l on l.id = rl.deal_line_id
   left join app.products p on p.id = l.product_id left join app.categories c on c.id = p.category_id
-  where rl.return_id = r.id), '[]') as lines
+  where rl.return_id = r.id), '[]') as lines, (select m.amount from app.cash_moves m where m.id = r.refund_move_id) as refund_amount
 from app.returns r where r.deal_id = $1 order by r.requested_at`;
 
 export const dealReceipts = `
@@ -456,8 +456,8 @@ export const fobList = `select * from app.v_fob where org_id = $1 order by (stat
 // 12-15 Frank：FOB 一单三个日子（接单 / 交付 / 结清）+ 各段天数，都从操作记录里取
 export const fobMilestones = `
 select p.id,
-  (select min(fp.on_date) from app.fob_payments fp where fp.project_id = p.id and fp.kind = 'deposit') as dep_on,
-  (select max(fp.on_date) from app.fob_payments fp where fp.project_id = p.id) as paid_last,
+  (select min(fp.on_date) from app.fob_payments fp where fp.project_id = p.id and fp.voided_at is null and fp.kind = 'deposit') as dep_on,
+  (select max(fp.on_date) from app.fob_payments fp where fp.project_id = p.id and fp.voided_at is null) as paid_last,
   (select min(e.at) from app.fob_events e where e.project_id = p.id and e.action = 'purchasing') as purch_at,
   (select min(e.at) from app.fob_events e where e.project_id = p.id and e.action = 'in_transit') as transit_at,
   (select min(coalesce((e.detail->>'on')::date::timestamptz, e.at)) from app.fob_events e where e.project_id = p.id and e.action in ('port', 'arrived')) as arrive_at,

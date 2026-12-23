@@ -187,7 +187,7 @@ export const EVENT_LABELS = {
   quote_created: '创建报价', quote_edited: '修改报价', price_set: '中方改价', hotline_confirmed: '确认客户',
   picking_started: '下推找货单（预占库存）', pick_submitted: '初拣完成', pick_reviewed: '主管复检打包',
   sales_order_created: '生成销售订单', lines_added: '出库前追加货', customer_confirmed: '客户确认',
-  shipped: '出库', cancelled: '作废（取消）', return_requested: '发起退货', return_approved: '中方确认退货', receipt_voided: '撤销收款', return_reconciled: '退货对账完成',
+  shipped: '出库', cancelled: '作废（取消）', return_requested: '发起退货', return_approved: '中方确认退货', receipt_voided: '撤销收款', return_reconciled: '退货对账完成', return_settled: '退货多付的钱已处理', return_given_back: '没认的货已还客户', return_undone: '撤回退货确认', return_exception: '退货确认（有说明）', return_rejected: '退货不认',
   qty_changed: '解锁改数量', prepayment_applied: '预付自动抵扣', shipment_voided: '发货失败 · 撤销出库',
   step_reverted: '撤回到上一步', restored: '恢复作废单', written_off: '抹零',
   staged: '货已放到暂存位置', marked_urgent: '中方标为紧急', unmarked_urgent: '取消紧急', bad_debt_written_off: '坏账核销', receipt_reallocated: '改冲账',

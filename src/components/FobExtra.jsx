@@ -69,7 +69,7 @@ export function FobPlanCard({ f }) {
   const { data } = useData(async () => {
     const [plans, [paid]] = await Promise.all([
       q(`select id, what, due_on, amount, note, status from app.fob_pay_plan where project_id = $1 and status = 'active' order by what, due_on, created_at`, [f.id]).catch(() => null),
-      q(`select coalesce((select sum(amount) from app.fob_payments where project_id = $1), 0) as goods, coalesce((select sum(amount) from app.fob_fee_pays where project_id = $1 and status = 'active'), 0) as fee`, [f.id]).catch(() => [{}])]);
+      q(`select coalesce((select sum(amount) from app.fob_payments where project_id = $1 and voided_at is null), 0) as goods, coalesce((select sum(amount) from app.fob_fee_pays where project_id = $1 and status = 'active'), 0) as fee`, [f.id]).catch(() => [{}])]);
     return { plans, paid: paid || {} };
   }, [f.id]);
   const [x, setX] = useState({ what: 'goods', due_on: '', amount: '', note: '' }); const [vd, setVd] = useState(null); const [why, setWhy] = useState('');

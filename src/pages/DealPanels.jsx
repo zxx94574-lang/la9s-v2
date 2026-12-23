@@ -1,3 +1,4 @@
+import { ReturnSettle, ReturnGiveBack, ReturnUndo } from '../components/ReturnMoney.jsx';
 import { submitDecision } from '../lib/decision.js';
 import { hideQty } from '../lib/stockLevel.js';
 import { baseOf, regBase } from '../lib/optRegistry.js';
@@ -1294,7 +1295,7 @@ function ReturnRecon({ r, deal, act, role }) {
   const recNow = N(deal.shipped_amount) - N(deal.returned_amount);
   const recBefore = approved ? recNow + amt : recNow;
   const recAfter = recBefore - amt;
-  const balNow = N(deal.customer_balance);
+  const balNow = N(deal.customer_balance) - N(r.refund_amount);   // 0177：退过钱的，把退款那笔拿掉再看退货前后
   const balBefore = approved ? balNow + amt : balNow;
   const balAfter = balBefore - amt;
   const exportCsv = async () => {
@@ -1323,6 +1324,8 @@ function ReturnRecon({ r, deal, act, role }) {
         <span className="small muted">{exc && waiting ? '这张原则上不认：中方先定认不认，认了员工再跟客户对账' : '确认那一刻：客户账减掉退货金额，货进待检仓。没确认，这张单不关'}</span>
         <span className="grow" />
         {approved && <Pill tone="green">已确认 {r.decided_at ? dt(r.decided_at) : ''}</Pill>}
+        <ReturnUndo r={r} deal={deal} />
+        {waiting && r.undo_note && <Pill tone="amber">撤回过：{r.undo_note}</Pill>}
         {rejected && <Pill tone="gray">不认 {r.decided_at ? dt(r.decided_at) : ''}</Pill>}
         {waiting && (can(role, 'decide_return') ? <>
           <button type="button" className="btn sm" onClick={() => setDecide('reject')}>不认</button>
@@ -1374,7 +1377,8 @@ function ReturnRecon({ r, deal, act, role }) {
           <Pill tone={stepTone(true)}>① 已收货</Pill>
           {exc ? <><Pill tone={stepTone(approved, waiting)}>② 中方确认</Pill><Pill tone={stepTone(doneRecon, approved)}>③ 客户对清</Pill></>
             : <><Pill tone={stepTone(doneRecon, !rejected)}>② 客户对清</Pill><Pill tone={stepTone(approved, waiting && doneRecon)}>③ 中方确认</Pill></>}
-          <Pill tone={stepTone(approved && allInspected, approved)}>④ 检货</Pill>
+          {rejected ? r.back_need && <Pill tone={stepTone(!!r.back_at, true)}>④ 货还客户</Pill> : <Pill tone={stepTone(approved && allInspected, approved)}>④ 检货</Pill>}
+          {approved && N(r.credit_amount) > 0 && <Pill tone={stepTone(!!r.settle, true)}>⑤ 多付的钱</Pill>}
           {rejected && <Pill tone="gray">不认</Pill>}
         </div>
       </div>
@@ -1397,12 +1401,14 @@ function ReturnRecon({ r, deal, act, role }) {
         { key: 'qty_good', label: '检验：好货回原仓', w: 120 }, { key: 'qty_scrap', label: '检验：坏货报废', w: 110 },
         { key: 'inspect', label: '', w: 170, render: (x) => (approved && N(x.qty_good) + N(x.qty_scrap) < N(x.qty) && can(role, 'inspect_return') ? <InspectButtons x={x} act={act} /> : '') },
       ]} rows={r.lines} foot={(rows) => ({ code: '合计', qty: `${qty(rows.reduce((a, x) => a + N(x.qty), 0))} 件`, amt: `${money(amt, cur)} ${cur}` })} />
-      <div className="card-b"><AcctImpact fmt={(n) => `${money(n, cur)} ${cur}`} docLabel="本单应收（退货前 → 退货后）" doc={{ before: recBefore, after: recAfter }} ledger={{ before: balBefore, after: balAfter }} note={`退货 −${money(amt, cur)}`} ledgerNote={approved ? `退货 −${money(amt, cur)}` : rejected ? '不认，账不动' : '中方确认后才生效'} /></div>
+      <div className="card-b"><AcctImpact fmt={(n) => `${money(n, cur)} ${cur}`} docLabel="本单应收（退货前 → 退货后）" doc={r.old_sale ? null : { before: recBefore, after: recAfter }} ledger={{ before: balBefore, after: balAfter }} note={`退货 −${money(amt, cur)}`} ledgerNote={approved ? `退货 −${money(amt, cur)}` : rejected ? '不认，账不动' : '中方确认后才生效'} /></div>
       {exc ? <>{decideBlock('②')}{reconBlock('③')}</> : <>{reconBlock('②')}{decideBlock('③')}</>}
       {approved && <div className="card-b" style={{ borderTop: '1px solid var(--line-2)' }}>
         <b>④ 检货</b> {allInspected ? <Pill tone="green">好货已回仓、坏货已报废{doneRecon ? ' · 这张退货单结束' : ''}</Pill>
           : <span className="why">还有行没检 → 在上面表格最右边点「检验」填好货 / 坏货数量</span>}
       </div>}
+      <ReturnSettle r={r} deal={deal} />
+      <ReturnGiveBack r={r} />
     </div>
   );
 }

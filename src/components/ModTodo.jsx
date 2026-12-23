@@ -1,10 +1,10 @@
 // 592 (12-07 Frank，照 591 的规矩把老功能补齐)：跨岗位 / 跨板块的事，「我的待办」、对应页面顶上、侧栏红块 / 🔔 三处用同一个来源，做完三处一起消。
 // 这里是那个来源：一句查询数出每件事有几条（原来只在待办页里查），LINES 写明每件事归哪个侧栏入口、点了去哪一页、哪些岗位看得到。
 // 新加一种「数得出来的待办」：查询里加一个数 → LINES 加一行，三处自动都有。
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Pill } from './ui.jsx';
+import { useApp, useData, Pill, useNarrowScreen } from './ui.jsx';
 import { DealLink } from './Archives.jsx';
 import { hasAny, roleSet } from '../lib/domain.js';
 import { dt, dDate, today } from '../lib/format.js';
@@ -18,7 +18,8 @@ export const LINES = [
   { k: 'nc_inq', slot: 'nc_inq', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales', 'recycler', 'recycle_manager'], hub: 'orders', to: 'inquiry', sec: 'red', own: true, text: (n) => `${n} 张询单等批 / 有结果（新客户定档）` },
   { k: 'nc_ship', slot: 'nc_ship', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales', 'finance', 'picker'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 张新客户首次出货等批 / 有结果` },
   { k: 'debt_rel', slot: 'debt_rel', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'sales', 'finance'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 条放行申请 / 回复` },
-  { k: 'returns', slot: 'returns', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'finance'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张退货没走完（等对清 / 等中方确认 / 等检验）` },
+  { k: 'returns', slot: 'returns', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'finance'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张退货没走完（对清 / 确认 / 检货 / 多付的钱 / 还货）` },
+  { k: 'cash_gap', slot: 'cash', roles: ['admin', 'finance'], hub: 'receipts', to: 'cash', sec: 'red', own: true, text: (n) => `${n} 笔钱动了但没有流水（资金账户最上面，选个账户就补上）` },   // 0177
   { k: 'approvals', slot: 'approvals', roles: ['admin'], hub: 'orders', to: 'todo', sec: 'red', text: (n) => `${n} 张订单等中方批` },
   { k: 'guest_new', slot: 'guest', roles: ['hotline', 'manager', 'admin', 'sales_manager'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张游客询价还没跟进` },
   { k: 'cash', slot: 'cash', roles: ['admin'], hub: 'receipts', to: 'cash', sec: 'red', text: (n) => `资金账户 ${n} 笔要处理（认领到账 / 确认交款 / 批支出）` },
@@ -90,6 +91,7 @@ function load(org, role, tick) {
       one(`select count(*)::int as kd from app.v_kingdee_all where org_id = $1 and state = 'todo'`, org),
       one(`select count(*)::int as kd_recon from app.recon_marks where org_id = $1 and verdict like '金蝶要改%'`, org),
       one(`select count(*)::int as returns from app.v_open_returns where org_id = $1`, org),
+      !hasAny(role, ['admin', 'finance']) ? Promise.resolve({}) : call(role, `select count(*)::int as cash_gap from app.cash_gaps($1) g`, [org]).then((r) => r[0] || {}).catch(() => ({})),
       // 没了结的事只有中方 / 财务 / 销售这几类岗位查得到；别的岗位不发这句（服务器会拒）
       !hasAny(role, ['admin', 'finance']) ? Promise.resolve({}) : call(role, `select count(*)::int as open_items from app.ar_open_items($1) x where x.kind not like 'return%' and x.kind <> 'no_statement'`, [org]).then((r) => r[0] || {}).catch(() => ({})),
       one(`select value from app.org_settings where org_id = $1 and key = 'todo_route'`, org),
@@ -121,7 +123,7 @@ export function OpenReturns() {
   const { org, role, tick } = useApp();
   const { data } = useData(() => q(Q.openReturns, [org]), [org, tick]);
   if (!data?.length || !hasAny(role, ['admin', 'manager', 'sales_manager', 'hotline', 'finance'])) return null;
-  const P = { decide: ['退货等中方确认', 'amber'], inspect: ['退货待检验（好货 / 坏货）', 'amber'], reconcile: ['退货待和客户对账', 'blue'] };
+  const P = { decide: ['退货等中方确认', 'amber'], inspect: ['退货待检验（好货 / 坏货）', 'amber'], reconcile: ['退货待和客户对账', 'blue'], settle: ['客户多付了：抵货款还是退钱', 'amber'], giveback: ['没认，货要还给客户', 'amber'] };
   // 0113: 当天 = 收到退货那天 (原则上不认的 = 中方认的那天); 中方确认拖过一天也红
   const base = (r) => (r.exc ? r.decided_at : r.requested_at);
   return data.map((r) => (
@@ -146,6 +148,12 @@ export function ModLine({ l, go, here, tag }) {
     </div>);
 }
 
+// 12-22 手机：提醒收成一行（几件事 + 第一件是什么），点了才展开 —— 以前占掉小半个屏幕，清单被挤到下面
+export function XMod({ n, title, children }) {
+  const narrow = useNarrowScreen(); const [open, setOpen] = useState(false);
+  if (!narrow) return <div className="xmod">{children}</div>;
+  return <div className={`xmod xmod-m ${open ? 'open' : ''}`}><button type="button" className="xmod-h" onClick={() => setOpen(!open)} aria-expanded={open}><span className="pill red">{n} 件</span><span className="xmod-t">{title}</span><span className="muted">{open ? '⌃' : '⌄'}</span></button>{open && children}</div>;
+}
 // 页面顶上那一块：这个侧栏入口下面有事才出现（没事 .xmod:empty 自动不占地方）
 export function ModTodo({ hub, page, go }) {
   const { list } = useModTodo();
@@ -153,16 +161,16 @@ export function ModTodo({ hub, page, go }) {
   if (page === 'dashboard') {
     const n = list.reduce((a, l) => a + l.n, 0);
     if (!n) return null;
-    return <div className="xmod"><div className="row between todo-row" onClick={() => go('todo')}><div><span className="pill red">要你注意的</span> <b>{n} 件事等处理</b> <span className="small muted">{list.slice(0, 3).map((l) => l.label).join('；')}{list.length > 3 ? ' …' : ''}</span></div><span className="muted">›</span></div></div>;
+    return <div className="xmod xmod-dash"><div className="row between todo-row" onClick={() => go('todo')}><div><span className="pill red">待办</span> <b>{n} 件事等处理</b> <span className="small muted">{list.slice(0, 3).map((l) => l.label).join('；')}{list.length > 3 ? ' …' : ''}</span></div><span className="muted">›</span></div></div>;
   }
   const rows = list.filter((l) => l.hub === hub && !(page === 'decisions' && l.k === 'decide_n'));   // 审批页自己就是那张清单，不重复
   if (!rows.length) return null;
   return (
-    <div className="xmod">
+    <XMod n={rows.reduce((a, l) => a + (Number(l.n) || 1), 0)} title={rows.map((l) => l.label).join('；')}>
       {rows.map((l) => (l.k === 'returns' ? <OpenReturns key={l.k} /> : l.k === 'debt_rel' ? <DebtRelTodo key={l.k} go={go} />
         : l.k === 'nc_inq' ? <NewCustTodo key={l.k} kinds={['inq_push', 'inq_back']} /> : l.k === 'nc_ship' ? <NewCustTodo key={l.k} kinds={['ship_ask', 'ship_back']} />
         : <ModLine key={l.k} l={l} go={go} here={l.to === page && l.k !== 'open_items'} tag />))}
-    </div>);
+    </XMod>);
 }
 
 // App 里数侧栏红块 / 🔔 用（App 自己在 Provider 外面，用不了 useApp）

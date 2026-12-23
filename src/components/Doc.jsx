@@ -179,7 +179,7 @@ function ReturnSheet({ deal, ret }) {
   return (
     <div className="doc">
       <Head kind="return" name={deal.customer_name} date={dDate(ret.decided_at || ret.requested_at)} no={ret.rt_no} />
-      <div className="rs-sub">{t('原订单')} <b className="mono">{deal.so_no || deal.biz_no}</b>{ret.batch_no && <> · {t('批次')} {ret.batch_no}</>} · {t(ret.statusText)}</div>
+      <div className="rs-sub">{!ret.old_sale && <>{t('原订单')} <b className="mono">{deal.so_no || deal.biz_no}</b> · </>}{ret.batch_no && <> {t('批次')} {ret.batch_no} · </>}{t(ret.statusText)}</div>
       <table>
         <thead><tr><th style={C}>#</th><th>{t('编码')}</th><th>{t('种类')}</th><th>{t('型号')}</th><th style={C}>{t('退货数量')}</th><th style={R}>{t('单价')} {cur}</th><th style={R}>{t('金额')} {cur}</th></tr></thead>
         <tbody>{ret.lines.map((x, i) => (
@@ -189,10 +189,10 @@ function ReturnSheet({ deal, ret }) {
       </table>
       {/* 11-09 Frank 第 21 条: 图表化 —— 本单 应收 → 退货 → 新应收; 总账 退货前 → 退货后 (最终对的是总欠款) */}
       <div className="rs-charts">
-        <div className="rs-chart">
+        {!ret.old_sale && <div className="rs-chart">
           <div className="k">{t('本单')} {deal.so_no || deal.biz_no}</div>
           <Bars cur={cur} rows={[['退货前应收', ret.recBefore, 'g'], ['本次退货', -ret.amount, 'r'], ['退货后应收', ret.recAfter, 'b']]} />
-        </div>
+        </div>}
         <div className="rs-chart">
           <div className="k">{t('客户总账')}（{t('退货前')} → {t('退货后')}）</div>
           <Bars cur={cur} rows={[['退货前', ret.balBefore, 'g'], ['本次退货', -ret.amount, 'r'], ['退货后', ret.balAfter, 'b']]} words />

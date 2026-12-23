@@ -2,7 +2,7 @@
 // 科特迪瓦 = 仓库控货 (到货进 FOB 仓, 我们出库); 多哥等 = 物流控货 (货在物流手上, 放货 = 通知物流放).
 // 常规 30% 订金 70% 尾款; 放货由中方人工决定, 没收齐也能放, 但要写原因.
 import { FobPortSteps, FobTodo } from '../components/FobPort.jsx';
-import { FobMoneyCard, FobLogiCard } from '../components/FobFees.jsx';
+import { VoidFobPay, FobMoneyCard, FobLogiCard } from '../components/FobFees.jsx';
 import { FobLoansCard, FobOpeningDeals } from '../components/FobLoans.jsx';
 import { useDirectForm, DirectFields, rememberDirect, FobDirectCard } from '../components/FobDirect.jsx';
 import React, { useMemo, useState } from 'react';
@@ -322,9 +322,9 @@ function FobDetail({ id }) {
             { key: 'on', label: '日期', w: 100, value: (p) => dDate(p.on_date) },
             { key: 'kind', label: '类型', w: 70, value: (p) => ({ deposit: '订金', balance: '尾款', other: '其他' })[p.kind] },
             { key: 'method', label: '收到哪', w: 110, value: (p) => p.account || PAY_METHODS[p.method], render: (p) => (p.account || <span className="muted" title="0105 之前登记的，没进资金账户">{PAY_METHODS[p.method]}（没进账户）</span>) },
-            { key: 'amount', label: '金额', w: 110, align: 'right', value: (p) => (price ? N(p.amount) : null), render: (p) => (price ? money(p.amount, f.currency) : '—') },
+            { key: 'amount', label: '金额', w: 110, align: 'right', value: (p) => (price ? N(p.amount) : null), render: (p) => (!price ? '—' : p.voided_at ? <span title={`已作废：${p.void_reason}`}><s className="muted">{money(p.amount, f.currency)}</s> <Pill tone="gray">作废</Pill></span> : money(p.amount, f.currency)) },
             { key: 'proof', label: '凭证', w: 50, value: (p) => (p.proof ? '有' : ''), render: (p) => (p.proof ? <Thumb src={p.proof} size={26} /> : <Pill tone="red">没凭证</Pill>) },
-          ]} />}
+          ]} rowActions={role === 'admin' ? [{ label: '作废', danger: true, when: (p) => !p.voided_at, run: (rs) => setM({ voidPay: { id: rs[0].id, amount: rs[0].amount, cur: f.currency } }) }] : undefined} />}
         </div>
         <div className="card card-b"><h3 style={{ marginTop: 0 }}>操作记录</h3>
           <ul className="timeline">{events.map((e) => <li key={e.id}><b>{({ created: '申请', price: '定价', code: '挂编码', purchasing: '下采购', in_transit: '发货在途', arrived: '到货', received: '入 FOB 仓', eta: '改预计到货日期', port: '到港', pickup: '提货', kd_in: '金蝶入库', kd_check: '互检', payment: '收款', released: '放货', shipped: '出库', cancelled: '取消', to_local: '客户不要了 → 转本地', borrow: '从本地先拿', loan_return: '还回本地', return: '还回本地', arrival_fee: '到货运费（代垫）', fee: '加运费项', fee_payment: '收运费', fee_void: '运费项作废', logi: '物流 / 提货', ship_set: '改这批的价 / 入仓号', info: '改资料', doc: '传附件', doc_removed: '拿掉附件', plan: '加回款计划', plan_void: '回款计划作废' })[e.action] || e.action}{e.action === 'shipped' && e.detail?.partial ? '（分批）' : ''}</b>
@@ -340,6 +340,7 @@ function FobDetail({ id }) {
       {m === 'local' && <ToLocalFob f={f} lines={lines} onClose={() => setM(null)} act={act} />}
       {codeFor && <CodeFob line={codeFor} onClose={() => setCodeFor(null)} act={(msg, sql, p) => act(msg, sql, p).then(() => setCodeFor(null))} />}
       <FobDirectCard projectId={f.id} />
+      {m?.voidPay && <VoidFobPay y={m.voidPay} onClose={() => setM(null)} />}
       {m === 'pay' && <PayFob f={f} deposit={deposit} due={due} onClose={() => setM(null)} act={act} />}
     </>
   );
