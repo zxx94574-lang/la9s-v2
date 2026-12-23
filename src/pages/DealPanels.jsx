@@ -1,4 +1,5 @@
-import { TickPic } from '../components/PhotoPick.jsx';
+import { TickCard } from '../components/LineKit.jsx';
+import { fixJump } from '../lib/fixJump.js';
 import { ReturnSettle, ReturnGiveBack, ReturnUndo } from '../components/ReturnMoney.jsx';
 import { submitDecision } from '../lib/decision.js';
 import { hideQty } from '../lib/stockLevel.js';
@@ -21,7 +22,7 @@ import { DocActions, DocSheet, BalancePreview, FitDoc } from '../components/Doc.
 import { BlActions } from '../components/Bl.jsx';
 import { flagAnomaly } from '../components/IssueReport.jsx';
 import ReceiptForm, { VoidReceiptModal, ReceiptDone } from '../components/ReceiptForm.jsx';
-import { Modal, Shared, tierOpt, Pill, CopyButton, copyToClipboard, PhotoInput, Thumb, OptionNote, DatePicker, BigNum, useApp, useData, useHistory, UndoBar, Info, FRow , PhoneInput, phoneValid, Bang, lowTip, Choice, Assumed, MoneyIn, AcctImpact, useKeep, DateTimeIn } from '../components/ui.jsx';
+import { Modal, Shared, TierPill, tierOpt, Pill, CopyButton, copyToClipboard, PhotoInput, Thumb, OptionNote, DatePicker, BigNum, useApp, useData, useHistory, UndoBar, Info, FRow , PhoneInput, phoneValid, Bang, lowTip, Choice, Assumed, MoneyIn, AcctImpact, useKeep, DateTimeIn } from '../components/ui.jsx';
 import { ImpactFor } from '../components/Impact.jsx';
 import PickTicks, { AssignBar } from '../components/PickTicks.jsx';
 import { ContactPick, useContacts, rememberContact, contactRole } from '../components/Contacts.jsx';
@@ -49,7 +50,7 @@ function baseCols({ price, cur, extra = [] }) {
 }
 
 // ───────────────────────── ① 报价 ─────────────────────────
-export function QuotePanel({ deal, lines, catalog, categories, act, role }) {
+export function QuotePanel({ deal, lines, catalog, categories, act, role, editTick }) {
   const hq = hideQty(role);   // 12-04：不能看片数的岗位只看 有货 / 不够 / 没货
   const { toast } = useApp();
   const [edit, setEdit] = useState(null);
@@ -78,6 +79,7 @@ export function QuotePanel({ deal, lines, catalog, categories, act, role }) {
       unit_price: l.price_manual ? String(N(l.unit_price)) : '', req_price: l.requested_price != null ? String(N(l.requested_price)) : '' })));
     setPriceOk(false);
   };
+  React.useEffect(() => { if (editTick) startEdit(); }, [editTick]);   // eslint-disable-line react-hooks/exhaustive-deps -- 652：下面选了「客户要改数量」→ 直接打开改单
   const saveEdit = async () => {
     setErrs(true);
     const fin = finalizeLines(edit);
@@ -177,28 +179,46 @@ export function CustomerInfo({ deal }) {
     </div>);
 }
 
-export function ConfirmBlock({ deal, events, act, role, lines }) {
-  const { go: nav } = useApp();
-  const [split, setSplit] = useKeep(`cb.${deal.id}.${deal.status}`, 'split', false);
-  const [method, setMethod] = useKeep(`cb.${deal.id}.${deal.status}`, 'method', '');
-  const [when, setWhen] = useKeep(`cb.${deal.id}.${deal.status}`, 'when', '');          // today / tomorrow / date
-  const [date, setDate] = useKeep(`cb.${deal.id}.${deal.status}`, 'date', '');
-  const [note, setNote] = useKeep(`cb.${deal.id}.${deal.status}`, 'note', NOTE_OPTIONS.hotline[0]);
-  const [proof, setProof] = useKeep(`cb.${deal.id}.${deal.status}`, 'proof', '');
-  const [errs, setErrs] = useState(false);
+// 652：客户信息收成一行一行的小条（电话能直接打 / 复制），不再占左边一整栏
+export function CustomerLine({ deal }) {
+  const { role } = useApp(); const phone = deal.customer_phone || ''; const due = Number(deal.customer_balance);
+  const tel = (p) => <span className="tel"><a href={telHref(p)}>📞 {fmtPhone(p)}</a><CopyButton text={fmtPhone(p)} what="电话" /></span>;
+  const contacts = (Array.isArray(deal.customer_contacts) ? deal.customer_contacts : []).filter((c) => c?.phone && String(c.phone).replace(/\D/g, '') !== String(phone).replace(/\D/g, '')).slice(0, 2);
+  return (
+    <div className="cline">
+      <span className="cline-n"><CustLink id={deal.customer_id} name={deal.customer_name} /> <TierPill tier={deal.tier} short empty="" /></span>
+      {phone ? tel(phone) : <span className="red-t2">没填电话：去客户档案补</span>}
+      {phone && !phoneValid(phone) && <span className="pill red">电话位数不对</span>}
+      {deal.customer_contact && <span><small>收货</small>{deal.customer_contact}</span>}
+      {contacts.map((c) => <span key={c.phone}><small>{c.name || '联系人'}</small>{tel(c.phone)}</span>)}
+      {deal.owner_name && <span><small>销售员</small>{deal.owner_name}{deal.owner_phone && <> {tel(deal.owner_phone)}</>}</span>}
+      {seesPrice(role) && due > 0 && <span className="red-t2"><small>欠款</small><b>{money(due)} XOF</b></span>}
+    </div>);
+}
+
+// 652（12-23 Frank：左边有数据、右边很空，选项太多、字太小）：
+//   · 确认方式去掉 —— 有截图就是 WhatsApp，没有就不写，不再多选一次；什么时候要默认今天，要改才点「改天」
+//   · 客户怎么说 = 唯一要选的；选了什么，主按钮就是做什么（改数量 → 去改；不要 → 作废；明天再说 → 记下）
+//   · 被欠款拦住时，主按钮直接变成「申请放行」，不让人点了才报错
+export function ConfirmBlock({ deal, events, act, role, lines, gate, onEditQuote, onCancel }) {
+  const { go: nav, toast } = useApp();
+  const K = `cb.${deal.id}.${deal.status}`;
+  const [split, setSplit] = useKeep(K, 'split', false);
+  const [when, setWhen] = useKeep(K, 'when2', 'today');          // today / tomorrow / date
+  const [date, setDate] = useKeep(K, 'date', '');
+  const [note, setNote] = useKeep(K, 'note', NOTE_OPTIONS.hotline[0]);
+  const [proof, setProof] = useKeep(K, 'proof', '');
+  const [chg, setChg] = useState(false);
   const e = evOf(events, 'hotline_confirmed');
-  const phone = deal.customer_phone || '';
-  const info = <CustomerInfo deal={deal} />;
   if (deal.status !== 'quoted') {
     const canPush = deal.status === 'hotline_ok' && can(role, 'start_picking');
     return (
       <div className="card">
         <div className="card-h"><h2>客户确认记录</h2><Who e={e} /></div>
         <div className="card-b kv">
-          <div><div className="k">确认方式</div><div className="v">{CONFIRM_METHODS[deal.hotline_method] || '（未记录）'}</div></div>
-          <div><div className="k">客户什么时候要</div><div className="v">{deal.want_on ? dDate(deal.want_on) : '—'}</div></div>
-          <div><div className="k">备注</div><div className="v" style={{ fontSize: 15 }}>{e?.detail?.note || '—'}</div></div>
-          <div><div className="k">截图（可选）</div><div className="v">{deal.hotline_proof ? <Thumb src={deal.hotline_proof} size={56} label="确认截图" /> : <span className="muted small">未传</span>}</div></div>
+          <div><div className="k">客户怎么说</div><div className="v" style={{ fontSize: 15 }}>{e?.detail?.note || '—'}{deal.hotline_method && <span className="muted small"> · {CONFIRM_METHODS[deal.hotline_method] || deal.hotline_method}</span>}</div></div>
+          <div><div className="k">什么时候要</div><div className="v">{deal.want_on ? dDate(deal.want_on) : '—'}</div></div>
+          <div><div className="k">截图</div><div className="v">{deal.hotline_proof ? <Thumb src={deal.hotline_proof} size={56} label="确认截图" /> : <span className="muted small">没传</span>}</div></div>
         </div>
         {deal.status === 'hotline_ok' && (
           <div className="actionbar"><span className="hint">客户已确认，还没下推找货。{deal.want_on ? `客户要货日期 ${dDate(deal.want_on)}，到那天待办会自动前移。` : ''}</span>
@@ -208,43 +228,44 @@ export function ConfirmBlock({ deal, events, act, role, lines }) {
       </div>
     );
   }
-  if (deal.status === 'quoted' && deal.tier_pending) return <TierGate deal={deal} info={info} act={act} role={role} />;
-  if (deal.approval === 'pending') return <div className="card"><div className="card-h"><h2>联系客户确认</h2></div><div className="card-b two">{info}<div className="panel"><span className="why">等中方审批（上面黄条），批了才能确认、下推找货</span></div></div></div>;
-  const wantOn = when === 'today' ? today() : when === 'tomorrow' ? ymd(new Date(Date.now() + 864e5)) : when === 'date' ? date : null;
+  if (deal.status === 'quoted' && deal.tier_pending) return <TierGate deal={deal} info={<CustomerInfo deal={deal} />} act={act} role={role} />;
+  if (deal.approval === 'pending') return <div className="card"><div className="card-h"><h2>联系客户确认</h2></div><div className="card-b stack"><CustomerLine deal={deal} /><span className="why">等中方审批（上面黄条），批了才能确认、下推找货</span></div></div>;
+  const later = when !== 'today';
+  const wantOn = when === 'today' ? today() : when === 'tomorrow' ? ymd(new Date(Date.now() + 864e5)) : date;
+  // 客户怎么说 → 接下来做什么（⚙ 里自己加的说法，认得出「改数量 / 不要 / 明天再」就跟着变，认不出按「确认了」走）
+  const say = /改数量|改价|换型号/.test(note) ? 'edit' : /不要|只问价|不买/.test(note) ? 'drop' : /明天再|再联系|再确认|考虑/.test(note) ? 'wait' : 'ok';
+  const held = !!gate?.held && gate.mode === 'block' && !gate.released; const pend = gate?.req?.status === 'pending';
+  const busy = () => act(`已记下：${deal.customer_name} 这张单稍后再联系（30 分钟后提醒）`, `select app.hotline_busy($1,$2)`, [deal.id, note || null]).then(() => nav('todo'), () => {});
   const go = async () => {
-    setErrs(true);
-    if (!method || !when || (when === 'date' && !date)) return;
-    const push = when === 'today';
-    await act(push ? '已确认并下推找货，库存已预占' : '已确认，到客户要货那天待办会前移', `select app.quote_confirm($1,$2,$3,$4,$5,$6)`, [deal.id, note || null, method, proof || null, wantOn, push]).then(() => { if (!push) nav('todo'); }, () => {});   // 235: 改天要的先放一放 → 回待办
+    if (say === 'edit') return can(role, 'quote') ? onEditQuote?.() : toast('你的岗位不能改报价，叫建单的人改', 'err');
+    if (say === 'drop') return can(role, 'cancel') ? onCancel?.() : toast('你的岗位不能作废，叫主管来', 'err');
+    if (say === 'wait') return busy();
+    if (held) return fixJump('debt');
+    if (when === 'date' && !date) return toast('还差：选客户要货的日期', 'err');
+    const push = !later;
+    await act(push ? '已确认并下推找货，库存已预占' : '已确认，到客户要货那天待办会前移', `select app.quote_confirm($1,$2,$3,$4,$5,$6)`, [deal.id, note || null, proof ? 'whatsapp' : null, proof || null, wantOn, push]).then(() => { if (!push) nav('todo'); }, () => {});   // 235: 改天要的先放一放 → 回待办
   };
+  const L = (lines || []).filter((l) => l.product_id); const sh = L.filter((l) => N(l.qty_req) > N(l.qty_available));   // 525: 可售不够 → 确认前提醒热线跟客户说清楚只能先给多少
+  const btn = { edit: '去改数量 →', drop: '作废这张单…', wait: '记下，稍后再联系', ok: held ? (pend ? '已申请放行，等中方批' : role === 'admin' ? '欠款拦住了 → 放行这张单' : '欠款拦住了 → 申请放行') : later ? '确认，到那天再找货 →' : '确认 → 下推找货' }[say];
   return (
-    <div className="card">
-      <div className="card-h"><h2>联系客户确认 <Info>报价单在上面，核对好了再打。今天要 → 确认的同时预占库存、下推找货；明天 / 改天 → 先记下，到那天待办自动前移，再点「下推找货」。客户不要了 → 上面「作废订单」。这里截图不强制，真正要凭证的是「客户最终确认」。</Info></h2>
+    <div className="card cfm">
+      <div className="card-h"><h2>联系客户确认 <Info>先把上面的报价发给客户，再打电话 / 发 WhatsApp。今天要 → 确认的同时预占库存、下推找货；改天 → 先记下，到那天待办自动前移。截图可以不传，真正要凭证的是「客户最终确认」。</Info></h2>
         {deal.hotline_busy_at && <span className="small muted">上次 {dt(deal.hotline_busy_at)} 记过「客户忙」{deal.hotline_busy_note ? `：${deal.hotline_busy_note}` : ''}</span>}</div>
-      <div className="card-b two">
-        {info}
-        {can(role, 'hotline_confirm') ? (
-          <div className="panel">
-            <div className="fgrid">
-              <FRow label="确认方式" req><OptChoice optKey="confirm_methods" title="确认方式" value={method} onChange={(k) => setMethod(k)} options={Object.entries(CONFIRM_METHODS)} err={errs && !method} /></FRow>
-              <FRow label="什么时候要" req><Choice value={when} onChange={(k) => setWhen(k)} options={[['today', '今天要'], ['tomorrow', '明天要'], ['date', '改天']]} err={errs && !when} />
-                {when === 'date' && <DatePicker value={date || null} onChange={setDate} label={date ? '' : '选日期'} />}</FRow>
-              <FRow label="结果"><OptNote optKey="note_hotline" title="确认结果" options={NOTE_OPTIONS.hotline} value={note} onChange={setNote} /></FRow>
-              <FRow label="截图"><PhotoInput value={proof} onChange={setProof} label="WhatsApp 截图（可选）" /></FRow>
-            </div>
-            {(() => {   // 525: 可售不够 → 确认前提醒热线跟客户说清楚只能先给多少 (以前确认 200、系统只预占 100, 到销售单才看出来)
-              const sh = (lines || []).filter((l) => l.product_id && N(l.qty_req) > N(l.qty_available));
-              if (!sh.length) return null;
-              const want = (lines || []).filter((l) => l.product_id).reduce((a, l) => a + N(l.qty_req), 0);
-              const can2 = (lines || []).filter((l) => l.product_id).reduce((a, l) => a + Math.min(N(l.qty_req), Math.max(0, N(l.qty_available))), 0);
-              return <div className="banner warn small" style={{ margin: '8px 0' }}>⚠ 现在可售不够：客户要 <b>{qty(want)}</b> 片，确认后只能先预占 <b>{qty(can2)}</b> 片（{sh.slice(0, 4).map((l) => `${l.model} 缺 ${qty(N(l.qty_req) - Math.max(0, N(l.qty_available)))}`).join('、')}{sh.length > 4 ? '…' : ''}）。先跟客户说清楚只能先给多少；缺的会自动记进「未满足需求」，到货再问他。</div>;
-            })()}
-            <div className="actbar">
-              <button type="button" className="btn" title="客户现在忙、没法确认：单子留在这一步、进待办，提醒照旧" onClick={() => act(`已记下：${deal.customer_name} 这张单稍后再联系（30 分钟后提醒）`, `select app.hotline_busy($1,$2)`, [deal.id, note || null]).then(() => nav('todo'), () => {})}>客户现在忙，稍后再联系</button>
-              <button type="button" className="btn primary lg" onClick={go}>{when === 'today' ? '确认 → 下推找货' : '确认 →'}</button>
-            </div>
+      <div className="card-b stack">
+        <CustomerLine deal={deal} />
+        {can(role, 'hotline_confirm') ? (<>
+          <div className="cfm-g">
+            <div className="cfm-q"><b>客户怎么说？</b><OptNote optKey="note_hotline" title="确认结果" options={NOTE_OPTIONS.hotline} value={note} onChange={setNote} /></div>
+            {say === 'ok' && <div className="cfm-r">
+              <div className="cfm-i"><b>什么时候要</b>{!later && !chg ? <span className="cfm-v">今天 <button type="button" className="linkbtn" onClick={() => setChg(true)}>改天 ›</button></span>
+                : <span className="row" style={{ gap: 8 }}><Choice value={when} onChange={(k) => { setWhen(k); if (k === 'today') setChg(false); }} options={[['today', '今天'], ['tomorrow', '明天'], ['date', '选日期']]} />{when === 'date' && <DatePicker value={date || null} onChange={setDate} label={date ? '' : '选日期'} />}</span>}</div>
+              <div className="cfm-i"><b>客户回复的截图 <small>可不传</small></b><PhotoInput value={proof} onChange={setProof} label="WhatsApp 截图" /></div>
+            </div>}
           </div>
-        ) : <div className="panel"><Blocked action="hotline_confirm" /></div>}
+          {say === 'ok' && sh.length > 0 && <div className="banner warn small" style={{ margin: 0 }}>⚠ 货不够：客户要 <b>{qty(L.reduce((a, l) => a + N(l.qty_req), 0))}</b> 片，只能先给 <b>{qty(L.reduce((a, l) => a + Math.min(N(l.qty_req), Math.max(0, N(l.qty_available))), 0))}</b> 片（{sh.slice(0, 4).map((l) => `${l.model} 缺 ${qty(N(l.qty_req) - Math.max(0, N(l.qty_available)))}`).join('、')}{sh.length > 4 ? '…' : ''}）。先跟客户说清楚。</div>}
+          <div className="cfm-f">{say !== 'wait' && <button type="button" className="btn lg" title="客户现在忙：单子留在这一步、进待办，提醒照旧" onClick={busy}>客户在忙，稍后再联系</button>}
+            <button type="button" className={`btn primary lg ${say === 'ok' && held ? 'warnish' : ''}`} onClick={go}>{btn}</button></div>
+        </>) : <Blocked action="hotline_confirm" />}
       </div>
     </div>
   );
@@ -467,29 +488,17 @@ export function ReviewPanel({ deal, lines, employees, events, act, role }) {
           {/* 399 (Frank 11-18): 复检和找货同一套手机操作 —— 整行就是按钮, 点一下 = 数过了、数量对; 不对就按 − / ＋ 改成实点数; 必抽检的行单独标红, 不选抽检结果勾不上 */}
           <div className="ticks-top"><div className="ticks-prog"><i style={{ width: `${real.length ? (real.filter((l) => get(l).seen).length / real.length) * 100 : 0}%` }} /></div>
             <b>已核 {real.filter((l) => get(l).seen).length} / {real.length} 行</b><span className="grow" />
-            <Info>点整行 = 这一行数过了、数量对（变绿），再点一下取消。数量不对就按 − / ＋ 改成你实际数到的数（可以比该有的多），下面会出现怎么处理。红色「必抽检」的行要先选抽检结果才勾得上。</Info></div>
-          {[...real].sort((x, y) => (!!get(x).seen - !!get(y).seen) || (must.has(y.id) - must.has(x.id)) || String(x.bin || '~').localeCompare(String(y.bin || '~'), 'zh-CN', { numeric: true })).map((l) => { const a = get(l); const dq = diffOf(l); const mu = must.has(l.id); const sg = suggest.has(l.id); const bad = a.check && a.check !== 'ok';
+            <Info>点整张卡（或右边的圈）= 这一行数过了、数量对（变绿），再点一下取消。数量不对就按 − / ＋ 改成你实际数到的数（可以比该有的多），下面会出现怎么处理。红色「必抽检」的行要先选抽检结果才勾得上。</Info></div>
+          <div className="tk-grid">{[...real].sort((x, y) => (!!get(x).seen - !!get(y).seen) || (must.has(y.id) - must.has(x.id)) || String(x.bin || '~').localeCompare(String(y.bin || '~'), 'zh-CN', { numeric: true })).map((l) => { const a = get(l); const dq = diffOf(l); const mu = must.has(l.id); const sg = suggest.has(l.id); const bad = a.check && a.check !== 'ok';
             const tap = () => { if (a.seen) return set(l, { seen: false }, '取消已核'); if (a.qty === '') return toast(`${l.model} 实点数没填`, 'err'); if (mu && N(a.qty) > 0 && !a.check) return toast(`${l.model} 必须抽检（${must.get(l.id)}）：抽 2–3 盒，先选抽检结果`, 'err'); if (navigator.vibrate) navigator.vibrate(15); set(l, { seen: true }, '已核'); };
             const step = (d) => set(l, { qty: String(Math.max(0, N(a.qty) + d)), act: '', fphoto: '', reason: '', seen: false }, '改实点数');
             return (
-              <div key={l.id} className={`tick-row ${a.seen ? 'done' : ''} ${dq !== 0 ? 'short' : ''} ${mu && !a.seen ? 'must' : ''}`}>
-                <button type="button" className="tick-main" onClick={tap} aria-pressed={!!a.seen}>
-                  <span className="tick-box">{a.seen ? '✓' : ''}</span>
-                  <TickPic l={l} /><span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub">{l.category} · {l.code} · 该有 {qty(l.qty_supply)} 片{dq !== 0 ? ` · ${dq > 0 ? '多' : '少'} ${qty(Math.abs(dq))}` : ''}</span></span>
-                  <span className="tick-bin">{l.warehouse}<b>{l.bins || l.bin || '—'}</b></span>
-                </button>
-                <span className="tick-qty">
-                  <button type="button" className="step" disabled={N(a.qty) <= 0} onClick={() => step(-1)} aria-label="少一片">−</button>
-                  <button type="button" className="num" title="点这里直接输入实点数" onClick={() => setNumFor(l)}>{qty(a.qty)}<small>/ {qty(l.qty_supply)}</small></button>
-                  <button type="button" className="step" onClick={() => step(1)} aria-label="多一片">＋</button>
-                </span>
-                {String(l.bins || '').includes(' · ') && <BinChoose l={l} />}
-                {(mu || sg || a.check) && <div className="tick-why">
+              <TickCard key={l.id} l={l} on={!!a.seen} short={dq !== 0} must={mu} onTap={tap} qtyNow={a.qty} of={l.qty_supply} onStep={step} onNum={() => setNumFor(l)} canBin note={dq !== 0 ? `${dq > 0 ? '多' : '少'} ${qty(Math.abs(dq))} 片` : ''}
+                why={(String(l.bins || '').includes(' · ') || mu || sg || a.check) && <>{String(l.bins || '').includes(' · ') && <BinChoose l={l} />}{(mu || sg || a.check) && <>
                   <span className={`pill ${mu ? 'red' : 'amber'}`}>{mu ? `必抽检 · ${must.get(l.id)}` : sg ? `建议抽检 · ${suggest.get(l.id)}` : '抽检'}</span>
                   {Object.entries(CHECK_RESULTS).map(([k, n]) => <button type="button" key={k} className={`chip ${a.check === k ? 'on' : ''} ${errs && mu && !a.check ? 'err' : ''}`} onClick={() => set(l, { check: a.check === k ? '' : k, seen: false }, '抽检')}>{n}</button>)}
                   {bad && <input className={`in ${errs && !a.note && dq === 0 ? 'err-in' : ''}`} style={{ flex: '1 1 160px', minWidth: 0 }} value={a.note} onChange={(ev) => set(l, { note: ev.target.value }, '抽检说明')} placeholder="哪里有问题（必写）" />}
-                </div>}
-              </div>); })}
+                </>}</>} />); })}</div>
           {numFor && <Modal title={`${numFor.model} 实际数到几片`} onClose={() => setNumFor(null)} footer={<><button type="button" className="btn" onClick={() => setNumFor(null)}>取消</button><button type="button" className="btn primary" onClick={() => { set(numFor, { qty: String(N(numVal)), act: '', fphoto: '', reason: '', seen: false }, '改实点数'); setNumFor(null); setNumVal(''); }}>好</button></>}>
             <div className="stack"><input className="in" inputMode="numeric" autoFocus style={{ fontSize: 28, fontWeight: 700, textAlign: 'center', height: 64 }} value={numVal} onChange={(ev) => setNumVal(ev.target.value.replace(/\D/g, ''))} placeholder={String(get(numFor).qty)} />
               <div className="small muted" style={{ textAlign: 'center' }}>该有 {qty(numFor.qty_supply)} 片；数到多少填多少（多了少了下面会让你处理）</div></div>
@@ -772,8 +781,7 @@ function PriceModal({ line, cur, onClose, onSave, request }) {
 
 // ───────────────────────── ⑦ 客户最终确认（先发图，再确认：方式 + 截图必传 + 发货日期）─────────────────────────
 export function ConfirmPanel({ deal, lines, events, act, role }) {
-  const { go: nav2 } = useApp();
-  const [method, setMethod] = useKeep(`cp.${deal.id}.${deal.status}`, 'method', '');
+  const { go: nav2, toast } = useApp();
   const [proof, setProof] = useKeep(`cp.${deal.id}.${deal.status}`, 'proof', '');
   const [when, setWhen] = useKeep(`cp.${deal.id}.${deal.status}`, 'when', 'today');
   const [date, setDate] = useKeep(`cp.${deal.id}.${deal.status}`, 'date', today());
@@ -798,9 +806,9 @@ export function ConfirmPanel({ deal, lines, events, act, role }) {
   const shipDate = when === 'today' ? today() : when === 'tomorrow' ? ymd(new Date(Date.now() + 864e5)) : date;
   const go = () => {
     setErrs(true);
-    if (!method || !proof) return;
+    if (!proof) return toast('还差：客户回复 OK 的截图', 'err');
     const later = shipDate > today();   // 236 (Frank 11-11): 约定发货日不是今天 → 不提前复检打包, 回待办; 仓管先把货放暂存位置
-    act(deal.reviewed_at ? '客户已重新确认，可以出库' : later ? `客户已确认，约 ${shipDate} 发货：先不打包，通知仓管把货放到暂存位置` : '客户已确认，请主管复检打包', `select app.customer_confirm($1,$2,$3,$4,$5)`, [deal.id, note || null, method, proof, shipDate]).then(() => { if (later && !deal.reviewed_at && !(can(role, 'review_pick') || role === 'picker')) nav2('todo'); }, () => {});
+    act(deal.reviewed_at ? '客户已重新确认，可以出库' : later ? `客户已确认，约 ${shipDate} 发货：先不打包，通知仓管把货放到暂存位置` : '客户已确认，请主管复检打包', `select app.customer_confirm($1,$2,$3,$4,$5)`, [deal.id, note || null, 'whatsapp', proof, shipDate]).then(() => { if (later && !deal.reviewed_at && !(can(role, 'review_pick') || role === 'picker')) nav2('todo'); }, () => {});
   };
   return (
     <div className="card">
@@ -813,16 +821,13 @@ export function ConfirmPanel({ deal, lines, events, act, role }) {
           <b>客户确认</b>
           {can(role, 'customer_confirm') ? (
             <>
-              {/* 210: 电脑上「标签：选项」一行一项, 手机自动上下 */}
-              <FRow label="确认方式" req><OptChoice optKey="confirm_methods" title="确认方式" value={method} onChange={(k) => setMethod(k)} options={Object.entries(CONFIRM_METHODS)} err={errs && !method} /></FRow>
-              <FRow label="约定发货" req>
-                <div className="seg">{[['today', '今天'], ['tomorrow', '明天'], ['date', '指定日期']].map(([k, l]) => <button type="button" key={k} className={when === k ? 'on' : ''} onClick={() => setWhen(k)}>{l}</button>)}</div>
-                {when === 'date' && <DatePicker value={date} onChange={setDate} />}
-                <span className="muted small">= {shipDate}</span><Info>到期没出库，会在待办和铃铛里提醒</Info>
-              </FRow>
-              <FRow label="备注"><input className="in" style={{ maxWidth: 420, width: '100%' }} value={note} onChange={(e) => setNote(e.target.value)} placeholder="可不填，例如 客户下午 3 点后在店" /></FRow>
-              <FRow label="确认截图" req><div className="proofbox-wrap" style={{ flex: 1, minWidth: 0 }}><PhotoInput value={proof} onChange={setProof} label="客户回复 OK 的截图" invalid={errs} /></div><Info>电话确认的：先在群里补发一句确认文字，再截那一句。以后有「我没同意这个价」的纠纷靠这张。</Info></FRow>
-              <div className="actbar">{(!method || !proof) && <span className="why">还差：{[!method && '确认方式', !proof && '确认截图'].filter(Boolean).join('、')}</span>}<button type="button" className="btn primary lg" onClick={go}>客户已确认 →</button></div>
+              {/* 652：确认方式去掉（必传截图本身就是证明）；约定发货默认今天，要改才点 */}
+              <div className="cfm-r">
+                <div className="cfm-i"><b>客户回复 OK 的截图 <em>*</em> <Info>电话确认的：先在群里补发一句确认文字，再截那一句。以后有「我没同意这个价」的纠纷靠这张。</Info></b><PhotoInput value={proof} onChange={setProof} label="客户回复 OK 的截图" invalid={errs && !proof} /></div>
+                <div className="cfm-i"><b>什么时候发货 <Info>到期没出库，会在待办和铃铛里提醒</Info></b><span className="row" style={{ gap: 8 }}><Choice value={when} onChange={setWhen} options={[['today', '今天'], ['tomorrow', '明天'], ['date', '选日期']]} />{when === 'date' && <DatePicker value={date} onChange={setDate} />}</span></div>
+                <div className="cfm-i"><b>备注 <small>可不填</small></b><input className="in" value={note} onChange={(e) => setNote(e.target.value)} placeholder="例如 客户下午 3 点后在店" /></div>
+              </div>
+              <div className="cfm-f"><button type="button" className="btn primary lg" onClick={go}>客户已确认 →</button></div>
             </>
           ) : <Blocked action="customer_confirm" />}
         </div></div>
@@ -958,7 +963,7 @@ function ShipForm({ deal, lines, shipments, act }) {
       <Grid id="deal-ship" slimTools table="deal_lines" columns={cols} rows={left} foot={(rows) => ({ code: '合计', model: `${rows.length} 个型号`, ship_now: `${qty(rows.reduce((a, l) => a + now(l), 0))} 件` })} />
       <div className="actionbar"><span className="hint">本次发 <b>{qty(thisTime)}</b> 件 · 订单共 {qty(total)} 件 · 剩 <b>{qty(total - shippedBefore - thisTime)}</b> 件下次发</span>
         {repBlock && <span className="why" style={{ color: 'var(--red)' }}>⛔ 还差：中方放行（销售员 {repBlock.rep} 名下 {repBlock.n} 个客户欠 {money(repBlock.due)}，上面红条里放行）</span>}
-        <button type="button" className="btn primary lg" onClick={() => (repBlock ? toast(`⛔ 销售员 ${repBlock.rep} 名下还有欠款没收回，要中方先在上面红条里放行这张单`, 'err') : check())}>确认出库 →</button></div>
+        <button type="button" className="btn primary lg" onClick={() => (repBlock ? fixJump('debt') : check())}>确认出库 →</button></div>
       {askPartial && (
         <Modal title="改为分批出库？" onClose={() => setAskPartial(false)}
           footer={<><button type="button" className="btn" onClick={() => setAskPartial(false)}>不，整单出库</button><button type="button" className="btn primary" onClick={() => { setPartial(true); setAskPartial(false); }}>是，本次只发一部分</button></>}>
@@ -1471,8 +1476,8 @@ export function SignPanel({ deal, shipments, events, act, role, others, discs = 
       <div className="card">
         <div className="card-h"><h2>① 客户签收 <Info>出库后打电话或发 WhatsApp 问客户收到货没有；客户发了照片就传照片，没有就传 WhatsApp 聊天截图或通话截图。签收后接着做下面的 ② 和客户对账。</Info> <RuleGear title="收货差异时限" ids={['disc.hours']} /></h2>
           {unsigned.length ? <span className={`pill ${unsigned.length < live.length ? 'amber' : 'red'}`}>还有 {unsigned.length} 批没签收</span> : live.length ? <span className="pill green">已签收</span> : <span className="muted small">还没出库</span>}</div>
-        <div className="card-b two">
-          <CustomerInfo deal={deal} />
+        <div className="card-b stack">
+          <CustomerLine deal={deal} />
           <div className="panel" style={{ padding: 0, overflow: 'hidden' }}>
             {live.length === 0 ? <div className="card-b muted small">还没出库</div> : live.map((s) => <SignRow key={s.id} s={s} act={act} role={role}  discs={discs.filter((x) => x.shipment_id === s.id)} lines={lines} deal={deal} />)}
           </div>
@@ -1485,21 +1490,21 @@ export function SignPanel({ deal, shipments, events, act, role, others, discs = 
 }
 // ③ 客户确认对账 (Frank 11-11 16:34, 迁移 0036): 跟报价确认 / 退货对账一样 —— 客户信息 + 确认方式 + 确认截图; 之后又签收了新一批要重新对
 function BalanceConfirm({ deal, events, act, role, unsigned, others = [], openDisc = 0 }) {
+  const { toast } = useApp();
   const [also, setAlso] = useState(() => new Set(others.map((o) => o.id)));   // 238: Balance 是按客户出的 → 一张截图可以同时勾掉这个客户所有待对账的单
-  const [method, setMethod] = useState('');
   const [proof, setProof] = useState('');
   const [note, setNote] = useState('');
   const [errs, setErrs] = useState(false);
   const e = evOf(events || [], 'balance_confirmed');
   const done = deal.balance_confirmed_at && !deal.balance_pending;
   const go = async () => {
-    setErrs(true); if (!method || !proof) return;
+    setErrs(true); if (!proof) return toast('还差：客户确认 Balance 的截图', 'err');
     const ids = [deal.id, ...others.filter((o) => also.has(o.id)).map((o) => o.id)];
-    await act(ids.length > 1 ? `客户已确认对账 ✓（${ids.length} 张单一起）` : '客户已确认对账 ✓', `select app.confirm_balance(x, $2, $3, $4) from unnest($1::uuid[]) x`, [`{${ids.join(',')}}`, method, proof, note || null]).catch(() => {});
+    await act(ids.length > 1 ? `客户已确认对账 ✓（${ids.length} 张单一起）` : '客户已确认对账 ✓', `select app.confirm_balance(x, $2, $3, $4) from unnest($1::uuid[]) x`, [`{${ids.join(',')}}`, 'whatsapp', proof, note || null]).catch(() => {});
   };
   return (
     <div className="card">
-      <div className="card-h"><h2>③ 客户确认对账 <Info>把上面的 Balance 发客户群，客户回复确认（或电话确认）后，选确认方式、传截图。之后又签收了新的一批，要重新对一次。</Info></h2>
+      <div className="card-h"><h2>③ 客户确认对账 <Info>把上面的 Balance 发客户群，客户回复确认（或电话确认）后，传截图。之后又签收了新的一批，要重新对一次。</Info></h2>
         {done ? <span className="row" style={{ gap: 6 }}><span className="pill green">已对账</span><Who e={e} /></span> : unsigned ? <span className="pill amber">先签收</span> : <span className="pill red">待对账</span>}</div>
       {done ? (
         <div className="card-b kv">
@@ -1509,15 +1514,13 @@ function BalanceConfirm({ deal, events, act, role, unsigned, others = [], openDi
           <div><div className="k">截图</div><div className="v">{deal.balance_proof ? <Thumb src={deal.balance_proof} size={56} label="对账截图" /> : <span className="muted small">未传</span>}</div></div>
         </div>
       ) : (
-        <div className="card-b two">
-          <CustomerInfo deal={deal} />
+        <div className="card-b stack">
           {unsigned ? <div className="panel"><span className="why">还有 {unsigned} 批没签收，签收完再对账</span></div>
             : openDisc ? <div className="panel"><span className="pill red">有 {openDisc} 张收货差异等中方处理，处理完才能对账</span></div>
             : can(role, 'balance_confirm') ? (
               <div className="panel">
                 {deal.balance_confirmed_at && <div className="pill amber" style={{ marginBottom: 8 }}>上次对账后又签收了新的一批，要重新对一次</div>}
                 <div className="fgrid">
-                  <FRow label="确认方式" req><OptChoice optKey="confirm_methods" title="确认方式" value={method} onChange={(k) => setMethod(k)} options={Object.entries(CONFIRM_METHODS)} err={errs && !method} /></FRow>
                   <FRow label="备注"><input className="in" style={{ width: '100%', maxWidth: 420 }} value={note} onChange={(ev) => setNote(ev.target.value)} placeholder="例如 客户说月底一起付" /></FRow>
                   {others.length > 0 && <FRow label="一起对掉"><div className="stack" style={{ gap: 4 }}>
                     <span className="small muted">这个客户还有 {others.length} 张单待对账。Balance 上是他所有的单，客户这次确认的就是全部 —— 勾上的一起记成已对账：</span>
@@ -1525,7 +1528,7 @@ function BalanceConfirm({ deal, events, act, role, unsigned, others = [], openDi
                   </div></FRow>}
                   <FRow label="确认截图" req><PhotoInput value={proof} onChange={setProof} invalid={errs && !proof} label="客户回复确认的 WhatsApp / 通话截图" /></FRow>
                 </div>
-                <div className="actbar">{(!method || !proof) && <span className="why">还差：{[!method && '确认方式', !proof && '确认截图'].filter(Boolean).join('、')}</span>}<button type="button" className="btn primary lg" onClick={go}>客户已确认对账 ✓</button></div>
+                <div className="actbar"><button type="button" className="btn primary lg" onClick={go}>客户已确认对账 ✓</button></div>
               </div>
             ) : <div className="panel"><Blocked action="balance_confirm" /></div>}
         </div>

@@ -73,7 +73,7 @@ export function FirstShipBanner({ deal }) {
   };
   const waiting = s.req_at && !s.rejected_at;
   return (
-    <div className={`banner ${s.rejected_at ? 'warn loss-bar' : 'info'}`} style={{ marginBottom: 12 }}>
+    <div data-fix="first" className={`banner ${s.rejected_at ? 'warn loss-bar' : 'info'}`} style={{ marginBottom: 12 }}>
       <div><b>{s.rejected_at ? '⛔ 首次出货没批' : '🆕 新客户第一次出货要批准'}</b>{' '}
         {s.rejected_at ? <span>原因：{s.dec_note || '—'}。改好了可以再申请。</span>
           : waiting ? <span>{s.req_by || ''} {dt(s.req_at)} 申请了{s.req_note ? `（${s.req_note}）` : ''}，等 {whoApproves(cfg, 'ship')} 批。找货、打包照常，批了才能出库。</span>

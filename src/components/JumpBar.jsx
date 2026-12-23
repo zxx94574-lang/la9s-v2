@@ -4,7 +4,10 @@ import React, { useEffect, useRef, useState } from 'react';
 const headBottom = () => { const b = document.querySelector('.content .pagehead')?.getBoundingClientRect(); return b ? b.height + (document.querySelector('header.top')?.offsetHeight || 0) : 60; };
 export default function JumpBar({ items: given, auto }) {
   const [found, setFound] = useState([]); const [cur, setCur] = useState(''); const bar = useRef(null); const hold = useRef(0); const rest = useRef(null);   // 点了哪个就亮哪个，自己再滑开 40 像素才重新认（最后几块短，滑不到顶）
-  const items = given || found;
+  // 652：顺序跟着页面上真的摆放顺序走（中方在「配置看板」里挪了板块，这里跟着变；隐藏掉的不出）
+  const [seq, setSeq] = useState(null); const gk = given ? given.map((x) => x.id).join() : '';
+  useEffect(() => { if (!gk) return undefined; const scan = () => { const ids = gk.split(',').map((id) => document.getElementById(id)).filter(Boolean).sort((a, b) => (a.compareDocumentPosition(b) & 4 ? -1 : 1)).map((e) => e.id).join(); setSeq((o) => (o === ids ? o : ids)); }; scan(); const t = setInterval(scan, 1000); return () => clearInterval(t); }, [gk]);
+  const items = given ? (seq ? seq.split(',').map((id) => given.find((x) => x.id === id)).filter(Boolean) : given) : found;
   useEffect(() => {
     if (!auto) return undefined;
     const scan = () => { const xs = [...document.querySelectorAll(auto)].map((h, i) => { const box = h.closest('section, .card') || h; if (!box.id) box.id = 'jb-' + i; return { id: box.id, l: (h.childNodes[0]?.textContent || h.textContent || '').trim().replace(/[（(·:：].*$/, '').slice(0, 8) }; }).filter((x) => x.l); setFound((o) => (JSON.stringify(o) === JSON.stringify(xs) ? o : xs)); };

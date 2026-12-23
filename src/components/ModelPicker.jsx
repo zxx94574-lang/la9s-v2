@@ -68,8 +68,9 @@ export default function ModelPicker({ catalog: catalogAll, categories, tier, onP
     <div className="stack" style={{ gap: 10 }}>
       {narrow ? <button type="button" className="btn primary pk-open" onClick={() => setSheet(true)}><span>▦</span> 看图选货<small>按种类、品牌，库存多的在前</small></button>
         : <CatFilter categories={categories} value={cat} forSale={forSale} only={present} onChange={(v) => { setCat(v); if (v) setOpen(true); input.current?.focus(); }} />}
-      {sheet && <PickSheet catalog={catalog} categories={categories} tier={tier} showPrice={showPrice} picked={picked} qtyOf={qtyOf} onQty={onQty} onPick={onPick} onUnpick={onUnpick} onClose={() => setSheet(false)} />}
+      {sheet && <PickSheet catalog={catalog} categories={categories} tier={tier} showPrice={showPrice} picked={picked} qtyOf={qtyOf} onQty={onQty} onPick={(x) => onPick(x, true)} onUnpick={onUnpick} onClose={() => setSheet(false)} />}
       <div className="row mp-row" style={{ alignItems: 'stretch' }}>
+        {!narrow && <button type="button" className="btn primary" onClick={() => setSheet(true)}>▦ 看图选货</button>}
         <div className={`picker grow ${open ? 'open' : ''}`} ref={box}>
           <input ref={input} className="in" value={text} placeholder={narrow ? '⌕ 知道型号就直接输' : placeholder || "⌕ 加一行：输入型号 / 编码 / 通用型号，↑↓ 选择，Enter 添加"}
             onFocus={() => setOpen(true)} onChange={(e) => { setText(e.target.value); setOpen(true); setFocus(0); }} onKeyDown={key} />

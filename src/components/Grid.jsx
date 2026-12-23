@@ -5,6 +5,7 @@
 //  · drag column grip to reorder (neighbours slide) · drag the header edge to resize, double-click it to auto-fit
 //  · ▲▼ sort · funnel filter (text: 包含/不包含/等于/…; number: 等于/大于/小于/介于/…) · totals follow the filter
 //  · alignment: money right, quantities centre, everything else left
+import { useLineView, ViewSwitch, LineCardView, ListCardView } from './LineKit.jsx';
 import React, { useEffect, useMemo, useRef, useState, useCallback, createContext, useContext } from 'react';
 // 12-15 Frank：点开的明细里的表（指标 ☰、看板 ☰）= 进到表里：鼠标放上去就只滑表。明细外层包 <DetailScroll.Provider value>
 export const DetailScroll = createContext(false);
@@ -160,7 +161,7 @@ function CardEdit({ ed, align, onCommit }) {
 }
 
 export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyProp = (r) => r.id, rowClass, onRowClick, onDelete, selectable: selectableProp, foot, tools, empty = '暂无数据', maxHeight, noTools,
-  onSelChange, onPasteSel, onCellOpen, onClearSel, onReorder, api, table, attrsEditable, errors, onShown, compactTools, slimTools, rowActions, selActions, parentOf, pin, mFirst, ownScroll }) {
+  onSelChange, onPasteSel, onCellOpen, onClearSel, onReorder, api, table, attrsEditable, errors, onShown, compactTools, slimTools, rowActions, selActions, parentOf, pin, mFirst, ownScroll, lineCards = table === 'deal_lines', listCard }) {
   // 行没有 id 的表 (汇总表): 退到 key / employee_id / deal_id, 免得 React 报 key 重复、选区错位
   const rowKey = (r) => rowKeyProp(r) ?? r?.key ?? r?.employee_id ?? r?.deal_id ?? r?.code;
   // ── 每张表的自定义列 (Frank 11-08): 传 table="xxx" 就自动长出「选项设置」里加的列, 值存 row_attrs ──
@@ -225,6 +226,9 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
   useEffect(() => { const f = () => setNarrow(window.innerWidth < 640); window.addEventListener('resize', f); return () => window.removeEventListener('resize', f); }, []);
   const autoCards = false;   // 11-26 Frank：手机默认就是表格（卡片太占地方），表格在手机上能横滑、点一下就改
   const [cardPref, setCardPref] = useState(() => { try { const v = localStorage.getItem('la9s.gcard.' + id); return v == null ? null : v === '1'; } catch { return null; } });
+  const [lineV, setLineV] = useLineView(); const asCards = lineCards && lineV; const listOn = !!listCard && narrow && lineV; const cols0 = useRef([]); cols0.current = columns;
+  const cardCell = (c, row, r) => { let x = c.render ? c.render(row, r) : c.value ? c.value(row) : row[c.key]; if (x instanceof Date) x = fmtDate(x); else if (x !== null && typeof x === 'object' && !React.isValidElement(x) && !Array.isArray(x)) x = String(x); return x; };
+     // 652：一行货 = 卡片 / 表格一键切换（components/LineKit.jsx）
   const pickCards = (v) => { setCardPref(v); try { localStorage.setItem('la9s.gcard.' + id, v ? '1' : '0'); } catch { /* */ } };
   ALIGN_GRID = id || 'grid';   // alignOf 是模块级小函数, 每次渲染前告诉它现在是哪张表
   const tableRef = useRef();
@@ -1164,8 +1168,8 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
             {!actList.length && <span className="small muted">这一行现在没有要做的</span>}</span>
         ) : <span className="small muted row-acts-hint">点一行来操作<Info>点中表里的一行，这里就会出现这一行能做的事：{rowActions.filter((a) => !a.danger).map((a) => a.label).join('、')}。</Info></span>)}{checkedRows.length > 0 && selBar}<span className="grow" />{nFilters > 0 && <span className="pill blue">筛出 {shown.length}/{rows.length} 行</span>}<button type="button" className="btn sm ghost" title="筛选 / 搜索 / 显示哪些列" onClick={() => setToolsOpen(true)}>⏷ ☷</button></div>)}
       {!noTools && (!compactTools || toolsOpen) && (
-        <div className="grid-tools">
-          {tools}
+        <div className={`grid-tools ${asCards ? 'as-cards' : ''}`}>
+          {(lineCards || (listCard && narrow)) && rows.length > 0 && <ViewSwitch cards={lineV} onChange={setLineV} />}{tools}
           {/* 减法巡检 A2 (11-17): 订单里的小表 (slimTools) 平时不摆筛选 / 搜索 / 筛选方案, 点右边 ⏷ 才展开; 有筛选在生效时一直显示 */}
           {(!slimTools || toolsOpen || nFilters > 0) && <>
           <span className="gf-askwrap">
@@ -1252,7 +1256,12 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
           </span>
         </div>
       )}
-      {false && narrow && <div className="gc-switch"><span className="seg sm"><button type="button" className={(cardPref ?? autoCards) ? 'on' : ''} onClick={() => pickCards(true)}>卡片</button><button type="button" className={(cardPref ?? autoCards) ? '' : 'on'} onClick={() => pickCards(false)}>表格</button></span></div>}
+      {lineCards && noTools && rows.length > 0 && <div className="gc-switch"><ViewSwitch cards={lineV} onChange={setLineV} /></div>}
+      {listOn && <ListCardView card={listCard} acts={rowActions} onRowClick={onRowClick} rows={shown} cols={cols0.current} lim={lim} rowKey={rowKey} foot={footObj} empty={rows.length ? '筛选以后没有符合条件的行' : empty} cell={cardCell} />}
+      {listOn && shown.length > lim && <div ref={moreRef} className="muted small" style={{ padding: 8 }}>还有 {shown.length - lim} 条，往下滑自动显示…</div>}
+      {asCards && <LineCardView acts={rowActions} rows={shown} cols={vis} rowKey={rowKey} rowClass={rowClass} selectable={selectableProp} foot={footObj} empty={rows.length ? '筛选以后没有符合条件的行' : empty}
+        cell={cardCell}
+        editor={(c, row, r) => { const ed = c.edit?.(row, r); return ed && !ed.disabled ? <CardEdit ed={ed} align={alignOf(c)} onCommit={(v) => { const b = []; setCell(r, vis.indexOf(c), v, b); flush(b); push(b); }} /> : null; }} />}
       {narrow && (cardPref ?? autoCards) && (
         <div className="gcards">
           {allShown.length === 0 && <div className="empty">{rows.length ? '筛选以后没有符合条件的行' : empty}</div>}
@@ -1268,7 +1277,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
           {footObj && shown.length > 0 && <div className="gcard gc-foot">{vis.filter((c) => footObj[c.key] != null && footObj[c.key] !== '').map((c) => <div key={c.key} className="gc-kv"><span>{c.label}</span><b>{footObj[c.key]}</b></div>)}</div>}
         </div>)}
       <input ref={proxyRef} className="kb-proxy" aria-hidden="true" tabIndex={-1} inputMode="decimal" readOnly={false} onChange={() => {}} value="" />
-      <div className={`tw ${maxHeight ? (twOn ? 'tw-v tw-on' : 'tw-v') : ''} ${slid ? 'slid' : ''}`} ref={twRef} onPointerDown={maxHeight && !twOn ? () => setTwOn(true) : undefined} style={{ ...(maxHeight ? { maxHeight } : null), ...(narrow && (cardPref ?? autoCards) ? { display: 'none' } : null) }}>
+      <div className={`tw ${maxHeight ? (twOn ? 'tw-v tw-on' : 'tw-v') : ''} ${slid ? 'slid' : ''}`} ref={twRef} onPointerDown={maxHeight && !twOn ? () => setTwOn(true) : undefined} style={{ ...(maxHeight ? { maxHeight } : null), ...(asCards || listOn || (narrow && (cardPref ?? autoCards)) ? { display: 'none' } : null) }}>
         {drag?.block && drag.x != null && <i className="col-drop" style={{ left: drag.x }} />}
         <table className={`t${frozen ? ' t-fixw' : ''}`} ref={tableRef} style={{ '--rh': `${rhW}px`, ...(frozen ? { width: rhW + vis.reduce((a, c) => a + (layout.widths[c.key] || c.w || 120), 0) } : null) }} onMouseOver={cellOver} onMouseLeave={cellOut}>
           <thead>
@@ -1348,7 +1357,7 @@ export default function Grid({ id, columns: baseColumns, rows, rowKey: rowKeyPro
                 </tr>
               </React.Fragment>);
             })}
-            {shown.length > lim && <tr ref={moreRef} className="grid-more"><td colSpan={vis.length + 3}><span className="sticky-left muted small">还有 {shown.length - lim} 行，往下滑自动显示…</span></td></tr>}
+            {shown.length > lim && <tr ref={listOn ? undefined : moreRef} className="grid-more"><td colSpan={vis.length + 3}><span className="sticky-left muted small">还有 {shown.length - lim} 行，往下滑自动显示…</span></td></tr>}
             {shown.length <= lim && groupHeads?.tail.map(groupHead)}
           </tbody>
           {footObj && shown.length > 0 && (

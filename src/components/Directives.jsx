@@ -38,7 +38,7 @@ export function DueChip({ d }) {
 // 503: 时间小方块 —— 同一种颜色, 前面小字标是什么; 「下达」写完整时间, 收到 / 完成写下达后多久
 const TC = ({ k, tip, dim, children }) => <span className={`t2-tc ${dim ? 'dim' : ''}`} data-tip={tip || undefined}><i>{k}</i>{children}</span>;
 const after = (a, b) => `+${span(new Date(b) - new Date(a))}`;
-const SEL = `select d.*, e.short_name as assignee_name, ce.short_name as issuer_name from app.directives d left join app.employees e on e.id = d.assignee_employee_id
+const SEL = `select d.*, e.short_name as assignee_name, ce.short_name as issuer_name, (select c.tier from app.customers c where c.id = coalesce(d.ref_customer_id, case when d.ref_kind = 'deal' then (select x.customer_id from app.deals x where x.id = d.ref_id) end)) as ref_tier from app.directives d left join app.employees e on e.id = d.assignee_employee_id
   left join app.members cm on cm.org_id = d.org_id and cm.user_id = d.created_by left join app.employees ce on ce.id = cm.employee_id`;
 
 // 508: 一批客户的指令 —— 每位客户一项
@@ -184,33 +184,25 @@ export default function DirectiveBoard() {
   const groups = {}; for (const d of issued?.open || []) { const k = d.group_id || d.id; (groups[k] = groups[k] || []).push(d); }
   const grp = (d) => { const g = (groups[d.group_id || d.id] || []).filter((x) => x.reporter !== false); return g.length > 1 ? g : null; };
   const openDir = (issued?.open || []).filter((d) => !d.parent_id); const openRec = (issued?.open || []).filter((d) => d.parent_id);
+  // 652（12-23 Frank：字太多，一眼看不到最终结果）：一条只说三件事 —— 什么事 / 结果（最大）/ 谁、用了多久；编号和每一步的时间收进点开的明细
   const issuedRow = (d) => {
-    const g = grp(d);
-    const late = d.status === 'sent' && hoursSince(d.created_at) > 4;
-    const on = openId === d.id;
-    const who = d.target_dept ? `部门 ${d.target_dept}` : '单人';
+    const g = grp(d); const late = d.status === 'sent' && hoursSince(d.created_at) > 4; const on = openId === d.id;
+    const due = dueAt(d); const over = due && due < new Date() && d.status !== 'done'; const back = d.promise_on && d.status !== 'done';
+    const its = issued?.items?.[d.id] || []; const no = g ? g.filter((x) => !['done', 'closed'].includes(x.status)) : [];
+    const tone = d.status === 'done' ? 'ok' : late || over || (back && backToday(d)) ? 'bad' : 'go';
+    const res = d.status === 'done' ? (d.proof_id ? <>交了{PROOF_KIND[d.proof_kind] || '单据'} <span onClick={(e) => e.stopPropagation()}>{d.proof_kind === 'deal' ? <DealLink id={d.proof_id} no={d.proof_label} /> : d.proof_label}</span></> : d.done_note || (d.done_photo ? '交了照片' : '做完了'))
+      : back ? (isPay(d) ? `客户说 ${dDate(d.promise_on)} 付` : `${dDate(d.promise_on)} 再反馈`) : late ? `${Math.floor(hoursSince(d.created_at))} 小时没点收到，打电话` : over ? '超时了还没交' : d.status === 'sent' ? '还没点收到' : '在做，还没交';
     return (
-      <div key={d.id} className={`t2-item ${on ? 'on' : ''}`}>
-        <div className="t2-row" onClick={() => setOpenId(on ? null : d.id)}>
-          <div className="t2-main">
-            <div className="t2-l1">{d.no && <span className="t2-no" data-tip="T = Tâche / Task（法语、英语都是 T）· 月日 · 当天第几条">{d.no}</span>}{d.urgent && <span className="pill red">紧急</span>}<b className="t2-ttl">{d.title}</b>
-              {d.ref_label && d.ref_kind === 'customer' && <span className="muted">· {d.ref_label}</span>}<span className="muted">→</span><span onClick={(e) => e.stopPropagation()}><EmpLink id={d.assignee_employee_id} name={d.assignee_name} /></span>
-              {d.target_dept && <span className="muted">（{d.target_dept}）</span>}{d.reporter === false && <span className="pill gray">只需收到</span>}
-              <span className={`pill ${late ? 'red' : ST[d.status][1]}`}>{late ? `${Math.floor(hoursSince(d.created_at))} 小时没点收到 · 打电话` : ST[d.status][0]}</span>{d.promise_on && d.status !== 'done' && <span className={`pill ${backToday(d) ? 'red' : 'gray'}`}>{isPay(d) ? `客户说 ${dDate(d.promise_on)} 付` : `${dDate(d.promise_on)} 再反馈`}</span>}</div>
-            {g && <div className="small">这一次下给 {g.length} 人要汇报：<b>已交 {g.filter((x) => ['done', 'closed'].includes(x.status)).length} / 共 {g.length}</b>{g.some((x) => !['done', 'closed'].includes(x.status)) ? <span className="red-t2"> · 没交：{g.filter((x) => !['done', 'closed'].includes(x.status)).map((x) => x.assignee_name).join('、')}</span> : null}</div>}
-            <div className="t2-times"><TC k="下达">{dt(d.created_at)}</TC>
-              {d.ack_at ? <TC k="收到" tip={`下达后多久点了收到 · ${dt(d.ack_at)}`}>{after(d.created_at, d.ack_at)}</TC> : <TC k="收到" dim>还没</TC>}
-              {d.done_at && <TC k="完成" tip={`下达后多久交了结果 · ${dt(d.done_at)}`}>{after(d.created_at, d.done_at)}</TC>}
-              {d.reject_count > 0 && <span className="pill amber">退回过 {d.reject_count} 次</span>}
-              {d.status === 'done' && <span className="pill green" onClick={(e) => e.stopPropagation()}>✓ {d.proof_id ? <>交了{PROOF_KIND[d.proof_kind] || '单据'} {d.proof_kind === 'deal' ? <DealLink id={d.proof_id} no={d.proof_label} /> : d.proof_label}</> : (d.done_note || '传了照片')}</span>}</div>
-          </div>
-          <div className="t2-right" onClick={(e) => e.stopPropagation()}>
-            <DueChip d={d} />
-            {d.status === 'done' && <><button type="button" className="btn primary" onClick={() => run('已确认，这条关闭', `select app.confirm_directive($1,true,null)`, [d.id])}>确认</button><button type="button" className="btn" onClick={() => setRej(d)}>退回</button></>}
-            {d.status !== 'done' && <button type="button" className="btn sm ghost" onClick={() => setStop(d)}>撤销</button>}
-          </div>
+      <div key={d.id} className={`t2-item dr dr-${tone} ${on ? 'on' : ''}`}>
+        <div className="dr-row" onClick={() => setOpenId(on ? null : d.id)}>
+          <div className="dr-t">{d.urgent && <span className="pill red">急</span>}<b>{d.title}</b>{d.ref_label && d.ref_kind !== 'employee' && <span className="dr-c" onClick={(e) => e.stopPropagation()}>{d.ref_kind === 'deal' ? <DealLink id={d.ref_id} no={d.ref_label} /> : d.ref_label} <TierPill tier={d.ref_tier} short empty="" /></span>}</div>
+          <div className="dr-r"><i aria-hidden="true">{{ ok: '✓', bad: '!', go: '…' }[tone]}</i><span>{res}</span>{d.done_photo && d.status === 'done' && <span onClick={(e) => e.stopPropagation()}><Thumb src={d.done_photo} size={40} label="完成照片" /></span>}</div>
+          <div className="dr-m">{d.assignee_name}{d.target_dept && ` · ${d.target_dept}`} · {dt(d.created_at).slice(5)} 下的{d.done_at && <> · 用了 {span(new Date(d.done_at) - new Date(d.created_at))}</>}{due && d.status !== 'done' && <> · 期限 {dt(due).slice(5)}</>}{g && <> · 交了 {g.length - no.length}/{g.length}{no.length > 0 && <em> 没交：{no.map((x) => x.assignee_name).join('、')}</em>}</>}{its.length > 0 && <> · {its.filter((i) => i.status !== 'todo').length}/{its.length} 位客户</>}{d.reject_count > 0 && <> · 退回过 {d.reject_count} 次</>}</div>
+          <div className="dr-b" onClick={(e) => e.stopPropagation()}>
+            {d.status === 'done' && <><button type="button" className="btn primary" onClick={() => run('已确认，这条关闭', `select app.confirm_directive($1,true,null)`, [d.id])}>看过了 ✓</button><button type="button" className="btn" onClick={() => setRej(d)}>退回</button></>}
+            {d.status !== 'done' && <button type="button" className="btn sm ghost" onClick={() => setStop(d)}>撤销</button>}</div>
         </div>
-        {on && <DirDetail d={d} g={g} late={late} items={issued?.items?.[d.id]} />}
+        {on && <DirDetail d={d} g={g} late={late} items={its} />}
       </div>);
   };
   // 503: 同一类放一组, 组里从老到新

@@ -66,7 +66,7 @@ export default function Visits() {
       </div>
       <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['visit.conv', 'visit.n']} from={P.from} to={P.to} emp={emp || null} people={staffs.length > 1 ? peopleOf(data, emp, setEmp) : null} />
       <div className="card">
-        <Grid id="visits" table="visits" columns={cols} rows={rows} onRowClick={(r) => setOpen(r.customer_id)} empty="这段时间没有拜访记录"
+        <Grid id="visits" listCard={{ title: 'name', right: 'result', tags: ['photo', 'products_wanted', 'note', 'inq'], foot: ['at', 'zone', 'staff', 'next_follow_on'] }} table="visits" columns={cols} rows={rows} onRowClick={(r) => setOpen(r.customer_id)} empty="这段时间没有拜访记录"
           tools={<>{staffs.length > 1 && <Choice size="sm" flat={false} width={150} value={emp} onChange={setEmp} options={[['', '所有人'], ...staffs]} />}<span className="small muted">{rows.length} 次拜访 · {new Set(rows.map((r) => r.customer_id)).size} 家店</span></>} />
       </div>
       {form && <VisitModal initCust={form.cust} onClose={() => setForm(false)} />}

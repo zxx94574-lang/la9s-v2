@@ -197,8 +197,10 @@ export default function App() {
     const up = () => { window.removeEventListener('pointermove', mv); window.removeEventListener('pointerup', up); setSideW((w) => { store.set('la9s.sidew', w); return w; }); };
     window.addEventListener('pointermove', mv); window.addEventListener('pointerup', up);
   };
+  const shellRan = useRef(false);
   useEffect(() => {
-    if (!org) return;
+    if (!org) return undefined;
+    const run = () => {
     q(Q.orders, [org, '2000-01-01', '2999-12-31']).then((rows) => {
       setTodoCount(orderThings(role, rows).length);   // 650：数「几件事」，不数几张单
       setOverdueN(hasAny(role, ['admin', 'manager', 'hotline', 'sales_manager']) ? overdueList(rows).length : 0);
@@ -206,6 +208,9 @@ export default function App() {
     call(role, `select count(*)::int as n from app.fob_todo($1)`, [org]).then((r) => setFobN(r[0]?.n || 0)).catch(() => setFobN(0));
     call(role, `select count(*)::int as n from app.long_leave_notes($1)`, [org]).then((r) => setLeaveN(r[0]?.n || 0)).catch(() => setLeaveN(0));
     call(role, `select count(*)::int as n from app.count_todo($1)`, [org]).then((r) => setCountN(r[0]?.n || 0)).catch(() => setCountN(0));
+    };
+    if (!shellRan.current) { shellRan.current = true; run(); return undefined; }
+    const tm = setTimeout(run, 1200); return () => clearTimeout(tm);   // 652：每走一步都要重数待办，让正在看的那张单先回来，红数字晚一秒
   }, [org, role, tick]);
 
   // 未处理报价提醒 (Frank 11-07): 没点开每 5 分钟、点开过每 10 分钟, 同一张单; 正在看的那张不提醒, 退出没完成继续

@@ -67,8 +67,7 @@ export function ReceiptDigest() {
   const day = (d) => (data || []).filter((r) => r.d === ymd(d));
   const show = (rows) => (rows.length ? rows.map((r) => <span key={r.cur}><b>{money(r.amt, r.cur)}</b> {r.cur}<span className="muted small"> · {r.n} 笔</span></span>) : <span className="muted">没有</span>);
   return (
-    <div className="card digest" onClick={() => go('cash')}>
-      <div className="digest-row"><span className="k">今天收款</span>{show(day(td))}</div>
-      <div className="digest-row muted"><span className="k">昨天</span>{show(day(yd))}</div>
+    <div className="card digest dg1" onClick={() => go('cash')}>
+      <span className="k">今天收款</span><span className="v">{show(day(td))}</span><span className="k y">昨天</span><span className="v y">{show(day(yd))}</span><span className="muted">›</span>
     </div>);
 }

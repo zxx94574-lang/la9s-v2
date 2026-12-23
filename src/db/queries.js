@@ -253,7 +253,7 @@ where t.customer_id = $1 and t.currency = coalesce($2, 'XOF') and t.due > 0 and 
 order by coalesce(t.first_shipped_at, '-infinity'::timestamptz), t.deal_id`;
 
 export const stock = `
-select v.*, w.name as warehouse_name,
+select v.*, w.name as warehouse_name, (select pb.brand from app.products pb where pb.id = v.product_id) as brand,
   case when v.warehouse_kind = 'local' then (select string_agg(b.code || ' ' || i.qty, ' · ' order by i.qty desc) from app.bin_items i join app.bins b on b.id = i.bin_id where b.org_id = v.org_id and i.product_id = v.product_id and i.qty > 0) end as bins,
   case when v.warehouse_kind = 'local' then ub.unbinned end as unbinned, case when v.warehouse_kind = 'local' then ni.new_in end as new_in
 from app.v_stock v join app.warehouses w on w.code = v.warehouse and w.org_id = v.org_id

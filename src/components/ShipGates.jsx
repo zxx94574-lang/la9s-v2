@@ -31,14 +31,14 @@ export function ShipGates({ deal }) {
       <button type="button" className="btn danger" disabled={busy} onClick={() => release(kind)}>{label}</button>
     </div>);
   return (<>
-    {c && <div className="banner warn loss-bar" style={{ marginBottom: 12 }}>
+    {c && <div data-fix="debt" className="banner warn loss-bar" style={{ marginBottom: 12 }}>
       <div><b>⛔ 欠款拦截：这张单现在不能出库。</b>{' '}
         {c.over_limit && <span>出了这张单就超欠款上限：现在欠 <b>{money(c.balance)}</b> + 这张单 <b>{money(c.this)}</b> ＞ 上限 <b>{money(c.limit)}</b>。</span>}{' '}
         {c.over_days && <span>最老的欠款已经 <b>{c.oldest}</b> 天，超过账期 <b>{c.days}</b> 天。</span>}{' '}
         {admin ? '先收款，或写原因放行。' : '先收款，或请中方放行。'}</div>
       {box('credit', '放行出库')}
     </div>}
-    {qs.length > 0 && <div className="banner warn loss-bar" style={{ marginBottom: 12 }}>
+    {qs.length > 0 && <div data-fix="qty" className="banner warn loss-bar" style={{ marginBottom: 12 }}>
       <div><b>⛔ 数量拦截：{qs.length} 行要发的数量超过客户确认的数量。</b>{' '}
         {qs.map((x) => `${x.model} 客户确认 ${qty(x.confirmed)}、现在 ${qty(x.now)}`).join('；')}。
         {admin ? ' 让客户重新确认，或写原因认下现在的数量。' : ' 让客户重新确认，或请中方放行。'}</div>

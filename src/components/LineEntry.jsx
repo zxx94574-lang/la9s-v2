@@ -6,6 +6,7 @@
 //  · 整块粘贴: 从 Excel / 飞书 / 手写整理的清单粘进编码或机型那一列 (后面一列是数字就当数量), 一次几十上百行
 //  · 编码带出一切; 种类 + 机型带出编码; 对上多个编码标黄让人挑; 没建档自动变「补录需求」(未满足需求)
 //  · 勾选几行 → 「批量设种类」
+import { useLineView, ViewSwitch, KindTag, SharedLine } from './LineKit.jsx';
 import { prodHit, compatHits } from '../lib/compat.js';
 import CatFilter, { useCatPrefs } from './CatFilter.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
@@ -379,26 +380,24 @@ export default function LineEntry({ id, catalog, categories, tier, lines, setLin
   const drafts = lines.filter((l) => !l.product).length;
   const selDrafts = lines.filter((l) => sel.has(l.key) && !l.product).length;
   // 651：手机默认卡片（图 · 型号 · 价 · 加减数量）；要整列粘贴 / 改编码再切表格
-  const narrow = useNarrowScreen(); const [asTable, setAsTable] = useState(() => { try { return localStorage.getItem('la9s.lines.table') === '1'; } catch { return false; } });
-  const cards = narrow && !asTable;
-  const swap = () => setAsTable((v) => { try { localStorage.setItem('la9s.lines.table', v ? '0' : '1'); } catch { /* 记不住就算了 */ } return !v; });
+  const narrow = useNarrowScreen(); const [cards, setCards] = useLineView();   // 652：电脑也能切卡片，和订单里的明细共用同一个开关
   const unpick = (p) => { const next = latest.current.filter((x) => x.product?.id !== p.id); latest.current = next; h.commit(next, `去掉 ${p.model}`); };
   const setQty = (pid, v) => { const l = latest.current.find((x) => x.product?.id === pid); if (l) patch(l.key, { qty_req: v }, `${nameOf(l)} 改数量`); };
   const picked = useMemo(() => new Set(lines.filter((l) => l.product).map((l) => l.product.id)), [lines]);
   return (
     <>
       <div className="card-b sticky-pick" style={{ borderBottom: '1px solid var(--line-2)' }}>
-        <ModelPicker catalog={catalog} categories={categories} tier={tier} onPick={(p) => add(p, narrow, narrow ? '1' : '0')} picked={picked} showPrice={showPrice}
+        <ModelPicker catalog={catalog} categories={categories} tier={tier} onPick={(p, sheet) => add(p, narrow || sheet, narrow || sheet ? '1' : '0')} picked={picked} showPrice={showPrice}
           qtyOf={(id2) => lines.find((l) => l.product?.id === id2)?.qty_req} onQty={(p, v) => setQty(p.id, v)}
           onUnpick={(p) => { unpick(p); if (!narrow) toast(`已去掉 ${p.model}`); }}
           extra={<>
             {!narrow && <button type="button" className="btn" onClick={() => setPickList(true)} title="大表格勾选，一次加很多">☰ 选货清单</button>}
             <button type="button" className="btn" onClick={() => setUnmet(true)} title="客户要的型号我们系统里没有 → 记下来，备货时用">＋ 没建档的型号</button>{extraTools}</>} />
       </div>
-      {cards && <LineCards lines={lines} tier={tier} fx={fx} currency={currency} showPrice={showPrice} showErrors={showErrors} errors={errors} canPrice={canPrice} priceMode={priceMode} catName={catName} onTable={swap} undo={<UndoBar h={h} />}
+      {cards && <LineCards lines={lines} tier={tier} fx={fx} currency={currency} showPrice={showPrice} showErrors={showErrors} errors={errors} canPrice={canPrice} priceMode={priceMode} catName={catName} sw={<ViewSwitch cards={cards} onChange={setCards} />} undo={<UndoBar h={h} />}
         onPatch={(l, p2, what) => patch(l.key, p2, `${nameOf(l)} ${what}`)} onPrice={(l, v) => commitCell(l, 'price', v)}
         onDel={(l) => { h.commit(latest.current.filter((x) => x.key !== l.key), `删除 ${nameOf(l)}`); toast(`已删除 ${nameOf(l)}，可点「← 撤销」恢复`); }} />}
-      {!cards && <div ref={scope} id={gid}>{narrow && <div className="lc-top"><span className="small muted">表格：可以整列粘贴</span><button type="button" className="btn sm" onClick={swap}>▦ 换回卡片</button></div>}<Grid id={id} pin="model"
+      {!cards && <div ref={scope} id={gid}><div className="lc-top"><b>已选 {lines.length} 行</b><span className="grow" /><ViewSwitch cards={cards} onChange={setCards} /></div><Grid id={id} pin="model"
         tools={<>
           {lines.length > 0 && <UndoBar h={h} scope={scope} />}
           <span className="addrow">
@@ -476,36 +475,34 @@ function CellEditor({ kind, row, init, categories, catalog, onCommit, onCancel }
 const stockOf = (l) => l.product.stock.find((s) => s.stock_item_id === l.stock_item_id) || { on_hand: 0, reserved: 0 };
 
 // 651：手机上的明细 = 一行一张卡：图、型号、单价（能改的点一下改）、加减数量；⋯ 里是仓库和备注
-function LineCards({ lines, tier, fx, currency, showPrice, showErrors, errors, canPrice, priceMode, catName, onTable, undo, onPatch, onPrice, onDel }) {
+// 652（12-23 Frank）：型号最大 → 种类（颜色块）→ 通用性 → 编码；数量在左、价格在右（价一般不动，点了才改）；卡片做小，手机一排两张
+function LineCards({ lines, tier, fx, currency, showPrice, showErrors, errors, canPrice, priceMode, catName, sw, undo, onPatch, onPrice, onDel }) {
   const { role } = useApp(); const hq = hideQty(role); const [big, setBig] = useState(null); const [more, setMore] = useState(null); const [pr, setPr] = useState(null);
   const canEdit = canPrice || priceMode === 'request';
   return (
     <div className="lcards">
-      <div className="lc-top"><b>已选 {lines.length} 行</b><span className="grow" />{lines.length > 0 && undo}<button type="button" className="btn sm" onClick={onTable}>表格</button></div>
+      <div className="lc-top"><b>已选 {lines.length} 行</b><span className="grow" />{lines.length > 0 && undo}{sw}</div>
       {!lines.length && <div className="empty">还没选货。点上面「看图选货」，或直接输型号。</div>}
-      {lines.map((l) => {
+      <div className="lk-grid">{lines.map((l) => {
         const p = l.product; const st = lineStatus(l); const e = errors?.[l.key]; const bad = showErrors && st !== 'blank' && !(Number(l.qty_req) > 0);
         if (!p) return (
-          <div key={l.key} className="lc"><span className="lc-x"><b>{l.model || l.code_in || '空白行'}</b><small>{catName(l.category_id)} <span className={`pill ${st === 'unmet' ? 'amber' : st === 'blank' ? 'gray' : 'red'}`}>{{ unmet: '没建档 → 记成需求', badcode: '编码不存在', needcat: '要选种类', multi: '几个编码要挑' }[st] || '空白'}</span>{st !== 'unmet' && <> 切到「表格」里改</>}</small></span>
-            {st === 'unmet' && <Stepper value={l.qty_req} onChange={(v) => onPatch(l, { qty_req: v }, '改数量')} />}<button type="button" className="lc-del" aria-label={`删除 ${l.model || ''}`} onClick={() => onDel(l)}>✕</button></div>);
-        const s = stockOf(l); const a = s.on_hand - s.reserved; const need = Number(l.qty_req) || 0; const fl = showPrice && canPrice ? priceFlag(l, tier, fx) : null; const edited = Number(l.req_price) > 0 ? '申请价' : Number(l.unit_price) > 0 ? '手改' : '';
+          <div key={l.key} className="lk warnc"><div className="lk-h"><span className="lk-x"><b>{l.model || l.code_in || '空白行'}</b><KindTag cat={catName(l.category_id)} /></span><button type="button" className="lc-del" aria-label={`删除 ${l.model || ''}`} onClick={() => onDel(l)}>✕</button></div>
+            <span className={`pill ${st === 'unmet' ? 'amber' : st === 'blank' ? 'gray' : 'red'}`}>{{ unmet: '没建档 → 记成需求', badcode: '编码不存在', needcat: '要选种类', multi: '几个编码要挑' }[st] || '空白'}</span>{st !== 'unmet' && <small className="muted">切到「表格」里改</small>}
+            {st === 'unmet' && <div className="lk-qp"><Stepper value={l.qty_req} onChange={(v) => onPatch(l, { qty_req: v }, '改数量')} /></div>}</div>);
+        const s = stockOf(l); const a = s.on_hand - s.reserved; const need = Number(l.qty_req) || 0; const fl = showPrice && canPrice ? priceFlag(l, tier, fx) : null; const edited = Number(l.req_price) > 0 ? '申请' : Number(l.unit_price) > 0 ? '手改' : '';
         return (
-          <div key={l.key} className={`lc ${bad || e ? 'bad' : ''}`}>
-            <ProductPic p={p} onClick={() => setBig(p)} />
-            <span className="lc-x"><b>{p.model}</b><small>{p.category} · <span className="mono">{p.code}</span></small>
-              <small>{need > a ? <span className="pill amber">{a <= 0 ? '没货' : hq ? '货不够' : `只有 ${a}`}</span> : <span className="pill green">{hq ? LV(a) : `可售 ${qty(a)}`}</span>}{l.note && <> 📝 {l.note}</>}</small>
-              {e && <small className="red-t">{Object.values(e)[0]}</small>}</span>
-            <button type="button" className="lc-del" aria-label={`删除 ${p.model}`} onClick={() => onDel(l)}>✕</button>
-            <div className="lc-f">
+          <div key={l.key} className={`lk ${bad || e ? 'bad' : ''}`}>
+            <div className="lk-h"><ProductPic p={p} onClick={() => setBig(p)} /><span className="lk-x"><b>{p.model}</b><KindTag cat={p.category} /></span><button type="button" className="lc-del" aria-label={`删除 ${p.model}`} onClick={() => onDel(l)}>✕</button></div>
+            <SharedLine list={p.shared_models} />
+            <span className="lk-c"><small className="mono muted">{p.code}{p.variant ? ` · ${p.variant}` : ''}</small>{need > a ? <span className="pill amber">{a <= 0 ? '没货' : hq ? '货不够' : `只有 ${a}`}</span> : <span className="pill green">{hq ? LV(a) : `可售 ${qty(a)}`}</span>}<button type="button" className="lc-m" aria-label="仓库和备注" title="换仓 / 写备注" onClick={() => setMore(more === l.key ? null : l.key)}>{l.note ? '📝' : '⋯'}</button></span>
+            {e && <small className="red-t">{Object.values(e)[0]}</small>}
+            <div className="lk-qp"><Stepper value={l.qty_req} onChange={(v) => onPatch(l, { qty_req: v }, '改数量')} />
               {showPrice && (pr === l.key ? <MoneyIn className="in lc-pi" autoFocus inputMode="decimal" defaultValue={String(shownPrice(l, tier, fx) || '')} onBlur={(ev) => { setPr(null); const v = ev.target.value; if (String(Number(v) || '') !== String(shownPrice(l, tier, fx) || '')) onPrice(l, v); }} onKeyDown={(ev) => ev.key === 'Enter' && ev.currentTarget.blur()} />
-                : <button type="button" className="lc-p" disabled={!canEdit} onClick={() => setPr(l.key)}>{money(shownPrice(l, tier, fx), currency)}{canEdit && ' ✎'}{edited && <span className="pill amber">{edited}</span>}{fl && <span className={`pill ${fl === '会亏' ? 'red' : 'amber'}`}>{fl}</span>}</button>)}
-              <button type="button" className="lc-m" aria-label="仓库和备注" onClick={() => setMore(more === l.key ? null : l.key)}>⋯</button><span className="grow" />
-              <Stepper value={l.qty_req} onChange={(v) => onPatch(l, { qty_req: v }, '改数量')} />
-            </div>
+                : <button type="button" className="lk-p" disabled={!canEdit} title={canEdit ? '点一下改价' : ''} onClick={() => setPr(l.key)}><b>{money(shownPrice(l, tier, fx), currency)}</b>{fl ? <i className={fl === '会亏' ? 'red' : 'amber'}>{fl}</i> : edited ? <i className="amber">{edited}</i> : null}</button>)}</div>
             {more === l.key && <div className="lc-more">{p.stock.length > 1 && <select className="in" value={l.stock_item_id} onChange={(ev) => onPatch(l, { stock_item_id: ev.target.value }, '换仓')}>{p.stock.map((x) => <option key={x.stock_item_id} value={x.stock_item_id}>{x.warehouse} · {hq ? LV(x.on_hand - x.reserved) : `可售 ${x.on_hand - x.reserved}`}</option>)}</select>}
               <input className="in" placeholder={priceMode === 'request' && !canPrice ? '备注（要议价就写客户的理由）' : '备注'} value={l.note || ''} onChange={(ev) => onPatch(l, { note: ev.target.value }, '改备注')} /></div>}
           </div>);
-      })}
+      })}</div>
       {big && <BigPic p={big} tier={tier} showPrice={showPrice} onClose={() => setBig(null)} />}
     </div>);
 }

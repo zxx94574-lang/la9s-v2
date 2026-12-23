@@ -44,9 +44,9 @@ export function GateActions({ g, deal, debt, oldest }) {
   };
   const pending = g.req?.status === 'pending';
   return (<>
-    {g.held && debt > 0 && <button type="button" className="linkbtn small" onClick={copy} title="一句现成的法语：还欠多少、最老多少天、付了就发货。不带任何联系方式">复制给客户的话</button>}
-    {g.held && !pending && g.mode === 'block' && <button type="button" className="linkbtn small" onClick={() => setAsk(true)}>{admin ? '放行这张单 ›' : '申请放行 ›'}</button>}
-    {pending && admin && <><button type="button" className="btn sm primary" onClick={() => setDec({ ok: true })}>批</button><button type="button" className="btn sm" onClick={() => setDec({ ok: false })}>不批</button></>}
+    {g.held && debt > 0 && <button type="button" className="linkbtn small hide-m" onClick={copy} title="一句现成的法语：还欠多少、最老多少天、付了就发货。不带任何联系方式">复制给客户的话</button>}
+    {g.held && !pending && g.mode === 'block' && <button type="button" data-fix-go className="btn sm primary" onClick={() => setAsk(true)}>{admin ? '放行这张单' : '申请放行'}</button>}
+    {pending && admin && <><button type="button" data-fix-go className="btn sm primary" onClick={() => setDec({ ok: true })}>批</button><button type="button" className="btn sm" onClick={() => setDec({ ok: false })}>不批</button></>}
     {admin && <button type="button" className="gear-btn" title="欠款拦不拦、怎么拦" onClick={() => setCfg(true)}>⚙</button>}
     <span style={{ color: 'var(--ink, #1a2233)', fontWeight: 400 }}>{/* 弹窗别跟着黄条变色 */}
       {ask && <AskModal deal={deal} g={g} admin={admin} onClose={() => setAsk(false)} />}

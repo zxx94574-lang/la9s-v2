@@ -17,7 +17,7 @@ import { hubOf } from '../components/Nav.jsx';
 import { markFrom } from '../components/ModTodo.jsx';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, useNarrowScreen, Pill, Info, Modal, MultiChoice, Assumed } from '../components/ui.jsx';
+import { useApp, useData, useNarrowScreen, TierPill, Pill, Info, Modal, MultiChoice, Assumed } from '../components/ui.jsx';
 import { IssueList } from '../components/IssueReport.jsx';
 import TierCheck, { useTierCheck } from '../components/TierCheck.jsx';
 import DirectiveBoard from '../components/Directives.jsx';
@@ -240,9 +240,9 @@ export default function Todo() {
     return (
       <div key={d.id} className="row between todo-row od-row" onClick={() => go('deal/' + d.id)}>
         <div className="stack" style={{ gap: 3, minWidth: 0 }}>
-          <div><b style={{ fontSize: 15 }}>{d.customer_name}</b> <span className="muted small hide-m">{d.city} · {d.customer_code}</span>{d.urgent && <span className="pill red" style={{ marginLeft: 6 }}>中方标紧急</span>}{d._stale && <span className="pill red" style={{ marginLeft: 6 }}>昨天没做完</span>}{o && <span className={`pill ${o.tier === 'amber' ? 'amber' : 'red'}`} style={{ marginLeft: 6 }}>下单 {o.label}</span>}{later && <span className="pill gray" style={{ marginLeft: 6 }}>{later} 回来</span>}</div>
+          <div><b style={{ fontSize: 15 }}>{d.customer_name}</b> <TierPill tier={d.tier} short empty="" /> <span className="muted small hide-m">{d.city} · {d.customer_code}</span>{d.urgent && <span className="pill red" style={{ marginLeft: 6 }}>中方标紧急</span>}{d._stale && <span className="pill red" style={{ marginLeft: 6 }}>昨天没做完</span>}{o && <span className={`pill ${o.tier === 'amber' ? 'amber' : 'red'}`} style={{ marginLeft: 6 }}>下单 {o.label}</span>}{later && <span className="pill gray" style={{ marginLeft: 6 }}>{later} 回来</span>}</div>
           <div className="small muted">{d.biz_no} · {d.line_count} 个型号{wantDue(d) && <> · <Pill tone="red">客户要货 {dDate(d.want_on)}</Pill></>}</div>
-          <div className="small">👉 {Number(d.busy_n) >= 3 && ['quoted', 'hotline_ok'].includes(d.status) ? '联系 3 次客户都忙：可以作废，或改天再联系' : n.what}{admin && <span className="muted">（{n.roles.map((r) => ROLES[r]?.label || r).join('/')}）</span>}</div>
+          <div className="small od-what">{Number(d.busy_n) >= 3 && ['quoted', 'hotline_ok'].includes(d.status) ? '联系 3 次客户都忙：可以作废，或改天再联系' : n.what}{admin && <span className="muted">（{n.roles.map((r) => ROLES[r]?.label || r).join('/')}）</span>}</div>
         </div>
         <div className="row" style={{ flexShrink: 0 }}>{admin && <button type="button" className="btn sm ghost hide-m" onClick={(e) => urgent(e, d)}>{d.urgent ? '取消紧急' : '设为紧急'}</button>}<span className="hide-m"><Pill tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Pill></span><span className="muted">›</span></div>
       </div>);

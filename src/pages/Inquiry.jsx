@@ -226,7 +226,7 @@ export default function Inquiry({ embedded, from, to } = {}) {   // from / to：
           <button type="button" className={`chip ${!sysF ? 'on' : ''}`} onClick={() => setSysF('')}>全部 <b>{rows0.length}</b></button>
           {Object.entries(INQ_SYS).map(([k, [l, tone]]) => <button type="button" key={k} className={`chip ${sysF === k ? 'on' : ''}`} onClick={() => setSysF(sysF === k ? '' : k)}><Pill tone={tone}>{l}</Pill> <b>{sysN[k]}</b></button>)}
         </div></div>
-        <Grid id="inquiries" columns={cols} rows={rows} empty={sysF ? `这段时间没有「${INQ_SYS[sysF][0]}」的询单` : '还没有询单'}
+        <Grid id="inquiries" listCard={{ title: 'who', right: 'status', tags: ['lines', 'want_on', 'note'], foot: ['iq_no', 'created_at', 'owner_name', 'biz_no'] }} columns={cols} rows={rows} empty={sysF ? `这段时间没有「${INQ_SYS[sysF][0]}」的询单` : '还没有询单'}
           tools={<label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={mineOnly} onChange={(e) => setMineOnly(e.target.checked)} />只看我跟的</label>}
           rowActions={[
             { label: '转成报价（定价）', tone: 'primary', when: (i) => role === 'admin' && ['new', 'contacted'].includes(i.status), run: (i) => setConv(i) },

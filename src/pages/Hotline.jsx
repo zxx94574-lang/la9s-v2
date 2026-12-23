@@ -95,10 +95,10 @@ export default function Hotline() {
           <span className="small muted" style={{ alignSelf: 'center' }}>今天已打 <b>{todayCalls.length}</b>{todayCalls.length > 0 && <>：下单 {byResult.order}，要报价 {byResult.quote}，没接 {byResult.no_answer}</>}</span>
         </div>
         {tab === 'lists' ? <div className="card-b"><CallLists /></div> : tab === 'queue' ? (<>
-          <Grid id="hotline-queue" table="deals" columns={qCols} rows={queue} onRowClick={(c) => setOpen(c.id)} rowActions={can(role, 'prospect') ? [{ label: '☎ 记这通电话的结果', run: (c) => setCallFor(c) }] : undefined} empty="今天没有要打的 👍"
+          <Grid id="hotline-queue" listCard={{ title: 'name', right: 'phone', tags: ['why'], foot: ['code', 'city', 'kind'] }} table="deals" columns={qCols} rows={queue} onRowClick={(c) => setOpen(c.id)} rowActions={can(role, 'prospect') ? [{ label: '☎ 记这通电话的结果', run: (c) => setCallFor(c) }] : undefined} empty="今天没有要打的 👍"
             tools={<div className="seg">{[['spare', '备件'], ['recycle', '回收']].map(([v, l]) => <button type="button" key={v} className={line === v ? 'on' : ''} onClick={() => setLine(v)}>{l}</button>)}</div>} />
         </>) : (<>
-          <Grid id="hotline-log" table="hotline_calls" columns={lCols} rows={who ? data.calls.filter((r) => (r.staff_id || '') === who) : data.calls} onRowClick={(r) => setOpen(r.customer_id)} empty="这段时间没有回访记录"
+          <Grid id="hotline-log" listCard={{ title: 'name', right: 'result', tags: ['note'], foot: ['at', 'channel', 'staff', 'next_follow_on'] }} table="hotline_calls" columns={lCols} rows={who ? data.calls.filter((r) => (r.staff_id || '') === who) : data.calls} onRowClick={(r) => setOpen(r.customer_id)} empty="这段时间没有回访记录"
             tools={<span className="small muted">联系记录按右上角选的时间段列</span>} />
         </>)}
       </div>

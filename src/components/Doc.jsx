@@ -258,6 +258,7 @@ export function DocActions({ kind, deal, lines, balance, ret, printLabel = '打�
   const { toast, role } = useApp();
   const [brand, setBrand] = useState('la9s');
   const staff = !['boss', 'clerk'].includes(role);
+  const nar = useNarrow(); const [mo, setMo] = useState(false); const less = nar && !mo && staff;   // 652：手机上只留最常用的一个，抬头 / 语言 / 文字 / 打印收进 ⋯
   const copy = async () => {
     try {
       const blob = await toBlob(ref.current.firstChild, { pixelRatio: 2, backgroundColor: '#fff' });
@@ -274,11 +275,12 @@ export function DocActions({ kind, deal, lines, balance, ret, printLabel = '打�
   const print = () => { setPrinting(true); setTimeout(() => { try { window.print(); } catch { toast('这个页面不允许打印，请用电脑浏览器打开本地版', 'err'); } setPrinting(false); }, 50); };
   return (
     <>
-      {staff && <span className="seg sm" title="单据抬头：默认 LA&9S；发货 / 本地税务用途选 G&S（只放名字和 logo，不放地址电话）">{[['la9s', 'LA&9S'], ['gs', 'G&S']].map(([k, l]) => <button type="button" key={k} className={brand === k ? 'on' : ''} onClick={() => setBrand(k)}>{l}</button>)}</span>}
-      {staff && <DocLangSeg />}
+      {staff && !less && <span className="seg sm" title="单据抬头：默认 LA&9S；发货 / 本地税务用途选 G&S（只放名字和 logo，不放地址电话）">{[['la9s', 'LA&9S'], ['gs', 'G&S']].map(([k, l]) => <button type="button" key={k} className={brand === k ? 'on' : ''} onClick={() => setBrand(k)}>{l}</button>)}</span>}
+      {staff && !less && <DocLangSeg />}
       {!hideCopy && <button type="button" className="btn primary" onClick={copy}>⧉ {copyLabel}</button>}
-      {!hideText && <button type="button" className="btn" title="复制成一段文字，在 WhatsApp 直接粘贴发送" onClick={async () => toast((await copyText(docText({ kind, deal, lines, balance, ret }))) ? '文字已复制，到 WhatsApp 直接粘贴' : '浏览器不允许复制', 'ok')}>✎ 复制文字</button>}
-      {!hidePrint && <button type="button" className={`btn ${primary === 'print' ? 'dark' : ''}`} onClick={print}>🖨 {printLabel}</button>}
+      {!hideText && !less && <button type="button" className="btn" title="复制成一段文字，在 WhatsApp 直接粘贴发送" onClick={async () => toast((await copyText(docText({ kind, deal, lines, balance, ret }))) ? '文字已复制，到 WhatsApp 直接粘贴' : '浏览器不允许复制', 'ok')}>✎ 复制文字</button>}
+      {!hidePrint && (!less || hideCopy) && <button type="button" className={`btn ${primary === 'print' ? 'dark' : ''}`} onClick={print}>🖨 {printLabel}</button>}
+      {nar && staff && <button type="button" className="btn" aria-expanded={mo} aria-label="抬头、语言、文字、打印" onClick={() => setMo(!mo)}>{mo ? '收起' : '⋯'}</button>}
       {createPortal(<div className={`docwrap ${printing ? 'print-root' : ''}`} ref={ref}><BrandCtx.Provider value={{ brand }}><DocSheet kind={kind} deal={deal} lines={lines} balance={balance} ret={ret} /></BrandCtx.Provider></div>, document.body)}
     </>
   );

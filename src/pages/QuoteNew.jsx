@@ -144,31 +144,6 @@ export default function QuoteNew() {
     } finally { setBusy(false); }
   };
 
-  // 0076 熟客直接下单: 不走报价确认, 下推找货前自动查 价格 / 欠款 / 特批 三道关
-  // 524 (Frank 11-26 16:25): 删掉「熟客直接下单」—— 它在找货前就查欠款, 违反「只拦出库不拦找货」; 截图第 4 步客户确认时本来就要. 一律 保存报价 → 第 1 步确认 → 下推找货. 后台 create_direct_order 留着, 老单照常
-  const directOk = false;
-  const submitDirect = async () => {
-    setErrs(true);
-    const fin = finalizeLines(lines);
-    if (fin.error) return toast(fin.error, 'err');
-    if (!fin.lines.length) return toast('请至少添加一行物料', 'err');
-    if (fin.lines.some((l) => !l.product)) return toast('有没编码的型号：直接下单只能选有编码的；没编码的点「先报价」', 'err');
-    const zero = fin.lines.filter((l) => !(Number(l.qty_req) > 0));
-    if (zero.length) { setCellErrs(Object.fromEntries(zero.map((l) => [l.key, { qty_req: '数量不能为 0' }]))); return toast(`${zero.length} 行数量为 0（已标红）`, 'err'); }
-    const noWhy = fin.lines.filter((l) => Number(l.req_price) > 0 && !String(l.note || '').trim());
-    if (noWhy.length) { setCellErrs(Object.fromEntries(noWhy.map((l) => [l.key, { note: '要议价的行写上客户的理由' }]))); return toast(`${noWhy.length} 行要议价但没写理由（已标红）：在备注里写客户怎么说的`, 'err'); }
-    if (!waProof) return toast('贴一张客户下单的截图（群里那条消息），证明是客户要的', 'err');
-    setBusy(true);
-    try {
-      const payload = fin.lines.map((l) => ({ product_id: l.product.id, qty_req: Number(l.qty_req), stock_item_id: l.stock_item_id || null, note: l.note || null,
-        ...(Number(l.unit_price) > 0 ? { unit_price: Number(l.unit_price) } : {}), ...(Number(l.req_price) > 0 ? { requested_price: Number(l.req_price), reason: l.note } : {}) }));
-      const [{ r }] = await call(role, `select app.create_direct_order($1,$2,'XOF',$3,$4,$5) as r`, [org, customer, JSON.stringify(payload), waProof, note || null]);
-      refresh(); setWaProof('');
-      toast({ picking: '已直接下推找货（价格、欠款都没问题）', price: '有要议价的行：已送中方，议完价自动下推找货', credit: '客户超欠款上限 / 账期：已转财务对账，收到款自动下推找货', approval: '这张单要中方特批：批了自动下推找货' }[r.state] || '已保存');
-      clearWip(); go('deal/' + r.deal);
-    } catch (e) { toast(friendlyError(e), 'err'); } finally { setBusy(false); }
-  };
-
   const t = lineTotals(lines, tier, showPrice, fx);
   // 板块 (11-01 布局编辑样板页): 中方可以调顺序 / 宽度 / 隐藏; 比如明细 8 + 合计和按钮 4 = 按钮放到右侧栏
   const nowPrice = (l) => (Number(l.req_price) > 0 ? Number(l.req_price) : (Number(l.unit_price) > 0 ? Number(l.unit_price) : tierPrice(l, tier, fx)));
@@ -182,9 +157,9 @@ export default function QuoteNew() {
 
   const blocks = [
     { id: 'head', title: '日期 · 客户 · 币种', span: 12, locked: true, render: () => (<>
-      {narrow ? (
+      {/* 652：电脑也一样 —— 日期 / 币种 / 备注默认今天 · XOF，收成一个小按钮，要改才点开 */}
         <div className="card card-b qh">
-          <CustomerSelect customers={data.customers} value={customer} onChange={setCustomer} />
+          <div className="qh-c"><CustomerSelect customers={data.customers} value={customer} onChange={setCustomer} /></div>
           {cust && !cust.tier && <span className="pill amber">没档位，报不了价</span>}
           <div className="qh-r"><button type="button" className="qh-b" onClick={() => setHeadMore(!headMore)} aria-expanded={headMore}>{date === today() ? '今天' : date} · {currency}{fx ? ` ${fx}` : ''}{note ? ' · 📝' : ''} <i>{headMore ? '收起 ⌃' : '日期 / 币种 / 备注 ⌄'}</i></button>{cust && <button type="button" className="btn sm" onClick={() => setCustOpen(true)}>客户档案 ↗</button>}</div>
           {(headMore || (currency !== 'XOF' && !fx)) && <div className="qh-m"><DatePicker value={date} onChange={setDate} />
@@ -193,18 +168,7 @@ export default function QuoteNew() {
         {currency !== 'XOF' && <span className="row" style={{ gap: 6 }}><span className="small">汇率</span>
           <RateInput a={currency} b="XOF" value={fxIn} onChange={(v) => setFxIn(v === '' ? '' : String(v))} invalid={!fx && errs} /></span>}
             <input className="in" value={note} onChange={(e) => setNote(e.target.value)} placeholder="整单备注（可不填）" /></div>}
-        </div>) : (
-      <div className="card card-b row" style={{ gap: 12, flexWrap: 'wrap' }}>
-        <DatePicker value={date} onChange={setDate} />
-        <div className="grow" style={{ maxWidth: 460, minWidth: 220 }}><CustomerSelect customers={data.customers} value={customer} onChange={setCustomer} /></div>
-        {cust && <button type="button" className="btn sm" onClick={() => setCustOpen(true)} title="客户档案">档案 ↗</button>}
-        {cust && !cust.tier && <span className="pill amber" title="没档位报不了价：在档案里给档位，或建客户时选店铺类型">没档位</span>}
-        <Choice value={currency} onChange={(v) => { setCurrency(v); setPriceOk(false); }} options={role === 'admin' || tier === 'S' ? ['XOF', 'CNY', 'USD'] : ['XOF', 'USD']} />
-        {currency === 'CNY' && tier && tier !== 'S' && <span className="pill amber" title="人民币报价按规矩只给 S 档；你是中方，可以破例">破例：不是 S 档</span>}
-        {currency !== 'XOF' && <span className="row" style={{ gap: 6 }}><span className="small">汇率</span>
-          <RateInput a={currency} b="XOF" value={fxIn} onChange={(v) => setFxIn(v === '' ? '' : String(v))} invalid={!fx && errs} /></span>}
-        <span className="pill gray" title="由账号决定，不能改">🇨🇮 科特迪瓦 · 账号固定</span>
-      </div>)}
+        </div>
       {needOk && cust && <div className="cust-ok">
         <div><b>确认是这位客户？</b> <span className="mono">{cust.code || cust.temp_code || '没编码'}</span> · <b>{cust.name}</b>{cust.city ? ` · ${cust.city}` : ''}{cust.market ? ` · ${cust.market}` : ''}{cust.phone ? ` · ${cust.phone}` : ''}{cust.owner ? ` · 归 ${cust.owner}` : ''}
           <span className={`pill ${isNew ? 'amber' : 'green'}`} style={{ marginLeft: 8 }}>{isNew ? '没成交过 → 记询单' : '成交过 → 直接报价'}</span></div>
@@ -212,7 +176,7 @@ export default function QuoteNew() {
         <div className="row" style={{ gap: 8 }}><button type="button" className="btn primary" onClick={() => setCustOk(customer)}>对，是这位 →</button><button type="button" className="btn" onClick={() => { setCustomer(''); setCustOk(''); }}>选错了，重选</button><button type="button" className="btn ghost" onClick={() => go('inquiry')}>← 回询单列表</button></div>
       </div>}
       {isNew && !needOk && <div className="newcust-inq"><b>🆕 {cust?.name} 还没成交过 → 这张先记成「询单」</b><span>档位、价格由中方定；成交后在「订单 → 询单」里一键转成报价。下面照样输型号、数量。</span></div>}
-      {customer && !isNew && !needOk && (narrow ? <details className="debt-m"><summary>⚠ 这位客户有欠款要留意</summary><DebtBanner customerId={customer} /></details> : <div style={{ marginTop: 10 }}><DebtBanner customerId={customer} /></div>)}</>) },
+      {customer && !isNew && !needOk && <DebtBanner customerId={customer} />}</>) },
     { id: 'lines', title: '询单明细', span: 12, locked: true, render: () => (
       <div className={`card ${!narrow && !customer && !lines.some((l) => l.product || l.model) ? 'need-first' : ''} ${needOk ? 'wait-ok' : ''}`}>
         {!narrow && !customer && !lines.some((l) => l.product || l.model) && <div className="need-first-tip">① 先在上面选客户（价格按客户档位带出）　② 再在这里输型号加货</div>}
@@ -224,33 +188,9 @@ export default function QuoteNew() {
           showErrors={errs} showPrice={showPrice && !!tier && priced} currency={currency} canPrice={canPrice && !!tier && priced} priceMode={tier && priced ? priceMode : null} fx={fx}
           extraTools={showPrice && customer ? <button type="button" className="btn soft" onClick={() => setHistOpen(true)} title="这个客户以前每张单成交的价，不用跳页">🕘 历史价格</button> : null}
           onProductOpen={(p) => setProdOpen(p)} errors={cellErrs} />
-        {canPrice && tier && <div className="card-b hint" style={{ borderTop: '1px solid var(--line-2)' }}>单价格子里可以直接给价（谈好的价）：标 ✎ 手改、报价单上留痕；没给的按「{cust?.tier}」档位价。</div>}
+        {canPrice && tier && <div className="card-b hint hi" style={{ borderTop: '1px solid var(--line-2)' }}>单价格子里可以直接给价（谈好的价）：标 ✎ 手改、报价单上留痕；没给的按「{cust?.tier}」档位价。</div>}
         {currency !== 'XOF' && <div className="card-b hint">{fx ? `价格 = XOF 档位价 ÷ ${fx}（按你填的汇率，保留两位小数），保存时汇率锁在这张单上。` : `先在上面填汇率（1 ${currency} = ? XOF），价格才会显示。`}</div>}
       </div>) },
-    { id: 'note', title: '整单备注', span: 12, render: () => (
-      <div className="card card-b"><input className="in" value={note} onChange={(e) => setNote(e.target.value)} placeholder="整单备注（可选）" /></div>) },
-    { id: 'sum', title: '合计', span: 12, render: () => (
-      <div className="card"><div className="sumbar">
-        <div className="s"><div className="k">型号数</div><div className="v">{t.n}</div></div>
-        <div className="s"><div className="k">总件数</div><div className="v">{qty(t.pcs)}</div></div>
-        {showPrice && tier && priced && <div className="s"><div className="k">报价金额（按 {cust.tier} 档{fx ? ` · 汇率 ${fx}` : ''}）</div><div className="v">{money(t.amt, currency)} {currency}</div></div>}
-      </div></div>) },
-    { id: 'actions', title: '操作按钮', span: 12, locked: true, render: () => (
-      <div className="card">
-        {directOk && <div className="card-b direct-box">
-          <div className="row" style={{ gap: 10, alignItems: 'flex-start', flexWrap: 'wrap' }}>
-            <div className="grow" style={{ minWidth: 220 }}>
-              <b>熟客直接下单</b> <Info>不走报价确认。下推找货前系统自动查三道关：① 价格（有「申请价」的行要中方议价）② 欠款（超上限 / 超账期转财务对账）③ 特批。都过了直接下推找货；卡住的批完 / 收到款后自动下推。</Info>
-              <div className="small muted">客户原话截图 *（群里那条下单消息）</div>
-            </div>
-            <PhotoInput value={waProof} onChange={setWaProof} label="贴截图" camera={false} invalid={errs && !waProof} />
-            <button type="button" className="btn primary lg" disabled={busy} onClick={submitDirect}>{busy ? '下单中…' : '直接下单 →'}</button>
-          </div>
-        </div>}
-        <div className="actionbar">
-        <span className="hint">{can(role, 'quote') ? (directOk ? '新客户、大单或要先给客户看价，就先报价。' : '') : `当前岗位不能报价（${whoCan('quote')}）`}</span>
-        <button type="button" className={`btn ${directOk ? '' : 'primary'} lg`} disabled={busy || !can(role, 'quote')} onClick={submit}>{busy ? '保存中…' : isNew ? '保存成询单 →' : priceOk ? '改价核对过，保存报价单 →' : directOk ? '先报价 →' : '保存报价单 →'}</button>
-      </div></div>) },
   ];
   return (
     <>
@@ -283,9 +223,9 @@ export default function QuoteNew() {
       {prodOpen && <ProductDrawer product={prodOpen} tier={tier} onClose={() => setProdOpen(null)} />}
       {custOpen && cust && <CustomerDrawer id={cust.id} onClose={() => setCustOpen(false)} />}
 
-      <LayoutGrid page="quote" blocks={narrow ? blocks.filter((b) => ['head', 'lines'].includes(b.id)) : blocks} defaultGap={10} />
+      <LayoutGrid page="quote" blocks={blocks} defaultGap={10} />
       {/* 651：手机 —— 合计和保存一直在手边（底栏上面），不用滑到最底下找 */}
-      {narrow && <div className="qbar"><span className="grow"><b>{t.n}</b> 个型号 · <b>{qty(t.pcs)}</b> 片{showPrice && tier && priced && <em>{money(t.amt, currency)} {currency}</em>}</span>
+      {<div className="qbar"><span className="grow"><b>{t.n}</b> 个型号 · <b>{qty(t.pcs)}</b> 片{showPrice && tier && priced && <em>{money(t.amt, currency)} {currency}</em>}</span>
         <button type="button" className="btn primary lg" disabled={busy || !can(role, 'quote')} title={!can(role, 'quote') ? `当前岗位不能报价（${whoCan('quote')}）` : ''} onClick={submit}>{busy ? '保存中…' : isNew ? '保存成询单' : priceOk ? '核对过，保存' : '保存报价'}</button></div>}
     </>
   );

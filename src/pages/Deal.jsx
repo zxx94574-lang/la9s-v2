@@ -4,6 +4,7 @@ import { DoneHost } from '../components/Done.jsx';
 // the current step shows its action, a finished step shows a read-only record (待改 13).
 // Going back = 「撤回到上一步」 with a reason (待改 14); cancelled deals can be restored (待改 16).
 import DebtBanner from '../components/DebtBanner.jsx';
+import { useDebtGate } from '../components/DebtGate.jsx';
 import { OptNote } from '../components/Opts.jsx';
 import { LossGate, LossReview } from '../components/Loss.jsx';
 import { DiscountModal, canDiscount } from '../components/Discount.jsx';
@@ -45,6 +46,11 @@ const EVENT_STEP = { quote_created: 'quote', deal_split: 'quote', split_created:
   picking_started: 'pick', pick_submitted: 'pick', sales_order_created: 'so', price_set: 'so', customer_confirmed: 'so', lines_added: 'so', staged: 'ship', partial_reason: 'ship',
   pick_reviewed: 'ship', bl_issued: 'ship', shipped: 'ship', shipment_voided: 'ship', customer_received: 'sign', balance_confirmed: 'sign', receipt_discrepancy: 'sign', discrepancy_decided: 'sign', discrepancy_corrected: 'sign',
   prepayment_applied: 'pay', written_off: 'pay', receipt_voided: 'pay', bad_debt_written_off: 'pay', return_requested: 'return', return_approved: 'return', return_reconciled: 'return', return_settled: 'return', return_given_back: 'return', return_undone: 'return' };
+const CAT = { org: null, at: 0, p: null };
+function slowCat(org) {
+  if (CAT.org !== org || Date.now() - CAT.at > 6e4) { CAT.org = org; CAT.at = Date.now(); CAT.p = Promise.all([q(Q.employees, [org]), q(Q.catalog, [org]), q(Q.categories, [org])]).then(([employees, catalog, categories]) => ({ employees, catalog, categories }), (e) => { CAT.at = 0; throw e; }); }
+  return CAT.p;
+}
 export default function Deal({ id }) {
   const { org, role, toast, refresh, go: nav } = useApp();
   const [view, setView] = useState(null);
@@ -58,22 +64,26 @@ export default function Deal({ id }) {
   useEffect(() => { try { const a = sessionStorage.getItem('la9s.addon'); if (a && addons.some((x) => x.id === a)) { sessionStorage.removeItem('la9s.addon'); setView('addon:' + a); } } catch { /* */ } }, [addons]);
   const [logOpen, setLogOpen] = useState(false);      // 减法巡检 C3: 操作记录默认收起
   const [mOpen, setMOpen] = useState(null);           // 减法巡检 C2: 毛利默认只显示一个小块; null = 跟着「亏没亏」自动定
-  const { data, error } = useData(async () => {
-    const [deal] = await q(Q.dealById, [id]);
-    if (!deal) return { deal: null };
-    const [lines, events, shipments, returns, receipts, employees, catalog, categories, [credit]] = await Promise.all([
-      q(Q.dealLines, [id]), q(Q.dealEvents, [id]), q(Q.dealShipments, [id]), q(Q.dealReturns, [id]), q(Q.dealReceipts, [id]),
-      q(Q.employees, [org]), q(Q.catalog, [org]), q(Q.categories, [org]), q(`select * from app.v_customer_credit where customer_id = $1`, [deal.customer_id])]);
-    // 239 ② (Frank 11-11): 订单之间联动 —— 这个客户别的单上还没办完的事, 在这张单里也看得到
-    const others = await q(`select * from (select d.id, d.biz_no,
+  // 652（12-23 Frank：单子一步一步走太慢、卡）：以前每走一步都把整张单 + 2,500 个物料（一兆多）+ 全部员工重取一遍，而且分三段一段等一段。
+  // 现在：一次全发出去、一趟回来；物料 / 员工 / 种类 1 分钟内不重取。
+  const { data: cat } = useData(() => slowCat(org), [org]);
+  const { data: d0, error } = useData(async () => {
+    const C = '(select customer_id from app.deals where id = $1)';
+    const [[deal], lines, events, shipments, returns, receipts, [credit], others, discs] = await Promise.all([
+      q(Q.dealById, [id]), q(Q.dealLines, [id]), q(Q.dealEvents, [id]), q(Q.dealShipments, [id]), q(Q.dealReturns, [id]), q(Q.dealReceipts, [id]), q(`select * from app.v_customer_credit where customer_id = ${C}`, [id]),
+      // 239 ② (Frank 11-11): 订单之间联动 —— 这个客户别的单上还没办完的事, 在这张单里也看得到
+      q(`select * from (select d.id, d.biz_no,
         (select count(*) from app.shipments sx where sx.deal_id = d.id and sx.voided_at is null and sx.customer_received_at is null)::int as unsigned_n,
         app.balance_pending(d.id) as balance_pending,
         (select count(*) from app.returns rx where rx.deal_id = d.id and (rx.status = 'requested' or (rx.status = 'approved' and rx.reconciled_at is null)))::int as open_returns_n
-      from app.deals d where d.customer_id = $1 and d.id <> $2 and d.status <> 'cancelled' and d.kind = 'normal') x
-      where unsigned_n > 0 or balance_pending or open_returns_n > 0 order by biz_no`, [deal.customer_id, id]);
-    const discs = await q(`select * from app.receipt_discrepancies where deal_id = $1 order by reported_at`, [id]);
-    return { deal, lines, events, shipments, returns, receipts, employees, catalog, categories, credit, others, discs };
+      from app.deals d where d.customer_id = ${C} and d.id <> $1 and d.status <> 'cancelled' and d.kind = 'normal') x
+      where unsigned_n > 0 or balance_pending or open_returns_n > 0 order by biz_no`, [id]),
+      q(`select * from app.receipt_discrepancies where deal_id = $1 order by reported_at`, [id])]);
+    return deal ? { deal, lines, events, shipments, returns, receipts, credit, others, discs } : { deal: null };
   }, [id]);
+  const data = d0 && { ...d0, employees: cat?.employees || [], catalog: cat?.catalog || [], categories: cat?.categories || [] };
+  const gate = useDebtGate(d0?.deal || null); const [editTick, setEditTick] = useState(0); const [doing, setDoing] = useState(false);
+  useEffect(() => { setDoing(false); }, [d0]);
 
   usePromos(data?.deal?.customer_id || null);
   // 下推成功 (状态变了) → 回到当前这一步, 不停在刚才点开看的那一步
@@ -119,12 +129,13 @@ export default function Deal({ id }) {
   const readOnly = curIdx >= 0 && curIdx <= reached && !['ship', 'sign', 'pay'].includes(curKey) && !(curKey === 'so' && ['ordered', 'confirmed', 'reviewed', 'partial'].includes(deal.status));
 
   const act = async (okMsg, sql, params, asRole = role) => {
+    setDoing(true); setTimeout(() => setDoing(false), 8000);   // 顶上一条细进度：点了就知道在办，别连点
     try { const r = await call(asRole, sql, params); toast(okMsg); refresh(); return r; }
-    catch (e) { toast(friendlyError(e), 'err'); throw e; }
+    catch (e) { setDoing(false); toast(friendlyError(e), 'err'); throw e; }
   };
   const isAddon = String(curKey).startsWith('addon:'); const addonCur = isAddon ? addons.find((a) => 'addon:' + a.id === curKey) : null;
   const addonOk = canStartAddon(deal, role, data.shipments);
-  const ctx = { ...data, act, role, setView, readOnly, openAddon: addonOk ? () => setAddonNew(true) : null, addons };
+  const ctx = { ...data, act, role, setView, readOnly, openAddon: addonOk ? () => setAddonNew(true) : null, addons, gate, editTick, onEditQuote: () => { setEditTick((x) => x + 1); window.scrollTo({ top: 0, behavior: 'smooth' }); }, onCancel: () => setCancelOpen(true) };
 
   const docOf = (k) => ({
     quote: deal.quote_no, pick: deal.pick_no, so: deal.so_no, ship: live[0]?.out_no || deal.reviewer_name,
@@ -143,6 +154,7 @@ export default function Deal({ id }) {
 
   return (
     <>
+      {doing && <div className="doing" role="status" aria-label="正在办"><i /></div>}
       <div ref={sentRef} style={{ height: 1, marginBottom: -1 }} />
       {/* 287 (Frank 11-13): 往下滑 = 整排步骤块原样冻结在顶上, 不再缩成一行字. 手机上只冻结步骤块那一排 (下面那行按钮跟着滑走, 不挡半屏) */}
       <div className={`flow2 ${stuck ? 'stuck' : ''}`} >
@@ -247,19 +259,19 @@ export default function Deal({ id }) {
         </div>
       )}
       {!cancelled && deal.status === 'quoted' && deal.approval === 'pending' && (
-        <div className="banner info row" style={{ marginBottom: 12, gap: 8 }}>
+        <div className="banner info row" data-fix="approve" style={{ marginBottom: 12, gap: 8 }}>
           <span>{deal.direct
             ? (deal.approval_reasons.every((x) => /超欠款上限|超账期|有欠款不出货/.test(x))
               ? <>⏳ <b>熟客直接下单 · 卡在欠款关</b>：{deal.approval_reasons.join('、')}。财务对完账、登记收款后自动下推找货；中方也可以直接特批。</>
               : <>⏳ <b>熟客直接下单 · 等中方批</b>：{deal.approval_reasons.join('、')}。批了自动下推找货。</>)
             : <>⏳ 等中方审批：{deal.approval_reasons.join('、')}。批了以后才看得到价格、才能往下推。</>}</span><span className="grow" />
           {deal.direct && hasAny(role, ['finance']) && <button type="button" className="btn sm" onClick={() => nav('receipts')}>去登记收款 →</button>}
-          {role === 'admin' && <button type="button" className="btn sm primary" onClick={() => setApprove(true)}>审批</button>}
+          {role === 'admin' && <button type="button" data-fix-go className="btn sm primary" onClick={() => setApprove(true)}>审批</button>}
         </div>)}
       {!cancelled && deal.approval === 'rejected' && deal.status === 'quoted' && <ResubmitBanner deal={deal} act={act} role={role} />}
       {!cancelled && deal.approval === 'pending' && deal.approval_hold_note && <div className="banner info" style={{ marginBottom: 8 }}><b>中方说先放着、不找货：</b>{deal.approval_hold_note}</div>}
-      {!cancelled && deal.ship_hold && <div className="banner warn loss-bar" style={{ marginBottom: 12 }}><div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><span><b>⚠ 先找货、不出库：</b>{deal.ship_hold_note}。可以找货、复检、打包，<b>出库要等中方放行</b>。</span><span className="grow" />
-        {role === 'admin' && <button type="button" className="btn sm primary" onClick={() => setHoldOpen('release')}>放行出库</button>}</div></div>}
+      {!cancelled && deal.ship_hold && <div className="banner warn loss-bar" data-fix="hold" style={{ marginBottom: 12 }}><div className="row" style={{ gap: 8, flexWrap: 'wrap' }}><span><b>⚠ 先找货、不出库：</b>{deal.ship_hold_note}。可以找货、复检、打包，<b>出库要等中方放行</b>。</span><span className="grow" />
+        {role === 'admin' && <button type="button" data-fix-go className="btn sm primary" onClick={() => setHoldOpen('release')}>放行出库</button>}</div></div>}
       {!cancelled && deal.approval === 'approved' && deal.status === 'quoted' && <div className="small muted" style={{ marginBottom: 8 }}>✓ 中方已批{deal.approval_note ? `（${deal.approval_note}）` : ''}</div>}
       {cancelled && <div className="lock" style={{ marginBottom: 12 }}>这张单已作废（取消），预占的库存已释放。作废不是删除：点上面的「恢复这张单」可以恢复为报价。</div>}
       {readOnly && !cancelled && <div className="readonly-bar">🔒 这一步已下推，只读。要修改请先撤回到上一步（在上面「⋯ 更多」里，主管 / 中方，需选原因）。</div>}

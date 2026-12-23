@@ -1,7 +1,7 @@
 // 398 / 400 / 402 (Frank 11-18): 出库前追加货 = 流程条第 3 步下面的一条分支 (3.2 / 3.3…), 单独走一遍小流程:
 //   等安排找货 → 打勾找货 + 照片 → 销售单 -O2 → 客户确认 (截图) → 复检 → 并进原单一起出库.
 // 原单已经确认 / 复检好的那批不动; 货一发出去就不能再开新的追加批.
-import { TickPic } from './PhotoPick.jsx';
+import { TickCard } from './LineKit.jsx';
 import React, { useMemo, useState } from 'react';
 import { baseOf } from '../lib/optRegistry.js';
 import { q, call } from '../db/client.js';
@@ -115,22 +115,11 @@ function Pick({ addon, role }) {
     <div className="ticks">
       <div className="ticks-top"><div className="ticks-prog"><i style={{ width: `${addon.lines.length ? (done / addon.lines.length) * 100 : 0}%` }} /></div><b>已找 {done} / {addon.lines.length} 行</b><span className="grow" />
         <Info>点整行 = 找到了（变绿），再点一下 = 取消。少了就按 − 改数量，再点原因。</Info></div>
-      {sorted.map((l) => { const c = cur(l); const short = c.qty < N(l.qty_req); return (
-        <div key={l.id} className={`tick-row ${c.on ? 'done' : ''} ${short ? 'short' : ''}`}>
-          <button type="button" className="tick-main" onClick={() => tap(l)} aria-pressed={c.on}>
-            <span className="tick-box">{c.on ? '✓' : ''}</span>
-            <TickPic l={l} /><span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub">{l.category} · {l.code}{l.variant ? ` · ${l.variant}` : ''}</span></span>
-            <span className="tick-bin">{l.warehouse}<b>{l.bin || '—'}</b></span>
-          </button>
-          <span className="tick-qty">
-            <button type="button" className="step" disabled={c.qty <= 0} onClick={() => step(l, -1)} aria-label="少一片">−</button>
-            <span className="num">{qty(c.qty)}<small>/ {qty(l.qty_req)}</small></span>
-            <button type="button" className="step" disabled={c.qty >= N(l.qty_req)} onClick={() => step(l, 1)} aria-label="多一片">＋</button>
-          </span>
-          {short && <div className="tick-why">{c.on ? <span className="pill amber">少 {qty(N(l.qty_req) - c.qty)} 片 · {c.reason}</span> : <>
+      <div className="tk-grid">{sorted.map((l) => { const c = cur(l); const short = c.qty < N(l.qty_req); return (
+        <TickCard key={l.id} l={l} on={c.on} short={short} onTap={tap} qtyNow={c.qty} of={l.qty_req} max={N(l.qty_req)} onStep={(d) => step(l, d)}
+          why={short && (c.on ? <span className="pill amber">少 {qty(N(l.qty_req) - c.qty)} 片 · {c.reason}</span> : <>
             <span className="small">少 {qty(N(l.qty_req) - c.qty)} 片，原因：</span>
-            {reasons.map(([v, n]) => <button type="button" key={v} className={`chip ${c.reason === v ? 'on' : ''} ${c.ask && !c.reason ? 'err' : ''}`} onClick={() => set(l, { reason: v, on: true, ask: false })}>{n}</button>)}<OptGear optKey="note_diff" title="找少了的原因" options={NOTE_OPTIONS.diff} /></>}</div>}
-        </div>); })}
+            {reasons.map(([v, n]) => <button type="button" key={v} className={`chip ${c.reason === v ? 'on' : ''} ${c.ask && !c.reason ? 'err' : ''}`} onClick={() => set(l, { reason: v, on: true, ask: false })}>{n}</button>)}<OptGear optKey="note_diff" title="找少了的原因" options={NOTE_OPTIONS.diff} /></>)} />); })}</div>
       <div className="ticks-foot">
         <div className="field req" style={{ flex: '1 1 260px', minWidth: 0 }}><label>找货照片（货摆在地上拍）</label><PhotoInput value={photo} onChange={setPhoto} invalid={errs && !photo} label="拍找货照片" /></div>
         <button type="button" className="btn primary lg ticks-submit" onClick={submit}>提交（已找 {done} / 共 {addon.lines.length} 行）→</button>
@@ -175,16 +164,9 @@ function Review({ addon, employees }) {
   if (!hasAny(role, ['admin', 'manager'])) return <div className="card-b hint hi">客户已确认这一批，等主管复检打包。</div>;
   return (
     <div className="card-b stack">
-      {real.map((l) => (
-        <div key={l.id} className={`tick-row ${c(l) < N(l.qty_picked) ? 'short' : 'done'}`}>
-          <span className="tick-main" style={{ cursor: 'default' }}><span className="tick-box">{c(l) < N(l.qty_picked) ? '!' : '✓'}</span><TickPic l={l} /><span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub">{l.category} · {l.code} · 找货交了 {qty(l.qty_picked)} 片</span></span><span className="tick-bin">{l.warehouse}<b>{l.bin || '—'}</b></span></span>
-          <span className="tick-qty">
-            <button type="button" className="step" disabled={c(l) <= 0} onClick={() => setCnt({ ...cnt, [l.id]: c(l) - 1 })} aria-label="少一片">−</button>
-            <span className="num">{qty(c(l))}<small>/ {qty(l.qty_picked)}</small></span>
-            <button type="button" className="step" disabled={c(l) >= N(l.qty_picked)} onClick={() => setCnt({ ...cnt, [l.id]: c(l) + 1 })} aria-label="多一片">＋</button>
-          </span>
-          {c(l) < N(l.qty_picked) && <div className="tick-why"><span className="small">实点少 {qty(N(l.qty_picked) - c(l))} 片，原因：</span><OptNote optKey="note_review_less" title="少发的原因" options={baseOf('note_review_less')} value={why[l.id] || ''} onChange={(v) => setWhy({ ...why, [l.id]: v })} err={errs && !why[l.id]} /></div>}
-        </div>))}
+      <div className="tk-grid">{real.map((l) => { const less = c(l) < N(l.qty_picked); return (
+        <TickCard key={l.id} l={l} on={!less} mark="✓" short={less} qtyNow={c(l)} of={l.qty_picked} max={N(l.qty_picked)} onStep={(d) => setCnt({ ...cnt, [l.id]: c(l) + d })} onTap={less ? () => setCnt({ ...cnt, [l.id]: N(l.qty_picked) }) : undefined}
+          why={less && <><span className="small">实点少 {qty(N(l.qty_picked) - c(l))} 片，原因：</span><OptNote optKey="note_review_less" title="少发的原因" options={baseOf('note_review_less')} value={why[l.id] || ''} onChange={(v) => setWhy({ ...why, [l.id]: v })} err={errs && !why[l.id]} /></>} />); })}</div>
       <div className="rgrid">
         <div><PeoplePick step="review" label={<>复核人 <Info>复核人不能是找货的那个人（中方除外）。</Info></>} employees={role === 'admin' ? employees : employees.filter((e) => e.id !== addon.picker_employee_id)} value={reviewer} onChange={setReviewer} errs={errs} /></div>
         <div className="field req"><label>打包照片</label><PhotoInput value={photo} onChange={setPhoto} invalid={errs && !photo} label="拍打包照片" /></div>

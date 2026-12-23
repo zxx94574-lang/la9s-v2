@@ -1,7 +1,7 @@
 // 398 / 399 (Frank 11-18): 主管派人找货 + 手机打勾找货 (无纸化). 电脑上也是同一个页面.
 // 设计按「一只手、防误触」: 整行就是按钮 (≥ 56px 高, 全宽), 点一下打勾变绿、再点取消; 改数量用大号 − / ＋, 不用找格子打字;
 // 少于要的数自动出原因; 找完的沉到下面; 顶上固定进度; 最后「提交」才是不能撤的那一步, 放在底部、和别的按钮隔开.
-import { TickPic } from './PhotoPick.jsx';
+import { TickCard } from './LineKit.jsx';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { call } from '../db/client.js';
 import { useApp, Modal, PhotoInput, Assumed, Info } from './ui.jsx';
@@ -52,8 +52,14 @@ export default function PickTicks({ deal, lines, employees, role, act }) {
   const [photo, setPhoto] = useState(''); const [dup, setDup] = useState([]); const [errs, setErrs] = useState(false);
   const [numFor, setNumFor] = useState(null);
   const { list: reasons } = useOptList('note_diff', NOTE_OPTIONS.diff);
-  const ticked = (l) => l.pick_tick_qty != null;
-  const cur = (l) => (ticked(l) ? { qty: N(l.pick_tick_qty), reason: l.pick_tick_reason || '' } : { qty: N(l.qty_supply), reason: '', ...(local[l.id] || {}) });
+  // 652（12-23 Frank：勾点不动）：点一下马上变绿，后台自己存；以前要等服务器来回 + 整张单重新取完才变色，看着像没点上。没存上会退回去并说为什么。
+  const [opt, setOpt] = useState({}); const later = useRef(null);   // line → { q, reason }：刚点的，还没从服务器读回来
+  const srv = (l) => (l.pick_tick_qty == null ? null : N(l.pick_tick_qty));
+  const val = (l) => (l.id in opt ? opt[l.id].q : srv(l));
+  useEffect(() => { setOpt((o) => { const keep = Object.fromEntries(Object.entries(o).filter(([id, v]) => { const l = lines.find((x) => x.id === id); return l && (busyRef.current.has(id) || srv(l) !== v.q); })); return Object.keys(keep).length === Object.keys(o).length ? o : keep; }); }, [lines]);
+  useEffect(() => () => { if (later.current) { clearTimeout(later.current); refresh(); } }, [refresh]);
+  const ticked = (l) => val(l) != null;
+  const cur = (l) => (ticked(l) ? { qty: val(l), reason: (l.id in opt ? opt[l.id].reason : l.pick_tick_reason) || '' } : { qty: N(l.qty_supply), reason: '', ...(local[l.id] || {}) });
   const doneIds = real.filter(ticked).map((l) => l.id).join(',');
   useEffect(() => { const t = setTimeout(() => setSink(Object.fromEntries(doneIds.split(',').filter(Boolean).map((x) => [x, 1]))), 1500); return () => clearTimeout(t); }, [doneIds]);
   const sorted = useMemo(() => { const k = (l) => (byBin ? String(l.bin || '~') : String(l.seq).padStart(4, '0')); const sk = (l) => (sink[l.id] ? 1 : 0); return [...real].sort((a, b) => (sk(a) - sk(b)) || k(a).localeCompare(k(b), 'zh-CN', { numeric: true })); }, [real, byBin, sink]);   // eslint-disable-line react-hooks/exhaustive-deps
@@ -62,7 +68,9 @@ export default function PickTicks({ deal, lines, employees, role, act }) {
   const save = async (l, q, reason) => {
     busyRef.current.add(l.id); bump((n) => n + 1);
     if (q != null) tickedAt.current[l.id] = Date.now();
-    try { await call(role, `select app.pick_tick($1,$2,$3)`, [l.id, q, reason || null]); if (navigator.vibrate) navigator.vibrate(15); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } finally { busyRef.current.delete(l.id); bump((n) => n + 1); }
+    setOpt((o) => ({ ...o, [l.id]: { q, reason } })); if (navigator.vibrate) navigator.vibrate(15);
+    try { await call(role, `select app.pick_tick($1,$2,$3)`, [l.id, q, reason || null]); clearTimeout(later.current); later.current = setTimeout(() => { later.current = null; refresh(); }, 2500); }   // 连着勾的时候不每下都把整张单重取一遍
+    catch (e) { setOpt((o) => { const n = { ...o }; delete n[l.id]; return n; }); toast(friendlyError(e), 'err'); } finally { busyRef.current.delete(l.id); bump((n) => n + 1); }
   };
   const tap = (l) => {
     if (!mine || busyRef.current.has(l.id)) return;
@@ -79,6 +87,7 @@ export default function PickTicks({ deal, lines, employees, role, act }) {
     const left = real.filter((l) => !ticked(l));
     if (left.length) { document.querySelector(`[data-tick="${left[0].id}"]`)?.scrollIntoView({ block: 'center', behavior: 'smooth' }); return toast(`还有 ${left.length} 行没打勾：${left.slice(0, 4).map((l) => l.model).join('、')}${left.length > 4 ? '…' : ''}`, 'err'); }
     if (!photo) return toast('请拍一张找货现场照片', 'err');
+    for (let i = 0; busyRef.current.size && i < 40; i += 1) await new Promise((r) => { setTimeout(r, 100); });   // 最后一勾还在路上：等它存好再交
     await act('找货完成，销售订单已自动生成', `select app.submit_pick_ticks($1,$2)`, [deal.id, photo]).then(() => dup.length && flagAnomaly(role, org, deal.id, 'pick', `找货照片和 ${dup.join('、')} 是同一张图，请核实是不是拍了旧图`), () => {});
   };
   return (
@@ -88,25 +97,13 @@ export default function PickTicks({ deal, lines, employees, role, act }) {
         <b>已找 {done} / {real.length} 行</b>
         <span className="grow" />
         <span className="al-seg"><button type="button" className={byBin ? 'on' : ''} onClick={() => setByBin(true)}>按库位排</button><button type="button" className={!byBin ? 'on' : ''} onClick={() => setByBin(false)}>按单子顺序</button></span>
-        <Info>同一个架子的排在一起，少走路。点整行 = 找到了（变绿），再点一下 = 取消。少了就按 − 改数量，再点原因。找完的自动排到下面。</Info>
+        <Info>同一个架子的排在一起，少走路。点整张卡（或右边的圈）= 找到了（变绿），再点一下 = 取消。少了就按 − 改数量，再点原因。找完的自动排到下面。</Info>
       </div>
-      {sorted.map((l) => { const c = cur(l); const t = ticked(l); const short = c.qty < N(l.qty_supply); return (
-        <div key={l.id} data-tick={l.id} className={`tick-row ${t ? 'done' : ''} ${short ? 'short' : ''} ${busyRef.current.has(l.id) ? 'busy' : ''}`}>
-          <button type="button" className="tick-main" onClick={() => tap(l)} disabled={!mine} aria-pressed={t}>
-            <span className="tick-box">{t ? '✓' : ''}</span>
-            <TickPic l={l} /><span className="tick-info"><b className="tick-model">{l.model}</b><span className="tick-sub"><span className="tick-binl">{l.bin || '—'}<small>{l.warehouse}</small></span>{l.category} · {l.code}{l.variant ? ` · ${l.variant}` : ''}</span></span>
-            <span className="tick-bin">{l.warehouse}<b>{l.bin || '—'}</b></span>
-          </button>
-          <span className="tick-side">
-          <span className="tick-qty">
-            <button type="button" className="step" disabled={!mine || c.qty <= 0} onClick={() => step(l, -1)} aria-label="少一片">−</button>
-            <button type="button" className="num" disabled={!mine} onClick={() => setNumFor(l)} title="点这里直接输入数量">{qty(c.qty)}<small>/ {qty(l.qty_supply)}</small></button>
-            <button type="button" className="step" disabled={!mine || c.qty >= N(l.qty_supply)} onClick={() => step(l, 1)} aria-label="多一片">＋</button>
-          </span></span>
-          {short && <div className="tick-why">{t ? <span className="pill amber">少 {qty(N(l.qty_supply) - c.qty)} 片 · {c.reason}</span> : <>
+      <div className="tk-grid">{sorted.map((l) => { const c = cur(l); const t = ticked(l); const short = c.qty < N(l.qty_supply); return (
+        <TickCard key={l.id} l={l} on={t} short={short} disabled={!mine} onTap={tap} qtyNow={c.qty} of={l.qty_supply} max={N(l.qty_supply)} onStep={(d) => step(l, d)} onNum={() => setNumFor(l)} canBin={hasAny(role, ['admin', 'manager', 'picker'])}
+          why={short && (t ? <span className="pill amber">少 {qty(N(l.qty_supply) - c.qty)} 片 · {c.reason}</span> : <>
             <span className="small">少 {qty(N(l.qty_supply) - c.qty)} 片，原因：</span>
-            {reasons.map(([v, n]) => <button type="button" key={v} className={`chip ${c.reason === v ? 'on' : ''} ${c.ask && !c.reason ? 'err' : ''}`} onClick={() => pickReason(l, v)}>{n}</button>)}<OptGear optKey="note_diff" title="找少了的原因" options={NOTE_OPTIONS.diff} /></>}</div>}
-        </div>); })}
+            {reasons.map(([v, n]) => <button type="button" key={v} className={`chip ${c.reason === v ? 'on' : ''} ${c.ask && !c.reason ? 'err' : ''}`} onClick={() => pickReason(l, v)}>{n}</button>)}<OptGear optKey="note_diff" title="找少了的原因" options={NOTE_OPTIONS.diff} /></>)} />); })}</div>
       {none.length > 0 && <div className="hint" style={{ margin: '6px 0' }}>没货、不用找的 {none.length} 行：{none.map((l) => l.model).join('、')}（缺口已记进「未满足需求」）</div>}
       {mine && <div className="ticks-foot">
         <div className="field req" style={{ flex: '1 1 260px', minWidth: 0 }}><label>找货照片（货摆在地上拍）</label><PhotoInput value={photo} onChange={setPhoto} invalid={errs && !photo} label="拍找货照片" onDup={setDup} /></div>

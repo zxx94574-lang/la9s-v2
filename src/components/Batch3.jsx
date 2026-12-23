@@ -3,7 +3,7 @@
 // ChangeNotices —— 「变更通知」: 不按正常流程走的事一条条记, 中方点「已阅」才消失
 import React, { useState } from 'react';
 import { q, call } from '../db/client.js';
-import { useApp, useData, Pill, Info, Thumb, TierText } from './ui.jsx';
+import { useApp, useData, Pill, Info, Thumb, TierText, TierPill } from './ui.jsx';
 import Grid from './Grid.jsx';
 import { CustLink, DealLink, EmpLink } from './Archives.jsx';
 import { NoteModal } from '../pages/DealPanels.jsx';
@@ -108,8 +108,8 @@ const KIND_TONE = { qty_changed: 'red', cancelled: 'red', written_off: 'red', ba
 
 export function ChangeNotices() {
   const { org, role, toast, refresh } = useApp();
-  const [sel, setSel] = useState(new Set());
-  const { data } = useData(() => q(`select n.id, n.kind, n.detail, n.at, n.deal_id, d.biz_no, c.id as customer_id, c.name as customer_name,
+  const [shut, setShut] = useState({});
+  const { data } = useData(() => q(`select n.id, n.kind, n.detail, n.at, n.deal_id, d.biz_no, c.id as customer_id, c.name as customer_name, c.tier,
       coalesce(e.short_name, e.full_name) as by_name, to_jsonb(m.roles::text[]) as roles,
       (select coalesce(p.model, l.req_model) from app.deal_lines l left join app.products p on p.id = l.product_id where l.id::text = n.detail->>'line') as model
     from app.change_notices n left join app.deals d on d.id = n.deal_id left join app.customers c on c.id = coalesce(d.customer_id, nullif(n.detail->>'customer_id', '')::uuid)
@@ -126,13 +126,14 @@ export function ChangeNotices() {
     where n.org_id = $1 and n.read_at is not null order by n.read_at desc limit 500`, [org]) : Promise.resolve([])), [org, hist]);
   if (role !== 'admin') return null;
   const list = data || [];
-  const ack = async (ids) => { try { await call(role, `select app.ack_change_notices($1)`, [ids]); toast(`已阅 ${ids.length} 条`); setSel(new Set()); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  // 652：按类型收成一行（收款 12 条 · 共多少），先看有没有大变动，要细看再点开
+  const groups = Object.values(list.reduce((m, n) => { (m[n.kind] = m[n.kind] || { k: n.kind, tone: KIND_TONE[n.kind] || 'amber', rows: [] }).rows.push(n); return m; }, {})).sort((a, b) => ['red', 'amber', 'green'].indexOf(a.tone) - ['red', 'amber', 'green'].indexOf(b.tone) || b.rows.length - a.rows.length);
+  const ack = async (ids) => { try { await call(role, `select app.ack_change_notices($1)`, [ids]); toast(`已阅 ${ids.length} 条`); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
     <div className="card" style={{ marginBottom: 12 }}>
       <div className="card-h"><h2>变更通知</h2>{list.some((n) => KIND_TONE[n.kind] === 'red') && <Pill tone="red">{list.filter((n) => KIND_TONE[n.kind] === 'red').length} 条大变动</Pill>}<Pill tone={list.length ? 'amber' : 'gray'}>{list.length} 条没看</Pill>
-        <Info>不按正常流程走的事都记在这里：确认后改数量、改价和审批结果、撤回、撤销出库 / 收款、拆单、重复照片…… 数量改动不用审批，只通知。看过的先勾选（表头可以全选）再点「已阅」；已阅的进「已阅记录」，随时能回看。</Info>
+        <Info>不按正常流程走的事都记在这里：确认后改数量、改价和审批结果、撤回、撤销出库 / 收款、拆单、重复照片…… 数量改动不用审批，只通知。同一类收成一行，红色的（大变动）自动展开；看过了点「看过了」，进「已阅记录」，随时能回看。</Info>
         <span className="grow" />
-        <button type="button" className="btn sm" disabled={!sel.size} title={sel.size ? '' : '先勾选要标已阅的（表头可以全选）'} onClick={() => ack([...sel])}>已阅选中的 {sel.size} 条</button>
         <button type="button" className={`btn sm ${hist ? 'primary' : ''}`} onClick={() => setHist(!hist)}>已阅记录</button></div>
       {!list.length && !hist && <div className="card-b small muted">没有没看的变更通知。</div>}
       {hist && <Grid id="todo-notices-read" rows={read || []} empty="还没有已阅的通知" maxHeight={420} columns={[
@@ -145,14 +146,15 @@ export function ChangeNotices() {
         { key: 'kind', label: '类型', w: 110, value: (n) => kindName(n.kind), render: (n) => <Pill tone="gray">{kindName(n.kind)}</Pill> },
         { key: 'text', label: '改了什么', w: 420, value: noticeText, render: (n) => (n.kind === 'tier_changed' ? <TierText>{noticeText(n)}</TierText> : noticeText(n)) },
       ]} />}
-      {!hist && list.length > 0 && <>      <Grid id="todo-notices" noTools rows={[...list].sort((a, b) => (KIND_TONE[b.kind] === 'red') - (KIND_TONE[a.kind] === 'red'))} selectable={{ selected: sel, onChange: setSel }} columns={[
-        { key: 'at', label: '什么时候', w: 120, render: (n) => dt(n.at) },
-        { key: 'by_name', label: '谁', w: 110, value: (n) => n.by_name || '', render: (n) => <>{n.by_name || '—'} <span className="small muted">{(n.roles || []).map((r) => ROLES[r]?.label || r).join(' / ')}</span></> },
-        { key: 'biz_no', label: '订单', w: 130, render: (n) => (n.deal_id ? <DealLink id={n.deal_id} no={n.biz_no} /> : '—') },
-        { key: 'customer_name', label: '客户', w: 120, render: (n) => (n.customer_id ? <CustLink id={n.customer_id} name={n.customer_name} /> : '') },
-        { key: 'kind', label: '类型', w: 110, value: (n) => kindName(n.kind), render: (n) => <Pill tone={KIND_TONE[n.kind] || 'amber'}>{kindName(n.kind)}</Pill> },
-        { key: 'text', label: '改了什么', w: 420, value: noticeText, render: (n) => (n.kind === 'tier_changed' ? <TierText>{noticeText(n)}</TierText> : noticeText(n)) },
-      ]} /></>}
+      {!hist && groups.map((g) => { const open = shut[g.k] === undefined ? g.tone === 'red' : shut[g.k]; const who = [...new Set(g.rows.map((n) => n.customer_name).filter(Boolean))]; const xof = g.k === 'receipt_in' ? g.rows.reduce((a, n) => a + (/XOF/.test(n.detail?.currency || 'XOF') ? Number(n.detail?.amount) || 0 : 0), 0) : 0; return (
+        <div key={g.k} className={`cn cn-${g.tone}`}>
+          <div className="cn-h"><button type="button" aria-expanded={open} onClick={() => setShut({ ...shut, [g.k]: !open })}><b>{kindName(g.k)}</b><em>{g.rows.length}</em><span>{xof > 0 ? `${money(xof)} XOF · ` : ''}{who.slice(0, 3).join('、')}{who.length > 3 ? ` 等 ${who.length} 位` : ''}</span><i>{open ? '⌃' : '⌄'}</i></button>
+            <button type="button" className="btn sm" onClick={() => ack(g.rows.map((n) => n.id))}>{g.rows.length > 1 ? `这 ${g.rows.length} 条看过了` : '看过了'}</button></div>
+          {open && g.rows.map((n) => <div key={n.id} className="cn-r">
+            <div><b>{n.kind === 'tier_changed' ? <TierText>{noticeText(n)}</TierText> : noticeText(n)}</b>
+              <small>{n.customer_id && <><CustLink id={n.customer_id} name={n.customer_name} /> <TierPill tier={n.tier} short empty="" /> · </>}{n.deal_id && <><DealLink id={n.deal_id} no={n.biz_no} /> · </>}{n.by_name || '系统'} · {dt(n.at).slice(5)}</small></div>
+            {g.rows.length > 1 && <button type="button" className="btn sm ghost" aria-label="这一条看过了" onClick={() => ack([n.id])}>✓</button>}</div>)}
+        </div>); })}
     </div>
   );
 }

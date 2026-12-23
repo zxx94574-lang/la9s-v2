@@ -58,7 +58,8 @@ const Cell = ({ ico, label, onClick, big, sub, n, hue }) => (
   <button type="button" className={`${big ? 'msheet-big' : 'msheet-cell'} h-${hue || 'blue'}`} onClick={onClick}>
     <span className="msheet-ico">{typeof ico === 'string' && ico[0] === '#' ? <Icon name={ico.slice(1)} size={28} /> : typeof ico === 'string' ? <RouteIcon route={ico} size={big ? 30 : 28} /> : ico}{n > 0 && <span className="badge">{n}</span>}</span>
     <span className="msheet-l">{t(label)}</span>{sub && <small>{t(sub)}</small>}</button>);
-const cols = (n) => (n <= 6 ? 2 : n <= 15 ? 3 : 4);
+// 一组：左边一条颜色 + 组名；一个两个的排两列、再多排三列（都比以前的四列大）
+const Group = ({ g, hue, n, children }) => <section className={`msheet-sec h-${hue || 'blue'}`}><h3>{t(g)}</h3><div className={`msheet-all c${n <= 2 || n === 4 ? 2 : 3}`}>{children}</div></section>;
 
 export function ActionSheet({ kind, onClose }) {
   const { role, go } = useApp();
@@ -71,7 +72,8 @@ export function ActionSheet({ kind, onClose }) {
   return (
     <Sheet title={kind === 'new' ? '新建' : '订单与单据'} onClose={onClose}>
       {top.length > 0 && <div className="msheet-top">{top.map((x) => <Cell key={x.l} big ico={x.ico} label={x.l} sub={x.d} onClick={() => pick(x)} />)}</div>}
-      {rest.length > 0 && (() => { const n = rest.reduce((k, [, xs]) => k + xs.length, 0); return <div className={`msheet-all c${cols(n)}`}>{rest.flatMap(([g, xs]) => xs.map((x) => <Cell key={x.l} hue={HUE[g]} ico={x.ico} label={x.l} sub={cols(n) === 2 ? x.d : ''} onClick={() => pick(x)} />))}</div>; })()}
+      {/* 652（12-23 Frank：还是要按类分开，图标大和颜色保留） */}
+      {rest.map(([g, xs]) => <Group key={g} g={g} hue={HUE[g]} n={xs.length}>{xs.map((x) => <Cell key={x.l} hue={HUE[g]} ico={x.ico} label={x.l} onClick={() => pick(x)} />)}</Group>)}
       {!flat.length && <div className="empty">{t('你的岗位这里没有要做的')}</div>}
     </Sheet>);
 }
@@ -83,10 +85,8 @@ export function MoreSheet({ cfg, onClose, onSettings, onMenu, counts = {} }) {
   const groups = buildNav(cfg, role);
   return (
     <Sheet title="全部功能" onClose={onClose}>
-      {(() => { const n = groups.reduce((k, g) => k + g.items.length, 0) + (role === 'admin' ? 2 : 1); return <div className={`msheet-all c${cols(n)}`}>
-        {groups.flatMap((g, gi) => g.items.map((it) => <Cell key={it.route} hue={HUE[g.label] || HUES[gi % HUES.length]} n={nOf(it)} ico={it.hub || it.route} label={it.label} onClick={() => { onClose(); go(it.route); }} />))}
-        <Cell hue="slate" ico={<Icon name="sliders" size={28} />} label="设置" onClick={() => { onClose(); onSettings(); }} />
-        {role === 'admin' && <Cell hue="slate" ico={<Icon name="layout" size={28} />} label="调整侧栏" onClick={() => { onClose(); onMenu(); }} />}
-      </div>; })()}
+      {groups.map((g, gi) => { const hue = HUE[g.label] || HUES[gi % HUES.length]; return <Group key={g.id} g={g.label} hue={hue} n={g.items.length}>{g.items.map((it) => <Cell key={it.route} hue={hue} n={nOf(it)} ico={it.hub || it.route} label={it.label} onClick={() => { onClose(); go(it.route); }} />)}</Group>; })}
+      <Group g="设置" hue="slate" n={role === 'admin' ? 2 : 1}><Cell hue="slate" ico={<Icon name="sliders" size={28} />} label="设置" onClick={() => { onClose(); onSettings(); }} />
+        {role === 'admin' && <Cell hue="slate" ico={<Icon name="layout" size={28} />} label="调整侧栏" onClick={() => { onClose(); onMenu(); }} />}</Group>
     </Sheet>);
 }

@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import { fixFor } from '../lib/fixJump.js';
 import { dcGet, dcSet, dcKey } from '../lib/dataCache.js';
 import { asWarm } from '../db/server.js';
 import { createPortal } from 'react-dom';
@@ -31,7 +32,7 @@ export function useToasts() {
     setItems((x) => [...x.filter((i) => !(i.text === text && i.tone === tone)).slice(-2), { id, text, tone }]);
     setTimeout(() => setItems((x) => x.filter((i) => i.id !== id)), tone === 'err' ? 4200 : 2400);
     if (tone === 'err' && navigator.vibrate) navigator.vibrate(30);
-    if (tone === 'err') setTimeout(focusFirstError, 60);
+    if (tone === 'err') setTimeout(() => { if (!fixFor(text)) focusFirstError(); }, 60);   // 652：被规矩拦住 → 自动跳到能解开的那一处
   }, []);
   const view = (
     <div className="toasts">{items.map((t) => <div key={t.id} className={`toast ${t.tone}`}>{t.text}</div>)}</div>
@@ -1120,15 +1121,14 @@ export function PeriodBar({ p, children, all }) {
   const btns = useRef({});
   const click = (k) => { if (g === k) setMenu(menu === k ? null : k); else { p.setPeriod(k); setMenu(null); } };
   // 651（12-23 Frank：日期占一大行）：手机上收成一个按钮，和页面名字同一行；点开才是 本日 / 本周 … / 自定义
-  const narrow = useNarrowScreen(); const [sheet, setSheet] = useState(false);
+  const [sheet, setSheet] = useState(false);   // 652（12-23 Frank：「所有日期都可以搞成这种」）：电脑也一样只留一个按钮，点开才选
   useEffect(() => { if (!sheet) return undefined; const f = (e) => { if (e.key === 'Escape') setSheet(false); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [sheet]);
   const sd = (v) => String(v || '').slice(5, 10).replace('-', '/');
-  const one = narrow && <button type="button" className="btn per-one" aria-expanded={sheet} onClick={() => setSheet(!sheet)}><b>{g === 'all' ? '全部' : p.period === 'custom' ? '自定义' : periodLabel(p.period)}</b>{g !== 'all' && <span>{sd(p.from) === sd(p.to) ? sd(p.from) : `${sd(p.from)}–${sd(p.to)}`}</span>}<i>▾</i></button>;
-  if (narrow && !sheet) return <div className="row period-bar p1">{children}{one}</div>;
-  const wrap = (x) => (narrow ? <div className="row period-bar p1">{children}{one}<div className="per-back" onClick={() => setSheet(false)} /><div className="per-sheet" role="dialog" aria-label="选时间段">{x}<button type="button" className="btn primary" onClick={() => setSheet(false)}>好了</button></div></div> : x);
+  const one = <button type="button" className="btn per-one" aria-expanded={sheet} onClick={() => setSheet(!sheet)}><b>{g === 'all' ? '全部' : p.period === 'custom' ? '自定义' : periodLabel(p.period)}</b>{g !== 'all' && <span>{sd(p.from) === sd(p.to) ? sd(p.from) : `${sd(p.from)}–${sd(p.to)}`}</span>}<i>▾</i></button>;
+  if (!sheet) return <div className="row period-bar p1">{children}{one}</div>;
+  const wrap = (x) => <div className="row period-bar p1">{children}<span className="per-anchor">{one}<div className="per-back" onClick={() => setSheet(false)} /><div className="per-sheet" role="dialog" aria-label="选时间段">{x}<button type="button" className="btn primary" onClick={() => setSheet(false)}>好了</button></div></span></div>;
   return wrap(
     <div className="row period-bar">
-      {!narrow && children}
       <div className="seg per-seg">{all && <button type="button" className={g === 'all' ? 'on' : ''} onClick={() => { p.setPeriod('all'); setMenu(null); }}>全部</button>}
         {[['day', '本日'], ['week', '本周'], ['month', '本月'], ['quarter', '本季度'], ['year', '本年度']].map(([k, l]) => (
         <button type="button" key={k} ref={(el) => { btns.current[k] = el; }} className={g === k ? 'on' : ''} onClick={() => click(k)} aria-haspopup="menu" aria-expanded={menu === k}>

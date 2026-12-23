@@ -1,6 +1,7 @@
 import { prodHit } from '../lib/compat.js';
 import SumBar from '../components/SumBar.jsx';
-import { hasAny } from '../lib/domain.js';
+import { hasAny, can } from '../lib/domain.js';
+import StockSheet from '../components/StockSheet.jsx';
 import { NewInTag } from './Arrivals.jsx';
 import React, { useEffect, useMemo, useState } from 'react';
 import { q } from '../db/client.js';
@@ -23,7 +24,7 @@ export default function Stock() {
     window.addEventListener('la9s-stock-q', f); return () => window.removeEventListener('la9s-stock-q', f); }, []);
   const [pick, setPick] = useState(new Set()); const [freeze, setFreeze] = useState(null);
   const { role, go } = useApp();
-  const hq = hideQty(role);
+  const hq = hideQty(role); const [img, setImg] = useState(false);
   // 销售岗位：在途（即将到货）+「少量」的线
   const { data: lv } = useData(() => (hq ? Promise.all([
     q(`select product_id, coalesce(sum(remaining - fob_remaining), 0)::int as r from app.v_in_transit group by product_id`).catch(() => []),
@@ -60,10 +61,12 @@ export default function Stock() {
   ];
   return (
     <>
+      {img && <StockSheet rows={data || []} onClose={() => setImg(false)} />}
       <div className="xmod"><CountTodo go={go} /></div>
       <div className="pagehead"><div><div className="eyebrow">Stock</div><h1>库存</h1>
         <div className="sub">{hq ? '只显示有没有货：有货 / 少量 / 即将到货（在路上）/ 无货。要具体片数问仓库。' : '可售 = 实存 − 预占。'}{hq ? '' : '本地出货只用 LA / 9S；FOB、待检、报废仓永不自动参与匹配。库存变动只能由出库、退货检验、采购入库产生。'}</div></div>
         <div className="row">
+          {can(role, 'stock_image') && <button type="button" className="btn primary" disabled={!data} onClick={() => setImg(true)}>🖼 库存清单出图</button>}
           <div className="seg">{[['local', 'LA + 9S 本地仓'], ['other', 'FOB / 待检 / 报废'], ['all', '全部']].map(([k, l]) => <button type="button" key={k} className={wh === k ? 'on' : ''} onClick={() => setWh(k)}>{l}</button>)}</div>
           <input className="in ph-search" style={{ width: 220 }} placeholder="⌕ 型号 / 编码 / 库位 / 通用型号" value={text} onChange={(e) => setText(e.target.value)} />{text && <button type="button" className="btn sm" onClick={() => setText('')}>清除筛选</button>}
         </div>
