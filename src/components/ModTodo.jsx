@@ -24,6 +24,15 @@ export const LINES = [
   { k: 'guest_new', slot: 'guest', roles: ['hotline', 'manager', 'admin', 'sales_manager'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张游客询价还没跟进` },
   { k: 'cash', slot: 'cash', roles: ['admin'], hub: 'receipts', to: 'cash', sec: 'red', text: (n) => `资金账户 ${n} 笔要处理（认领到账 / 确认交款 / 批支出）` },
   { k: 'notices', slot: 'paynotice', roles: ['hotline', 'finance'], hub: 'receipts', to: 'cash', sec: 'amber', text: (n) => `${n} 笔「客户说付了」还没对上到账` },
+  // 650（Frank 12-23）：没付的钱不再一张单一条，只出一行、归应收；数的是客户
+  { k: 'collect', slot: 'collect', roles: ['admin', 'finance'], hub: 'receipts', to: 'ar', sec: 'amber', own: true, text: (n) => `${n} 位客户该付没付，要催（应收与催账）` },
+  { k: 'plan_over', slot: 'money', roles: ['admin'], hub: 'receipts', to: 'ar', sec: 'red', own: true, text: (n) => `${n} 笔：客户答应付款的日子过了，钱没收够` },
+  { k: 'appeals', slot: 'money', roles: ['admin'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 条付款申诉：客户说已经付了，要核对` },
+  { k: 'issues_n', slot: 'issues', roles: L3, hub: 'todo', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 条员工上报的问题` },
+  { k: 'addons_n', slot: 'addons', roles: ['admin', 'manager'], hub: 'orders', to: 'todo', sec: 'amber', own: true, text: (n) => `${n} 批追加的货没走完` },
+  { k: 'wants_n', slot: 'wants', roles: ['hotline', 'manager'], hub: 'replenish', to: 'unmet', sec: 'amber', own: true, text: (n) => `${n} 条想要的货到了，打电话问还要吗` },
+  { k: 'anomaly_n', slot: 'anomaly', roles: ['admin'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 张异常的单` },
+  { k: 'dir_late', slot: 'dir_late', roles: ['admin'], hub: 'todo', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 条指令要你管（超时 / 没点收到 / 说好的日子到了）` },
   { k: 'open_items', slot: 'open_items', roles: ['admin', 'finance'], hub: 'receipts', to: 'ar', sec: 'red', own: true, text: (n) => `${n} 件事没了结（签收 / 差异 / 收款 / 多付）· 在「应收与催账 → 没了结的事」` },
   { k: 'pw_changed', slot: 'pw', roles: ['admin'], hub: 'customers', to: 'customers', sec: 'red', text: (n) => `${n} 个客户改了下单密码，确认是不是本人` },
   { k: 'follow', slot: 'follow', roles: ['hotline', 'sales', 'manager'], hub: 'hotline', to: 'hotline', sec: 'amber', text: (n) => `今天要回访 ${n} 位客户` },
@@ -78,6 +87,12 @@ const COUNTS = `select
   (select count(*) from app.po_receipts g where g.org_id = $1 and g.kd_status = 'ready') as grn_ready,
   (select count(*) from app.account_events e join app.customer_accounts a on a.id = e.account_id where a.org_id = $1 and e.kind = 'pw_changed' and e.acked_at is null) as pw_changed,
   (select count(*) from app.deals d where d.org_id = $1 and d.source = 'guest' and d.status = 'quoted') as guest_new,
+  (select count(*) from app.payment_appeals pa where pa.org_id = $1 and pa.status = 'open') as appeals,
+  (select count(*) from app.v_open_addons ao where ao.org_id = $1) as addons_n,
+  (select count(*) from app.v_open_wants vw where vw.org_id = $1 and vw.avail > 0 and vw.status <> 'yes') as wants_n,
+  (select count(*) from app.directives dv where dv.org_id = $1 and not dv.is_template and dv.parent_id is null and dv.status = 'done') as dir_done,
+  (select count(*) from app.directives dv where dv.org_id = $1 and not dv.is_template and dv.parent_id is null and dv.status in ('sent', 'acked') and ((dv.promise_on is not null and dv.promise_on <= current_date)
+     or (dv.promise_on is null and ((dv.status = 'sent' and dv.created_at < now() - interval '4 hours') or dv.due_at < now() or (dv.due_at is null and dv.due_on < current_date))))) as dir_late,
   (select count(*) from app.decisions x where x.org_id = $1 and x.status = 'pending' and x.mode = 'approve' and app.decision_can_decide(x)) as decide_n`;
 
 // 同一刻（同一个 tick）不管几处在用，只查一遍
@@ -93,15 +108,16 @@ function load(org, role, tick) {
       one(`select count(*)::int as returns from app.v_open_returns where org_id = $1`, org),
       !hasAny(role, ['admin', 'finance']) ? Promise.resolve({}) : call(role, `select count(*)::int as cash_gap from app.cash_gaps($1) g`, [org]).then((r) => r[0] || {}).catch(() => ({})),
       // 没了结的事只有中方 / 财务 / 销售这几类岗位查得到；别的岗位不发这句（服务器会拒）
-      !hasAny(role, ['admin', 'finance']) ? Promise.resolve({}) : call(role, `select count(*)::int as open_items from app.ar_open_items($1) x where x.kind not like 'return%' and x.kind <> 'no_statement'`, [org]).then((r) => r[0] || {}).catch(() => ({})),
+      !hasAny(role, ['admin', 'finance']) ? Promise.resolve({}) : call(role, `select (count(*) filter (where x.kind not like 'return%' and x.kind not in ('no_statement', 'cash_overdue')))::int as open_items, (count(distinct x.customer_id) filter (where x.kind = 'cash_overdue'))::int as collect from app.ar_open_items($1) x`, [org]).then((r) => r[0] || {}).catch(() => ({})),
       one(`select value from app.org_settings where org_id = $1 and key = 'todo_route'`, org),
+      role !== 'admin' ? Promise.resolve({}) : Promise.all([call(role, `select count(*)::int as plan_over from app.overdue_payment_plans($1)`, [org]).catch(() => []), call(role, `select count(*)::int as anomaly_n from app.anomaly_list($1, true)`, [org]).catch(() => [])]).then(([a, b]) => ({ ...a[0], ...b[0] })),   // 650
       call(role, `select count(*)::int as debt_rel from app.debt_release_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 593 放行申请 / 回复 / 人民币在路上太久
       role !== 'admin' ? Promise.resolve({}) : call(role, `select app.grn_cost_todo($1) as grn_cost`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 594 入库单还没确认成本
       call(role, `select (count(*) filter (where kind = 'pick'))::int as arr_pick, (count(*) filter (where kind = 'recv'))::int as arr_recv, (count(*) filter (where kind = 'pay'))::int as arr_pay,
         (count(*) filter (where kind = 'diff'))::int as arr_diff, (count(*) filter (where kind = 'stock'))::int as arr_stock from app.arrival_todo($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 647 到货
       !hasAny(role, ['admin', 'finance', 'country_manager']) ? Promise.resolve({}) : call(role, `select count(distinct project_id)::int as fob_plan from app.fob_plan_due($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 0176 回款计划到期
       call(role, `select (count(*) filter (where kind like 'inq%'))::int as nc_inq, (count(*) filter (where kind like 'ship%'))::int as nc_ship from app.newcust_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 0161
-    ]).then(([a, b, c, d, e, r, f, g, ar, fp, h]) => ({ n: { ...a, ...b, ...c, ...d, ...e, ...f, ...g, ...ar, ...fp, ...h }, route: r.value || {} })) };
+    ]).then((all) => { const { value, ...n } = Object.assign({}, ...all); return { n, route: value || {} }; }) };   // 650：按名字合，不按位置数（649 加了一项，位置错了一格：没了结的事 / 新客户 / ⚙ 归谁 丢了一天）
   }
   return memo.p;
 }
@@ -113,9 +129,10 @@ export function useModTodo() {
   const raw = data?.n || {}; const route = data?.route || {};
   const mine = (l) => (route[l.slot] || l.roles).some((r) => roleSet(role).includes(r));
   const list = LINES.map((l) => ({ ...l, n: Number(raw[l.k] || 0) })).filter((l) => l.n > 0 && mine(l)).map((l) => ({ ...l, label: l.text(l.n) }));
-  const byHub = {};
-  for (const l of list) { const h = byHub[l.hub] || (byHub[l.hub] = { n: 0, tip: [] }); h.n += l.n; h.tip.push(l.label); }
-  return { raw, list, byHub, total: list.reduce((a, l) => a + l.n, 0), ready: !!data };
+  const byHub = {}; const byPage = {};
+  for (const l of list) { const h = byHub[l.hub] || (byHub[l.hub] = { n: 0, tip: [] }); h.n += l.n; h.tip.push(l.label); const pg = l.to === 'todo' ? l.hub : l.to; byPage[pg] = (byPage[pg] || 0) + l.n; }
+  // things = 几件事（一类算一件）；同一类在待办里只占一行，红块上的数字用它，不再把每张单都加进去
+  return { raw, list, byHub, byPage, things: list.length, total: list.reduce((a, l) => a + l.n, 0), ready: !!data };
 }
 
 // 退货没走完：一张一行（待办和订单总览顶上用的是这同一份）
@@ -142,7 +159,7 @@ const TONE = { red: 'red', amber: 'amber', green: 'green' };
 // 待办里的一行 / 页面顶上的一行：同一个样子
 export function ModLine({ l, go, here, tag }) {
   return (
-    <div className="row between todo-row" onClick={here ? undefined : () => { if (l.k === 'open_items') { try { sessionStorage.setItem('la9s.ar.tab', 'open'); } catch { /* 存不了就算了 */ } } if (l.k === 'compat_pending') { try { sessionStorage.setItem('la9s.codes.page', 'compat'); } catch { /* 存不了就算了 */ } } go(l.to); }} style={here ? { cursor: 'default' } : undefined}>
+    <div className="row between todo-row" onClick={here ? undefined : () => { if (l.k === 'open_items' || l.k === 'collect') { try { sessionStorage.setItem('la9s.ar.tab', l.k === 'collect' ? 'dun' : 'open'); } catch { /* 存不了就算了 */ } } if (l.k === 'compat_pending') { try { sessionStorage.setItem('la9s.codes.page', 'compat'); } catch { /* 存不了就算了 */ } } go(l.to); }} style={here ? { cursor: 'default' } : undefined}>
       <div>{tag && <><span className={`pill ${TONE[l.sec]}`}>{l.sec === 'red' ? '要处理' : l.sec === 'amber' ? '进行中' : '留意'}</span> </>}<b>{l.label}</b></div>
       {!here && <span className="muted">›</span>}
     </div>);
@@ -159,7 +176,7 @@ export function ModTodo({ hub, page, go }) {
   const { list } = useModTodo();
   // 经营总览：不逐条列，一行说清「有几件事等处理」，点了去待办
   if (page === 'dashboard') {
-    const n = list.reduce((a, l) => a + l.n, 0);
+    const n = list.length;
     if (!n) return null;
     return <div className="xmod xmod-dash"><div className="row between todo-row" onClick={() => go('todo')}><div><span className="pill red">待办</span> <b>{n} 件事等处理</b> <span className="small muted">{list.slice(0, 3).map((l) => l.label).join('；')}{list.length > 3 ? ' …' : ''}</span></div><span className="muted">›</span></div></div>;
   }
@@ -169,14 +186,14 @@ export function ModTodo({ hub, page, go }) {
     <XMod n={rows.reduce((a, l) => a + (Number(l.n) || 1), 0)} title={rows.map((l) => l.label).join('；')}>
       {rows.map((l) => (l.k === 'returns' ? <OpenReturns key={l.k} /> : l.k === 'debt_rel' ? <DebtRelTodo key={l.k} go={go} />
         : l.k === 'nc_inq' ? <NewCustTodo key={l.k} kinds={['inq_push', 'inq_back']} /> : l.k === 'nc_ship' ? <NewCustTodo key={l.k} kinds={['ship_ask', 'ship_back']} />
-        : <ModLine key={l.k} l={l} go={go} here={l.to === page && l.k !== 'open_items'} tag />))}
+        : <ModLine key={l.k} l={l} go={go} here={l.to === page && !['open_items', 'collect'].includes(l.k)} tag />))}
     </XMod>);
 }
 
 // App 里数侧栏红块 / 🔔 用（App 自己在 Provider 外面，用不了 useApp）
 export function ModCount({ onN }) {
-  const { byHub, total } = useModTodo();
-  const sig = JSON.stringify(byHub) + total;
-  useEffect(() => { onN({ byHub, total }); }, [sig]);   // eslint-disable-line react-hooks/exhaustive-deps
+  const { byHub, total, things } = useModTodo();
+  const sig = JSON.stringify(byHub) + total + '|' + things;
+  useEffect(() => { onN({ byHub, total, things }); }, [sig]);   // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }

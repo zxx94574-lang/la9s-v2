@@ -3,6 +3,7 @@
 // 关：再点一次同一个按钮 / 点右上 ✕ / 点底栏别的按钮（直接跳过去）/ Esc。按岗位只列能做的（看权限表）。电脑上不出现。
 import React, { useEffect } from 'react';
 import { useApp } from './ui.jsx';
+import { useModTodo } from './ModTodo.jsx';
 import { Icon, RouteIcon } from './Icons.jsx';
 import { ITEMS, visibleTo, buildNav } from './Nav.jsx';
 import { can, LOCAL_ROLES, hasAny } from '../lib/domain.js';
@@ -50,9 +51,9 @@ function Sheet({ title, onClose, children }) {
       <div className="msheet-b">{children}</div>
     </div>);
 }
-const Cell = ({ ico, label, onClick, big, sub }) => (
+const Cell = ({ ico, label, onClick, big, sub, n }) => (
   <button type="button" className={big ? 'msheet-big' : 'msheet-cell'} onClick={onClick}>
-    <span className="msheet-ico">{typeof ico === 'string' ? <RouteIcon route={ico} size={big ? 26 : 24} /> : ico}</span>
+    <span className="msheet-ico">{typeof ico === 'string' ? <RouteIcon route={ico} size={big ? 26 : 24} /> : ico}{n > 0 && <span className="badge">{n}</span>}</span>
     <span className="msheet-l">{t(label)}</span>{big && sub && <small>{t(sub)}</small>}</button>);
 
 export function ActionSheet({ kind, onClose }) {
@@ -74,14 +75,15 @@ export function ActionSheet({ kind, onClose }) {
 }
 
 // 全部功能：和侧栏同一份配置，中方调过的侧栏这里一起变
-export function MoreSheet({ cfg, onClose, onSettings, onMenu }) {
+export function MoreSheet({ cfg, onClose, onSettings, onMenu, counts = {} }) {
+  const { byHub } = useModTodo(); const nOf = (it) => { const k = it.hub || it.route; return k === 'todo' ? counts.todo : (byHub[k]?.n || 0) + (counts[k] || 0); };   // 650：和电脑侧栏同一个红数字
   const { role, go } = useApp();
   const groups = buildNav(cfg, role);
   return (
     <Sheet title="全部功能" onClose={onClose}>
       {groups.map((g) => (
         <div key={g.id} className="msheet-g"><div className="msheet-gl">{t(g.label)}</div>
-          <div className="msheet-grid">{g.items.map((it) => <Cell key={it.route} ico={it.hub || it.route} label={it.label} onClick={() => { onClose(); go(it.route); }} />)}</div></div>))}
+          <div className="msheet-grid">{g.items.map((it) => <Cell key={it.route} n={nOf(it)} ico={it.hub || it.route} label={it.label} onClick={() => { onClose(); go(it.route); }} />)}</div></div>))}
       <div className="msheet-g"><div className="msheet-gl">{t('设置')}</div><div className="msheet-grid">
         <Cell ico={<Icon name="sliders" size={24} />} label="设置" onClick={() => { onClose(); onSettings(); }} />
         {role === 'admin' && <Cell ico={<Icon name="layout" size={24} />} label="调整侧栏" onClick={() => { onClose(); onMenu(); }} />}

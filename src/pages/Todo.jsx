@@ -7,13 +7,13 @@ import { useModTodo, ModLine, OpenReturns } from '../components/ModTodo.jsx';
 import { DebtRelTodo } from '../components/DebtGate.jsx';
 import { NewCustTodo } from '../components/NewCustGate.jsx';
 import { LongLeaveTodo } from '../components/LongLeave.jsx';
-import { useOpen, OPEN_KIND } from './Ar.jsx';
 import ApprovalInbox, { ReceiptDigest } from '../components/ApprovalInbox.jsx';
 import { DealLink, CustLink, EmpLink } from '../components/Archives.jsx';
-import React, { useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useBackClose } from '../lib/backStack.js';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
-import { useApp, useData, Pill, Info, Modal, MultiChoice, Assumed } from '../components/ui.jsx';
+import { useApp, useData, useNarrowScreen, Pill, Info, Modal, MultiChoice, Assumed } from '../components/ui.jsx';
 import { IssueList } from '../components/IssueReport.jsx';
 import TierCheck, { useTierCheck } from '../components/TierCheck.jsx';
 import DirectiveBoard from '../components/Directives.jsx';
@@ -51,7 +51,7 @@ export function nextAction(d, role) {
   if (d.status === 'quoted' && d.tier_pending) return d.tier_requested_at ? { roles: ['admin'], what: '给这个新客户定档位（员工已申请，报价等着发给客户）' } : { roles: ['hotline', 'manager', 'sales', 'sales_manager'], what: '草稿：客户档位没定，点进去「申请定级」，中方定了再发给客户' };
   if (Number(d.appeal_n || 0) > 0) return { roles: ['admin'], what: '付款申诉：客户说已经付了，核对到了就放行这张单（收款问题最优先）' };
   if (Number(d.price_req_n || 0) > 0) return { roles: ['admin'], what: `有 ${d.price_req_n} 行改价等你批（批 / 不批都要写备注），批完才能发销售单` };
-  if (quoteLate(d)) return { roles: ['hotline', 'manager', 'sales_manager', 'admin'], what: `报价建好已经 ${Math.round((Date.now() - new Date(d.created_at).getTime()) / 6e4)} 分钟，热线还没点开（规定 5 分钟内）：马上联系客户确认` };
+  if (quoteLate(d)) return { roles: ['hotline', 'manager', 'sales_manager', 'admin'], what: lateSay(Math.round((Date.now() - new Date(d.created_at).getTime()) / 6e4)) };
   if (Number(d.frozen_n || 0) > 0 && !['shipped', 'cancelled'].includes(d.status)) return { roles: ['admin', 'manager'], what: `这单有 ${d.frozen_n} 个型号被暂停出库（问题库存），解冻前不能发` };
   if (d.status === 'ordered' && d.so_sent_at && Date.now() - new Date(d.so_sent_at).getTime() > 864e5) return { roles: ['hotline', 'manager', 'admin'], what: `销售单发出超过 1 天客户没回：必须联系上，要 / 不要都要有结果（不要就作废并写原因）` };
   // 236: 约定发货日没到 → 先放暂存位置, 不复检
@@ -68,7 +68,11 @@ export function nextAction(d, role) {
   if (d.status === 'quoted' && d.hotline_busy_at) return { ...NEXT.quoted, what: `客户之前说忙（${dt(d.hotline_busy_at)}），再联系一次确认`, alert: { tone: 'amber', text: '客户忙，稍后联系' } };
   return NEXT[d.status] || null;
 }
+// 650（Frank 12-23）：货都签收、对完账，只剩客户没付钱 → 不是一件要推进的订单，归「应收与催账」；待办里只留一行「N 位客户该付没付」
+const lateSay = (m) => (m < 120 ? `报价建好已经 ${m} 分钟，热线还没点开（规定 5 分钟内）：马上联系客户确认` : `报价放了 ${m < 2880 ? Math.round(m / 60) + ' 小时' : Math.round(m / 1440) + ' 天'}，热线还没点开：马上联系客户确认`);
+export const dueOnly = (d) => d.status === 'shipped' && !Number(d.unsigned_n || 0) && !d.balance_pending && !Number(d.open_disc_n || 0) && !Number(d.freight_due_n || 0) && !Number(d.appeal_n || 0);
 export function todoFor(role, d) {
+  if (dueOnly(d)) return false;
   const n = nextAction(d, role);
   if (!n) return false;
   return role === 'admin' ? !['shipped', 'cancelled'].includes(d.status) || Number(d.due) > 0 || Number(d.unsigned_n || 0) > 0 || !!d.balance_pending || Number(d.open_disc_n || 0) > 0 || Number(d.freight_due_n || 0) > 0 : n.roles.includes(role);
@@ -95,6 +99,40 @@ export function todoLevel(d) {
   if (d.status === 'shipped' && !Number(d.unsigned_n) && !d.balance_pending && Number(d.due) > 0) return 'green';   // 只剩等客户付款
   if (overdueOf(d) || (d.want_on && dDate(d.want_on) <= td && !['shipped', 'cancelled'].includes(d.status))) return 'red';
   return 'amber';
+}
+// 650：约好了以后的日子 / 联系 3 次都忙 → 先离开，到日子自动回来
+export const laterOf = (d) => (d.want_on && dDate(d.want_on) > today() && !['shipped', 'cancelled'].includes(d.status) ? dDate(d.want_on)
+  : ['confirmed', 'reviewed', 'partial'].includes(d.status) && d.planned_ship_date && dDate(d.planned_ship_date) > today() ? dDate(d.planned_ship_date) : null);
+const STEP = [
+  [(d) => Number(d.appeal_n || 0) > 0, 'appeal', '付款申诉要核对'],
+  [(d) => Number(d.price_req_n || 0) > 0, 'price', '改价等中方批'],
+  [(d) => d.status === 'quoted' && d.tier_pending, 'tier', '新客户等定档位'],
+  [(d) => d.approval === 'pending' && d.status === 'quoted', 'approve', '等中方审批'],
+  [(d) => Number(d.frozen_n || 0) > 0 && d.status !== 'shipped', 'frozen', '有货被暂停出库'],
+  [(d) => Number(d.open_disc_n || 0) > 0, 'disc', '收货有差异要处理'],
+  [(d) => Number(d.freight_due_n || 0) > 0, 'freight', '等付 Yango 运费'],
+  [(d) => d.status === 'shipped' && Number(d.unsigned_n || 0) > 0, 'sign', '等客户签收'],
+  [(d) => d.status === 'shipped', 'recon', '等和客户对账'],
+  [(d) => ['quoted', 'hotline_ok'].includes(d.status), 'quote', '报价等客户确认'],
+  [(d) => d.status === 'picking' && !d.pick_assignee_employee_id, 'assign', '等派人去找货'],
+  [(d) => d.status === 'picking', 'pick', '找货中'],
+  [(d) => ['picked', 'ordered'].includes(d.status), 'so', '销售单等客户确认'],
+  [(d) => d.status === 'confirmed', 'check', '等复检打包'],
+  [() => true, 'ship', '等安排出库'],
+];
+export function orderThings(role, orders) {
+  const td = today(); const by = {};
+  const stale = (d) => d.updated_at && dt(d.updated_at).slice(0, 10) < td && !['ordered', 'shipped'].includes(d.status);
+  for (const d of orders || []) {
+    if (!todoFor(role, d)) continue;
+    const later = laterOf(d); const wait = role !== 'admin' && STEP.find(([f]) => f(d))[1] === 'approve'; let lv = wait ? 'green' : todoLevel(d); const up = lv === 'amber' && stale(d); if (up) lv = 'red';
+    const st = lv === 'green' && !wait ? ['', 'later', later || Number(d.busy_n) >= 3 ? '约了以后的 / 客户在忙的' : '不急的'] : STEP.find(([f]) => f(d));
+    // 等中方批的已经在「等我批的」那一行里，不重复出
+    if (role === 'admin' && st[1] === 'approve') continue;
+    const k = lv + ':' + st[1]; (by[k] = by[k] || { key: k, lv, step: st[1], label: st[2], rows: [] }).rows.push(up ? { ...d, _stale: true } : d);
+  }
+  const ord = STEP.map((x) => x[1]);
+  return Object.values(by).sort((a, b) => ord.indexOf(a.step) - ord.indexOf(b.step));
 }
 export function overdueOf(d) {
   if (['shipped', 'cancelled'].includes(d.status) || !d.created_at) return null;
@@ -130,94 +168,101 @@ export function OverdueBar({ orders, go, compact }) {
 }
 
 export default function Todo() {
-  const { org, role, go, toast, refresh, tick } = useApp();
+  const { org, role, go, toast, refresh, tick } = useApp(); const narrow = useNarrowScreen();
   const { data } = useData(() => q(Q.orders, [org, '2000-01-01', '2999-12-31']), [org, tick]);
-  // 非订单的待办: 今天要回访的客户 (热线 / 销售), 待认领到账 + 待批交款支出 (中方)
   // 592：数得出来的待办（资金 / 审批 / 采购 / 金蝶…）统一从 ModTodo 取 —— 和页面顶上、侧栏红块是同一个来源
-  const mod = useModTodo();
-  // 客户要货日期到了 (今天或已过) 的排最前 (Frank 11-07: 明天要的到明天自动前移)
-  const td = today();
+  const mod = useModTodo(); const td = today();
   const wantDue = (d) => d.want_on && dDate(d.want_on) <= td && !['shipped', 'cancelled'].includes(d.status);
-  const rank = (d) => (wantDue(d) ? -1 : nextAction(d, role)?.alert?.tone === 'red' ? 0 : nextAction(d, role)?.alert ? 1 : 2);
-  const tierRows = useTierCheck();
-  const list = (data || []).filter((d) => todoFor(role, d)).sort((a, b) => rank(a) - rank(b));
-  // 448 (Frank 11-19 22:07–22:22): 每个岗位的待办只有三段 —— 紧急 / 进行中 / 待跟进. 其他所有板块都变成这三段里的一行 (有事才出现, 点开才展开).
-  // 中方另外多三块: 我下达的指令 / 定期任务 / 变更通知. 做完的自动消失 (进各自的记录).
-  // 昨天以前就该推进、到今天还没动的「进行中」自动升成紧急 (等客户 / 等别人的不升).
-  const groups = { red: [], amber: [], green: [] };
-  const stale = (d) => d.updated_at && dt(d.updated_at).slice(0, 10) < td && !['ordered', 'shipped'].includes(d.status);
-  for (const d of list) { const lv = todoLevel(d); const up = lv === 'amber' && stale(d); groups[up ? 'red' : lv].push(up ? { ...d, _stale: true } : d); }
+  const tierRows = useTierCheck(); const admin = role === 'admin';
+  const things = orderThings(role, data);
   const urgent = async (e, d) => { e.stopPropagation(); try { await call(role, `select app.set_deal_urgent($1,$2)`, [d.id, !d.urgent]); toast(d.urgent ? '已取消紧急' : '已提成紧急'); refresh(); } catch (er) { toast(friendlyError(er), 'err'); } };
-  const SEC = [['red', '紧急', '今天必须处理：异常的单、卡住的单、超过 24 小时没发货、客户今天要货、中方标了紧急的、昨天就该推进到今天还没动的'], ['amber', '进行中', '正常在走、今天该推进的'], ['green', '待跟进', '还没到日子的、等客户付款的、联系 3 次客户都忙的、要留意但不急的']];
-  const admin = role === 'admin';
+  const SEC = [['red', '紧急', '今天必须处理：卡住的单、超过 24 小时没发货、客户今天要货、昨天就该推进到今天还没动的'], ['amber', '进行中', '正常在走、今天该推进的'], ['green', '待跟进', '约了以后日子的（到日子自动回到上面）、要留意但不急的。客户没付的钱不在这里，在「应收与催账」']];
   const { data: routeSet } = useData(async () => (await q(`select value from app.org_settings where org_id = $1 and key = 'todo_route'`, [org]))[0]?.value || {}, [org, tick]);
   const [routeOpen, setRouteOpen] = useState(false);
   const mine = (id) => (routeSet?.[id] || SLOTS[id].roles).some((r) => roleSet(role).includes(r));   // 国家经理 / 销售主管按 roleSet 继承
-  const ml = (sec) => mod.list.filter((l) => l.sec === sec && !l.own && l.k !== 'returns' && l.k !== 'approvals').map((l) => <ModLine key={l.k} l={l} go={go} />);
-  const slot = (id, node, open0) => mine(id) && <Slot key={id} title={SLOTS[id].label} open0={open0}>{node}</Slot>;
+  // 650：每件事一行，默认收着；展开哪几行按账号记在本机。手机上点开 = 从底部弹一张，看完关掉还在原来的位置
+  const [open, setOpen] = useState(() => { try { return JSON.parse(localStorage.getItem('la9s.todo.open') || '{}'); } catch { return {}; } });
+  const flip = (id, v) => setOpen((o) => { const n = narrow ? (v ? { [id]: true } : {}) : { ...o, [id]: v }; if (!narrow) { try { localStorage.setItem('la9s.todo.open', JSON.stringify(n)); } catch { /* 存不了就算了 */ } } return n; });
+  const [ns, setNs] = useState({});   // {行 id: 段} —— 真的有事的行，用来数每段几件
+  const onHas = useCallback((id, sec, has) => setNs((o) => ((o[id] || null) === (has ? sec : null) ? o : { ...o, [id]: has ? sec : null })), []);
+  const S = (sec, id, title, node, to, inline) => <Slot key={id} id={id} sec={sec} title={title} to={to} open={!!open[id]} flip={flip} onHas={onHas} narrow={narrow} inline={inline} go={go}>{node}</Slot>;
+  const slot = (sec, id, node, to) => mine(id) && S(sec, id, SLOTS[id].label, node, to);
+  const SHOWN = ['collect', 'open_items', 'cash_gap', 'dir_late'];   // own = 平时由自己那块组件显示；这几样待办里没有别的组件，就用这一行
+  const lines = (sec) => mod.list.filter((l) => l.sec === sec && !['returns', 'approvals'].includes(l.k) && (!l.own || SHOWN.includes(l.k) || l.k.startsWith('arr_')));
   const items = {
     red: [
-      slot('anomaly', <AnomalyHub />, true),
-      !admin && slot('directives', <DirectiveBoard />, true),
-      slot('returns', <OpenReturns />, true),
-      admin && <ResetReqLines key="pw_reset" />,
-      <LongLeaveTodo key="long_leave" go={go} />,
-      <FobTodo key="fob_todo" go={go} />,
-      <CountTodo key="count_todo" go={go} />,
-      <DebtRelTodo key="debt_rel" go={go} />,
-      <NewCustTodo key="newcust" />,
-      <CreditTodo key="credit_todo" go={go} />,
-      mine('open_items') && <OpenItemsLine key="open_items" go={go} />,
-      slot('money', <><DirectHeld /><PlanTodo /><PublicHeld urgentOnly /><RemitTodo /><MoneyUrgent /></>),
-      slot('issues', <IssueList />),
-      slot('approvals', <ApprovalInbox />, true),
-      ...ml('red'),
+      slot('red', 'approvals', <ApprovalInbox />, 'orders'),
+      S('red', 'debt_rel', '申请放行（欠款 / 人民币在路上）', <DebtRelTodo go={go} />, 'orders'),
+      S('red', 'newcust', '新客户定档 / 首次出货', <NewCustTodo />, 'inquiry'),
+      slot('red', 'anomaly', <AnomalyHub />),
+      slot('red', 'returns', <OpenReturns />, 'orders'),
+      S('red', 'leave', '休假申请', <LongLeaveTodo go={go} />, 'attendance'),
+      S('red', 'fob', 'FOB 等处理', <FobTodo go={go} />, 'fob'),
+      S('red', 'count', '盘点', <CountTodo go={go} />, 'count'),
+      S('red', 'credit', '客户账期到点要看', <CreditTodo go={go} />, 'ar'),
+      mine('money') && S('red', 'm_plan', '答应付款的日子过了', <PlanTodo />, 'ar'),
+      mine('money') && S('red', 'm_held', '公户里压着的钱', <PublicHeld urgentOnly />, 'cash'),
+      mine('money') && S('red', 'm_remit', '回款要看一下', <RemitTodo />, 'cash'),
+      mine('money') && S('red', 'm_other', '钱要跟进的', <><DirectHeld /><MoneyUrgent /></>),
+      slot('red', 'issues', <IssueList />),
+      admin && S('red', 'pw', '员工忘记密码', <ResetReqLines />, 'staff'),
     ],
     amber: [
-      slot('inquiry', <InquiryTodo />),
-      slot('addons', <AddonTodo />),
-      slot('tasks', <TaskBoard />),
-      slot('purchase', <PurchaseTodo />),
-      slot('holds', <HoldsCard compact />),
-      mine('wants') && <WantsTodo key="wants" />,
-      ...ml('amber'),
+      slot('amber', 'inquiry', <InquiryTodo />, 'inquiry'),
+      slot('amber', 'addons', <AddonTodo />),
+      slot('amber', 'tasks', <TaskBoard />),
+      slot('amber', 'purchase', <PurchaseTodo />, 'po'),
+      slot('amber', 'holds', <HoldsCard compact />, 'stock'),
+      slot('amber', 'wants', <WantsTodo />, 'unmet'),
     ],
     green: [
-      slot('tier', <TierCheck rows={tierRows} />),
-      slot('volume', <VolumeShift />),
-      ...ml('green'),
+      slot('green', 'tier', <TierCheck rows={tierRows} />, 'customers'),
+      slot('green', 'volume', <VolumeShift />, 'customers'),
     ],
   };
+  const row = (d) => {
+    const n = d.approval === 'pending' && d.status === 'quoted' && !admin ? { what: '等中方批，批了再联系客户', roles: ['admin'] } : nextAction(d, role) || { what: '', roles: [] }; const o = overdueOf(d); const later = laterOf(d);
+    return (
+      <div key={d.id} className="row between todo-row od-row" onClick={() => go('deal/' + d.id)}>
+        <div className="stack" style={{ gap: 3, minWidth: 0 }}>
+          <div><b style={{ fontSize: 15 }}>{d.customer_name}</b> <span className="muted small hide-m">{d.city} · {d.customer_code}</span>{d.urgent && <span className="pill red" style={{ marginLeft: 6 }}>中方标紧急</span>}{d._stale && <span className="pill red" style={{ marginLeft: 6 }}>昨天没做完</span>}{o && <span className={`pill ${o.tier === 'amber' ? 'amber' : 'red'}`} style={{ marginLeft: 6 }}>下单 {o.label}</span>}{later && <span className="pill gray" style={{ marginLeft: 6 }}>{later} 回来</span>}</div>
+          <div className="small muted">{d.biz_no} · {d.line_count} 个型号{wantDue(d) && <> · <Pill tone="red">客户要货 {dDate(d.want_on)}</Pill></>}</div>
+          <div className="small">👉 {Number(d.busy_n) >= 3 && ['quoted', 'hotline_ok'].includes(d.status) ? '联系 3 次客户都忙：可以作废，或改天再联系' : n.what}{admin && <span className="muted">（{n.roles.map((r) => ROLES[r]?.label || r).join('/')}）</span>}</div>
+        </div>
+        <div className="row" style={{ flexShrink: 0 }}>{admin && <button type="button" className="btn sm ghost hide-m" onClick={(e) => urgent(e, d)}>{d.urgent ? '取消紧急' : '设为紧急'}</button>}<span className="hide-m"><Pill tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Pill></span><span className="muted">›</span></div>
+      </div>);
+  };
+  const cnt = (k) => things.filter((x) => x.lv === k).length + lines(k).length + Object.values(ns).filter((v) => v === k).length;
+  // 侧栏 / 🔔 的数字 = 这一页的件数：App 自己数不到的那几件（只有这页的组件才知道）告诉它
+  const allN = cnt('red') + cnt('amber') + cnt('green'); const known = things.length + mod.things + ['leave', 'fob', 'count', 'credit'].filter((k) => ns[k]).length;
+  const extra = data && mod.ready ? allN - known : null;
+  useEffect(() => { if (extra !== null) window.dispatchEvent(new CustomEvent('la9s:todoextra', { detail: { role, n: extra } })); }, [extra, role]);
+  const dirLate = mod.raw.dir_late || 0, dirDone = mod.raw.dir_done || 0;
+  // 手机：一次只看一段，不用一路往下滑；没选过就停在第一个有事的段
+  const [pick, setPick] = useState(null); const cur = pick || (SEC.find(([k]) => cnt(k) > 0)?.[0] || 'red');
+  const dirRef = useRef(null); const toDir = () => { setPick('dir'); setTimeout(() => dirRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 30); };
+  const anyOpen = Object.values(open).some(Boolean);
   return (
     <>
-      <div className="pagehead"><div><div className="eyebrow">Mes tâches</div><h1 tabIndex={0}>我的待办 <Info>当前岗位：{ROLES[role].label}。只有三段：紧急 / 进行中 / 待跟进。下推一步，单子自动出现在下一个人的待办里；做完的自动消失。</Info></h1></div>
-        {admin && <div className="row"><button type="button" className="btn sm" onClick={() => setRouteOpen(true)}>⚙ 归谁</button></div>}</div>
+      <div className="pagehead td-head"><div><div className="eyebrow">Mes tâches</div><h1 tabIndex={0}>我的待办 <Info>当前岗位：{ROLES[role].label}。一件事一行，点开看明细；做完自动消失，对应页面和侧栏的红数字一起少。</Info></h1></div>
+        <div className="row">{!narrow && anyOpen && <button type="button" className="btn sm" onClick={() => { setOpen({}); try { localStorage.removeItem('la9s.todo.open'); } catch { /* */ } }}>全部收起</button>}
+          {admin && <button type="button" className="btn sm" onClick={() => setRouteOpen(true)}>⚙ 归谁</button>}</div></div>
       <PushNudge />
-      {!data ? <div className="card"><div className="empty">加载中…</div></div> : <div className="stack" style={{ gap: 12 }}>
+      {!data ? <div className="card"><div className="empty">加载中…</div></div> : <div className="stack td-page" style={{ gap: 12 }}>
+        {narrow && <div className="td-tabs">{SEC.map(([k, l]) => <button type="button" key={k} className={`td-${k} ${cur === k ? 'on' : ''}`} onClick={() => setPick(k)}><b>{cnt(k)}</b>{l}</button>)}
+          {admin && <button type="button" className={`td-dir ${cur === 'dir' ? 'on' : ''}`} onClick={() => setPick('dir')}><b>{dirLate || dirDone}</b>{dirLate ? '指令要管' : dirDone ? '指令反馈' : '指令'}</button>}</div>}
         {SEC.map(([k, label, tip]) => (
-          <div key={k} className={`card todo-sec todo-${k}`}>
-            <div className="card-h"><h2><span className={`pill ${k}`}>{label}</span> {groups[k].length} 单 <Info>{tip}</Info></h2></div>
+          <div key={k} className={`card todo-sec todo-${k}`} style={(narrow ? cur !== k : k !== 'red' && cnt(k) === 0) ? { display: 'none' } : undefined}>
+            {!narrow && <div className="card-h"><h2><span className={`pill ${k}`}>{label}</span> {cnt(k)} 件 <Info>{tip}</Info></h2></div>}
+            {k === 'red' && !admin && S('red', 'directives', '中方给我的指令', <DirectiveBoard />)}
+            {things.filter((x) => x.lv === k).map((x) => { const inl = !admin && x.rows.length <= 3 && k !== 'green';
+              return <Slot key={x.key} id={'o:' + x.key} fixed={x.rows.length} title={`订单 · ${x.label}`} unit="张" to="orders" open={!!open['o:' + x.key]} flip={flip} narrow={narrow} inline={inl} go={go}>{x.rows.map(row)}</Slot>; })}
             {items[k].filter(Boolean)}
-            {groups[k].map((d) => {
-              const n = nextAction(d, role); const o = overdueOf(d);
-              return (
-                <div key={d.id} className="row between todo-row" onClick={() => go('deal/' + d.id)}>
-                  <div className="stack" style={{ gap: 3, minWidth: 0 }}>
-                    <div><b style={{ fontSize: 15 }}>{d.customer_name}</b> <span className="muted small">{d.city} · {d.customer_code}</span>{d.urgent && <span className="pill red" style={{ marginLeft: 6 }}>中方标紧急</span>}{d._stale && <span className="pill red" style={{ marginLeft: 6 }}>昨天没做完</span>}{o && <span className={`pill ${o.tier === 'amber' ? 'amber' : 'red'}`} style={{ marginLeft: 6 }}>下单 {o.label} 没发货</span>}{Number(d.busy_n) > 0 && <span className="pill gray" style={{ marginLeft: 6 }}>客户忙 ×{d.busy_n}</span>}</div>
-                    <div className="small muted">{d.biz_no} · {dt(d.updated_at)} · {d.line_count} 个型号{d.want_on && !['shipped', 'cancelled'].includes(d.status) && <> · <Pill tone={wantDue(d) ? 'red' : 'blue'}>客户要货 {dDate(d.want_on)}</Pill></>}</div>
-                    <div className="small">👉 {Number(d.busy_n) >= 3 && ['quoted', 'hotline_ok'].includes(d.status) ? '联系 3 次客户都忙：可以作废，或改天再联系' : n.what}{role === 'admin' && <span className="muted">（{n.roles.map((r) => ROLES[r].label).join('/')}）</span>}</div>
-                  </div>
-                  <div className="row" style={{ flexShrink: 0 }}>{role === 'admin' && <button type="button" className="btn sm ghost" onClick={(e) => urgent(e, d)}>{d.urgent ? '取消紧急' : '设为紧急'}</button>}<Pill tone={STATUS[d.status].tone}>{STATUS[d.status].label}</Pill><span className="muted">›</span></div>
-                </div>
-              );
-            })}
-            <div className="empty small sec-none">没有</div>
+            {lines(k).map((l) => <ModLine key={l.k} l={l} go={l.k === 'dir_late' ? toDir : go} />)}
+            {cnt(k) === 0 && <div className="empty small">没有 ✓</div>}
           </div>
         ))}
-        {/* 11-25：紧急 / 进行中 / 待跟进放最上面，今天收款和我下达的指令挪到下面（新人第一眼先看到最急的） */}
-        {admin && <DirectiveBoard />}
-        {admin && <ReceiptDigest />}
-        {admin && <ChangeNotices />}
+        {admin && <div ref={dirRef} className="stack" style={{ gap: 12, scrollMarginTop: 80, ...(narrow && cur !== 'dir' ? { display: 'none' } : {}) }}><DirectiveBoard /><ReceiptDigest /><ChangeNotices /></div>}
       </div>}
       {routeOpen && <RouteModal cur={routeSet || {}} onClose={() => setRouteOpen(false)} />}
     </>
@@ -241,6 +286,7 @@ export const SLOTS = {
   addons: { label: '追加的货', roles: ['admin', 'manager', 'picker', 'hotline', 'sales_manager'] },
   tasks: { label: '派出去的任务', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'finance', 'sales', 'picker'] },
   decide: { label: '等你批的事', roles: ['admin'] },
+  collect: { label: '客户该付没付（应收）', roles: ['admin', 'finance'] },
   open_items: { label: '没了结的事（签收 / 差异 / 收款 / 多付）', roles: ['admin', 'finance'] },
   purchase: { label: '采购与到货', roles: ['manager', 'cn_support'] },
   po_eta: { label: '采购单快到港', roles: ['manager', 'cn_support'] },
@@ -264,19 +310,33 @@ export const SLOTS = {
 // 一类事 = 一行: 有事才出现, 点一下展开看明细 / 处理. 里面没东西时整行不出现.
 const ITEM = '.todo-row, .todo-line, .t2-item, tbody tr[data-row]';
 const BUSY = ITEM + ', .card-h .pill.red, .card-h .pill.amber, .card-h .pill.blue';   // 常驻的板块 (空着也画一张卡) 靠这个判断「里面有没有事」
-function Slot({ title, children, open0 }) {
-  const ref = useRef(null); const [n, setN] = useState(''); const [has, setHas] = useState(false); const [open, setOpen] = useState(!!open0);
+// 650：fixed = 已经知道有几条（订单）；inline = 就两三条，直接摊开不用点（员工）；to = 对应的页面
+function Slot({ id, sec, title, children, to, open, flip, onHas, narrow, inline, fixed, unit = '条', go }) {
+  const ref = useRef(null); const [n, setN] = useState(''); const [has, setHas] = useState(!!fixed); const [pre, setPre] = useState('');
   useLayoutEffect(() => {
     const el = ref.current; if (!el) return undefined;
-    // 里面没有一行一行的事（只有卡片标题上的红 / 黄小块）时，拿小块上的数当这一行的数，不让「钱要跟进的」这类行空着没数
-    const chk = () => { const b = el.querySelector(BUSY); setHas(!!b); const k = el.querySelectorAll(ITEM).length;
-      setN(k ? `${k} 条` : ([...el.querySelectorAll('.card-h .pill.red, .card-h .pill.amber, .card-h .pill.blue')].map((x) => (x.textContent || '').match(/\d[\d,]*\s*[条笔单张个人项天]?/)?.[0]).find(Boolean) || '')); };
-    chk(); const mo = new MutationObserver(chk); mo.observe(el, { childList: true, subtree: true }); return () => mo.disconnect();
-  }, []);
+    // 里面没有一行一行的事（只有卡片标题上的红 / 黄小块）时，拿小块上的数当这一行的数
+    const chk = () => { const b = !!fixed || !!el.querySelector(BUSY); setHas(b); const rows = el.querySelectorAll(ITEM); const k = rows.length;
+      setN(k ? `${k} 条` : ([...el.querySelectorAll('.card-h .pill.red, .card-h .pill.amber, .card-h .pill.blue')].map((x) => (x.textContent || '').match(/\d[\d,]*\s*[条笔单张个人项天位]?/)?.[0]).find(Boolean) || ''));
+      const f = rows[0]?.querySelector('b'); setPre(f ? [...rows].slice(0, 3).map((x) => x.querySelector('b')?.textContent?.trim()).filter(Boolean).join('、').slice(0, 60) : ''); };
+    chk(); const mo = new MutationObserver(chk); mo.observe(el, { childList: true, subtree: true, characterData: true }); return () => mo.disconnect();
+  }, [fixed]);
+  useEffect(() => { onHas?.(id, sec, has); }, [has, id, sec, onHas]);
+  useEffect(() => () => onHas?.(id, sec, false), [id, sec, onHas]);
+  const num = fixed ? `${fixed} ${unit}` : n; const sheet = narrow && open && has && !inline;
+  // 做完最后一条，弹出来的那张自己关掉
+  useEffect(() => { if (narrow && open && !has) flip(id, false); }, [narrow, open, has]);   // eslint-disable-line react-hooks/exhaustive-deps
+  useBackClose(sheet, () => flip(id, false));
   return (
     <div className="slot" style={has ? null : { display: 'none' }}>
-      {has && <div className="row between todo-row slot-h" onClick={() => setOpen(!open)}><span><b>{title}</b>{n && <span className="pill gray" style={{ marginLeft: 8 }}>{n}</span>}</span><span className={`fold-btn ico-only ${open ? 'on' : ''}`} style={{ alignSelf: 'center' }} title={open ? '收起' : '明细'}><i className="fold-ico">☰</i></span></div>}
-      <div ref={ref} className="todo-merge slot-b" style={open ? null : { display: 'none' }}>{children}</div>
+      <div className="row between todo-row slot-h" role="button" aria-expanded={!!open || !!inline} onClick={inline ? undefined : () => flip(id, !open)}>
+        <span className="slot-t"><b>{title}</b>{num && <span className="pill gray" style={{ marginLeft: 8 }}>{num}</span>}{!open && !inline && pre && <span className="slot-pre">{pre}</span>}</span>
+        {!inline && <span className="slot-x">{narrow ? '›' : open ? '收起 ⌃' : '明细 ⌄'}</span>}</div>
+      {sheet && <div className="slot-veil" onClick={() => flip(id, false)} />}
+      <div className={sheet ? 'slot-sheet' : ''} role={sheet ? 'dialog' : undefined} aria-label={sheet ? title : undefined}>
+        {sheet && <div className="slot-sh"><b>{title}</b>{num && <span className="pill gray">{num}</span>}<span className="grow" />{to && <button type="button" className="btn sm" onClick={() => go(to)}>去对应页面 ›</button>}<button type="button" className="btn sm" aria-label="关闭" onClick={() => flip(id, false)}>✕</button></div>}
+        <div ref={ref} className="todo-merge slot-b" style={open || inline ? null : { display: 'none' }}>{children}</div>
+      </div>
     </div>);
 }
 
@@ -291,23 +351,6 @@ function RouteModal({ cur, onClose }) {
       <div className="route-grid">{Object.entries(SLOTS).map(([k, x]) => (
         <div key={k} className="field"><label>{x.label}</label><MultiChoice value={v[k]} onChange={(nv) => setV({ ...v, [k]: nv })} options={staff} /></div>))}</div>
     </Modal>);
-}
-
-// 546 (11-30): 半截的事进待办 —— 退货已经在「退货没走完」里, 这里只数别的; 「本月没对账」不算紧急不数. 点了去「应收与催账 → 没了结的」
-function OpenItemsLine({ go }) {
-  const data = useOpen();
-  const list = (data || []).filter((x) => !x.kind.startsWith('return') && x.kind !== 'no_statement');
-  if (!list.length) return null;
-  const by = {}; list.forEach((x) => { by[x.kind] = (by[x.kind] || 0) + 1; });
-  const oldest = Math.max(...list.map((x) => Number(x.days || 0)));
-  return (
-    <div className="row between todo-row" onClick={() => { try { sessionStorage.setItem('la9s.ar.tab', 'open'); } catch { /* 存不了就算了 */ } go('ar'); }}>
-      <div className="stack" style={{ gap: 3, minWidth: 0 }}>
-        <div><span className="pill red">没了结</span> <b style={{ fontSize: 15 }}>{list.length} 件事拖着</b> <span className="small muted">最久 {oldest} 天</span></div>
-        <div className="small muted">{Object.entries(by).map(([k, n]) => `${OPEN_KIND[k]?.[0] || k} ${n}`).join(' · ')}</div>
-      </div>
-      <span className="muted">›</span>
-    </div>);
 }
 
 // 0118 (12-01)：员工在登录页点了「忘记密码」→ 中方这里出现，点名字去档案重设；他自己想起来了就点「不用了」

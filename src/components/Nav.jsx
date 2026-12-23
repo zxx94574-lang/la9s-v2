@@ -6,6 +6,7 @@ import { call } from '../db/client.js';
 import { resetPeriods, useApp, Modal, SortList } from './ui.jsx';
 import { ROLES, hasAny, can } from '../lib/domain.js';
 import { t } from '../lib/i18n.js';
+import { useModTodo } from './ModTodo.jsx';
 import { friendlyError } from '../lib/format.js';
 import { TabOrderGear, orderBy } from './TabOrder.jsx';
 
@@ -189,7 +190,8 @@ export const navLabel = (s) => t(s);
 
 // 合并入口的页签 (放在页面最上面)
 export const HUB_OPT_PAGES = ['customers'];
-export function HubTabs({ page, role, cfg, go }) {
+export function HubTabs({ page, role, cfg, go, counts = {} }) {
+  const { byPage } = useModTodo();   // 650：哪个页签里有事，哪个页签标红数字；做完一起消
   const [optOn, setOptOn] = useState(false);
   useEffect(() => { setOptOn(false); }, [page]);
   useEffect(() => { const f = (e) => setOptOn(!!e.detail?.on); window.addEventListener('la9s:hubopt', f); return () => window.removeEventListener('la9s:hubopt', f); }, []);
@@ -200,5 +202,5 @@ export function HubTabs({ page, role, cfg, go }) {
   // 12-07 Frank：「选项设置」统一放在最上面这一排（照员工与工资），不放在页面里下面那排页签。页面自己听 la9s:hubopt 切过去
   const hasOpt = HUB_OPT_PAGES.includes(page) && role === 'admin';
   const setOpt = (on) => window.dispatchEvent(new CustomEvent('la9s:hubopt', { detail: { page, on } }));
-  return <div className="hub-tabs" ref={(el) => { const b = el?.querySelector('button.on'); if (el && b && el.scrollWidth > el.clientWidth) el.scrollLeft = b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2; }}>{tabs.map(([r, l]) => <button type="button" key={r} className={cur === r && !(hasOpt && optOn) ? 'on' : ''} onClick={() => { resetPeriods(); if (hasOpt) setOpt(false); go(r); }}>{l}</button>)}{hasOpt && <button type="button" className={optOn ? 'on' : ''} onClick={() => setOpt(true)}>选项设置</button>}<TabOrderGear k={'hub:' + h} items={hubTabsOf(h, cfg)} title={`调「${HUB_LABEL[h] || h}」里几页的顺序`} /></div>;
+  return <div className="hub-tabs" ref={(el) => { const b = el?.querySelector('button.on'); if (el && b && el.scrollWidth > el.clientWidth) el.scrollLeft = b.offsetLeft - (el.clientWidth - b.offsetWidth) / 2; }}>{tabs.map(([r, l]) => <button type="button" key={r} className={cur === r && !(hasOpt && optOn) ? 'on' : ''} onClick={() => { resetPeriods(); if (hasOpt) setOpt(false); go(r); }}>{l}{(byPage[r] || 0) + (counts[r] || 0) > 0 && <span className="tab-n">{(byPage[r] || 0) + (counts[r] || 0)}</span>}</button>)}{hasOpt && <button type="button" className={optOn ? 'on' : ''} onClick={() => setOpt(true)}>选项设置</button>}<TabOrderGear k={'hub:' + h} items={hubTabsOf(h, cfg)} title={`调「${HUB_LABEL[h] || h}」里几页的顺序`} /></div>;
 }

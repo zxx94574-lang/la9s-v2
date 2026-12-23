@@ -39,7 +39,7 @@ import Dashboard from './pages/Dashboard.jsx';
 import QuoteNew from './pages/QuoteNew.jsx';
 import Deal from './pages/Deal.jsx';
 import Orders from './pages/Orders.jsx';
-import Todo, { todoFor, overdueList } from './pages/Todo.jsx';
+import Todo, { orderThings, overdueList } from './pages/Todo.jsx';
 import { setLayoutEdit, useLayoutEdit } from './components/Layout.jsx';
 import Receipts from './pages/Receipts.jsx';
 import Balances, { CustomerLedger } from './pages/Balances.jsx';
@@ -117,9 +117,13 @@ export default function App() {
   const [fobN, setFobN] = useState(0);   // 0142：FOB 卡在 到了吗 / 去提货 / 入库 / 金蝶入库 / 互检 的单数
   const [countN, setCountN] = useState(0);   // 0148：盘点卡在 我的货架 / 还没派 / 进行中 / 等确认 / 金蝶没录
   const [creditN, setCreditN] = useState(0);   // 0147：账期评估到点了 / 有账期的客户连着超期
-  const [modN, setModN] = useState({ byHub: {}, total: 0 });   // 592：老功能（退货 / 审批 / 资金 / 采购 / 金蝶…）每个侧栏入口下面有几条事，和待办、页面顶上同一个来源
+  const [modN, setModN] = useState({ byHub: {}, total: 0, things: 0 });   // 592：老功能（退货 / 审批 / 资金 / 采购 / 金蝶…）每个侧栏入口下面有几条事，和待办、页面顶上同一个来源
   const [leaveN, setLeaveN] = useState(0);   // 0140：长假 —— 中方 = 等批的申请数，本人 = 还没点「知道了」的结果数
   const [overdueN, setOverdueN] = useState(0);
+  const [todoX, setTodoX] = useState({ role: null, n: 0 });
+  useEffect(() => { const f = (e) => setTodoX(e.detail); window.addEventListener('la9s:todoextra', f); return () => window.removeEventListener('la9s:todoextra', f); }, []);
+  // 650：所有红数字都数「几件事」—— 🔔、侧栏「我的待办」、手机底栏同一个数
+  const thingN = todoCount + modN.things + [leaveN, fobN, countN, creditN].filter((x) => x > 0).length + (todoX.role === role ? todoX.n : 0);
   const [lang, setLangState] = useState(getLang);
   useEffect(() => { domTranslate(); }, [lang]);
   useEffect(() => installScrollLayers(), []);   // 11-26 界面分层：上层里滑不带动后面
@@ -196,7 +200,7 @@ export default function App() {
   useEffect(() => {
     if (!org) return;
     q(Q.orders, [org, '2000-01-01', '2999-12-31']).then((rows) => {
-      setTodoCount(rows.filter((d) => todoFor(role, d)).length);
+      setTodoCount(orderThings(role, rows).length);   // 650：数「几件事」，不数几张单
       setOverdueN(hasAny(role, ['admin', 'manager', 'hotline', 'sales_manager']) ? overdueList(rows).length : 0);
     });
     call(role, `select count(*)::int as n from app.fob_todo($1)`, [org]).then((r) => setFobN(r[0]?.n || 0)).catch(() => setFobN(0));
@@ -401,7 +405,7 @@ export default function App() {
                       return <span className="pill red" style={{ marginLeft: 'auto' }} title={tip}>{lab}</span>;
                     })()}
                     {it.route === 'attendance' && leaveN > 0 && <span className="pill red" style={{ marginLeft: 'auto' }} title={role === 'admin' ? `${leaveN} 条休假申请等你批` : '你的休假申请有结果了'}>{role === 'admin' ? `休假 ${leaveN}` : '休假 · 有结果'}</span>}
-                    {it.route === 'todo' && (overdueN > 0 || todoCount > 0) && <span className={`pill red ${overdueN ? 'hotpill' : ''}`} style={{ marginLeft: 'auto' }} title={overdueN ? `${overdueN} 张超过 24 小时没发货` : ''}>{overdueN ? `⏰${overdueN} · ` : ''}{todoCount}</span>}
+                    {it.route === 'todo' && thingN > 0 && <span className={`pill red ${overdueN ? 'hotpill' : ''}`} style={{ marginLeft: 'auto' }} title={`${thingN} 件事${overdueN ? `；其中 ${overdueN} 张单超过 24 小时没发货` : ''}`}>{thingN}</span>}
                   </button>
                 ))}
               </div>);
@@ -427,7 +431,7 @@ export default function App() {
               {cust && <button type="button" className="btn sm" onClick={() => { setCustomerSession(null); go('login'); setTick((x) => x + 1); }} title={cust.login}>退出登录</button>}
               {!portal && <NewMenu />}
               {!portal && <button type="button" className="btn icon-btn hide-m" onClick={() => go('todo')} aria-label="待办" title="我的待办">
-                🔔{(overdueN > 0 || todoCount > 0 || leaveN > 0 || fobN > 0 || countN > 0 || creditN > 0 || modN.total > 0) && <span className={`badge ${overdueN ? 'hot' : ''}`} title={overdueN ? `${overdueN} 张超过 24 小时没发货` : leaveN ? `其中 ${leaveN} 条是休假` : ''}>{overdueN || todoCount + leaveN + fobN + countN + creditN + modN.total}</span>}
+                🔔{thingN > 0 && <span className={`badge ${overdueN ? 'hot' : ''}`} title={overdueN ? `其中 ${overdueN} 张单超过 24 小时没发货` : `${thingN} 件事`}>{thingN}</span>}
               </button>}
               <MeButton role={role} onClick={() => setMePanel(true)} />
             </div>
@@ -440,7 +444,7 @@ export default function App() {
             <PendingDevices />
             {/* Frank 11-11 (224 ⑤): 说明小字不占版面, 收进右上角 ⓘ; 只有「存不住数据」这种真问题才显示红条 */}
             {!isPersistent() && <div className="demo-banner"><span className="dot warn" /><span>浏览器禁止存储，关闭页面后数据会重置</span></div>}
-            {org && !portal && <HubTabs page={page} role={role} cfg={navCfg} go={go} />}
+            {org && !portal && <HubTabs counts={{ bins: countN, ar: creditN }} page={page} role={role} cfg={navCfg} go={go} />}
             {org && !portal && page !== 'todo' && <DirBar />}
             {org && !portal && !pv && page !== 'todo' && !['boss', 'clerk'].includes(role) && <ModTodo hub={hubOf(page) || page} page={page} go={go} />}
             {pv ? <Ctx.Provider value={{ ...ctx, role: role === 'admin' ? 'boss' : role, preview: true }}><PortalPreviewBar />{view}</Ctx.Provider> : view}
@@ -459,7 +463,7 @@ export default function App() {
         </nav>) : (
         <nav className="mnav">
           <button type="button" className={page === home && !msheet ? 'on' : ''} onClick={() => { setMsheet(null); go(home); }}><b><RouteIcon route="dashboard" size={20} /></b>首页</button>
-          <button type="button" className={page === 'todo' && !msheet ? 'on' : ''} onClick={() => { setMsheet(null); go('todo'); }}><b><RouteIcon route="todo" size={20} /></b>待办{(overdueN > 0 || todoCount > 0) && <span className={`badge ${overdueN ? 'hot' : ''}`}>{overdueN || todoCount}</span>}</button>
+          <button type="button" className={page === 'todo' && !msheet ? 'on' : ''} onClick={() => { setMsheet(null); go('todo'); }}><b><RouteIcon route="todo" size={20} /></b>待办{thingN > 0 && <span className={`badge ${overdueN ? 'hot' : ''}`}>{thingN}</span>}</button>
           <button type="button" className={`plus ${msheet === 'new' ? 'on' : ''}`} onClick={() => setMsheet(msheet === 'new' ? null : 'new')} aria-label="新建"><b><Icon name="plus" size={20} /></b>新建</button>
           <button type="button" className={msheet === 'view' || (!msheet && mInView) ? 'on' : ''} onClick={() => setMsheet(msheet === 'view' ? null : 'view')}><b><RouteIcon route="orders" size={20} /></b>订单</button>
           <button type="button" className={msheet === 'more' || (!msheet && page !== home && page !== 'todo' && !mInView) ? 'on' : ''} onClick={() => setMsheet(msheet === 'more' ? null : 'more')}><b><Icon name="list" size={20} /></b>更多</button>
@@ -493,7 +497,7 @@ export default function App() {
           </div>
         </Modal>)}
       {msheet && msheet !== 'more' && <ActionSheet kind={msheet} onClose={() => setMsheet(null)} />}
-      {msheet === 'more' && <MoreSheet cfg={navCfg} onClose={() => setMsheet(null)} onSettings={() => setMePanel(true)} onMenu={() => setNavEdit(true)} />}
+      {msheet === 'more' && <MoreSheet cfg={navCfg} counts={{ todo: thingN, fob: fobN, stock: countN, receipts: creditN, attendance: leaveN }} onClose={() => setMsheet(null)} onSettings={() => setMePanel(true)} onMenu={() => setNavEdit(true)} />}
       {navEdit && <NavEditor cfg={navCfg} onClose={() => setNavEdit(false)} />}
       <ArchiveHost arch={arch} onClose={() => setArch(null)} />
       {toastView}

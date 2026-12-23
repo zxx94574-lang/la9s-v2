@@ -51,6 +51,12 @@ export function useJumpMap() {
   const { org } = useApp();
   return useData(async () => (await q(`select value from app.org_settings where org_id = $1 and key = 'directive_jump'`, [org]))[0]?.value || {}, [org]).data || {};
 }
+// 650（Frank 12-23）：员工反馈「明天再说」→ 这条先从待办里离开，说好的那天自动回来
+const away = (d) => !!d.promise_on && dDate(d.promise_on) > dDate(new Date());
+const backToday = (d) => !!d.promise_on && !away(d);
+const isPay = (d) => d.dir_type === '催款';
+// 要中方管的：4 小时没点收到 / 过了期限 / 说好的日子到了
+const needBoss = (d) => ['sent', 'acked'].includes(d.status) && (d.promise_on ? backToday(d) : (d.status === 'sent' && (Date.now() - new Date(d.created_at).getTime()) > 4 * 36e5) || (dueAt(d) && dueAt(d) < new Date()));
 const isLate = (on) => !!on && dDate(on) < dDate(new Date());
 
 function useMine() {
@@ -173,6 +179,7 @@ export default function DirectiveBoard() {
   const run = async (msg, sql, args) => { try { await call(role, sql, args); toast(msg); refresh(); } catch (e) { toast(friendlyError(e), 'err'); } };
   const allMine = mine?.rows || [];
   const my = allMine.filter((d) => !d.parent_id); const myRec = allMine.filter((d) => d.parent_id);
+  const myNow = my.filter((d) => !away(d) && d.status !== 'done'); const myAway = my.filter((d) => away(d) && d.status !== 'done'); const [showAway, setShowAway] = useState(false); const [dirF, setDirF] = useState(null);   // 交了的（等中方看）也不再占员工的待办
   // 370: 同一次下达 (多人 / 部门) 合成一组看: 已交 x / 共 y, 谁没交
   const groups = {}; for (const d of issued?.open || []) { const k = d.group_id || d.id; (groups[k] = groups[k] || []).push(d); }
   const grp = (d) => { const g = (groups[d.group_id || d.id] || []).filter((x) => x.reporter !== false); return g.length > 1 ? g : null; };
@@ -189,7 +196,7 @@ export default function DirectiveBoard() {
             <div className="t2-l1">{d.no && <span className="t2-no" data-tip="T = Tâche / Task（法语、英语都是 T）· 月日 · 当天第几条">{d.no}</span>}{d.urgent && <span className="pill red">紧急</span>}<b className="t2-ttl">{d.title}</b>
               {d.ref_label && d.ref_kind === 'customer' && <span className="muted">· {d.ref_label}</span>}<span className="muted">→</span><span onClick={(e) => e.stopPropagation()}><EmpLink id={d.assignee_employee_id} name={d.assignee_name} /></span>
               {d.target_dept && <span className="muted">（{d.target_dept}）</span>}{d.reporter === false && <span className="pill gray">只需收到</span>}
-              <span className={`pill ${late ? 'red' : ST[d.status][1]}`}>{late ? `${Math.floor(hoursSince(d.created_at))} 小时没点收到 · 打电话` : ST[d.status][0]}</span></div>
+              <span className={`pill ${late ? 'red' : ST[d.status][1]}`}>{late ? `${Math.floor(hoursSince(d.created_at))} 小时没点收到 · 打电话` : ST[d.status][0]}</span>{d.promise_on && d.status !== 'done' && <span className={`pill ${backToday(d) ? 'red' : 'gray'}`}>{isPay(d) ? `客户说 ${dDate(d.promise_on)} 付` : `${dDate(d.promise_on)} 再反馈`}</span>}</div>
             {g && <div className="small">这一次下给 {g.length} 人要汇报：<b>已交 {g.filter((x) => ['done', 'closed'].includes(x.status)).length} / 共 {g.length}</b>{g.some((x) => !['done', 'closed'].includes(x.status)) ? <span className="red-t2"> · 没交：{g.filter((x) => !['done', 'closed'].includes(x.status)).map((x) => x.assignee_name).join('、')}</span> : null}</div>}
             <div className="t2-times"><TC k="下达">{dt(d.created_at)}</TC>
               {d.ack_at ? <TC k="收到" tip={`下达后多久点了收到 · ${dt(d.ack_at)}`}>{after(d.created_at, d.ack_at)}</TC> : <TC k="收到" dim>还没</TC>}
@@ -230,7 +237,7 @@ export default function DirectiveBoard() {
             <div className="t2-l1">{d.no && <span className="t2-no">{d.no}</span>}{d.urgent && <span className="pill red">紧急</span>}{d.dir_type && d.dir_type !== '其他' && <span className="pill blue">{d.dir_type}</span>}<b className="t2-ttl">{d.title}</b>
               {d.ref_label && <span className="muted" onClick={(e) => e.stopPropagation()}>· {d.ref_kind === 'deal' ? <DealLink id={d.ref_id} no={d.ref_label} /> : d.ref_label}</span>}
               <span className={`pill ${ST[d.status][1]}`}>{ST[d.status][0]}</span>
-              {d.promise_on && <span className={`pill ${promLate ? 'red' : 'amber'}`}>{promLate ? `客户说 ${dDate(d.promise_on)} 付，过了没到 · 再反馈一次` : `进行中 · 客户说 ${dDate(d.promise_on)} 付`}</span>}
+              {d.promise_on && <span className={`pill ${promLate ? 'red' : 'amber'}`}>{isPay(d) ? (promLate ? `客户说 ${dDate(d.promise_on)} 付，过了没到 · 再反馈一次` : `客户说 ${dDate(d.promise_on)} 付`) : backToday(d) ? `说好 ${dDate(d.promise_on)} 反馈，到日子了` : `${dDate(d.promise_on)} 再反馈`}</span>}
               {d.batch && its.length > 0 && <span className="pill gray">已交 {its.filter((i) => i.status !== 'todo').length} / {its.length}</span>}</div>
             <div className="t2-times"><TC k="下达" tip={d.issuer_name ? `${d.issuer_name} 下的` : undefined}>{dt(d.created_at)}</TC>{d.require_photo && <span className="muted small">要拍照</span>}
               {d.reporter === false && <span className="muted small">这条只要点「收到」，不用交结果</span>}
@@ -240,7 +247,7 @@ export default function DirectiveBoard() {
             <DueChip d={d} />
             {d.status === 'sent' && <button type="button" className="btn" onClick={() => run('已收到', `select app.ack_directive2($1,$2)`, [d.id, lateMin(d) >= ACK_MIN ? '在待办页点的收到' : null])}>收到</button>}
             {canGo && !d.batch && <button type="button" className="btn primary" data-tip={`跳到「${JUMP_LABEL[target]}」，办完在那页顶上点「提交指令」就交了`} onClick={() => doIt(d)}>去做 →</button>}
-            {canGo && !d.batch && d.dir_type === '催款' && <button type="button" className="btn" onClick={() => setProm({ d })}>客户说哪天付</button>}
+            {d.reporter !== false && ['sent', 'acked'].includes(d.status) && !d.batch && !d.parent_id && <button type="button" className="btn" onClick={() => setProm({ d })}>{isPay(d) ? '客户说哪天付' : '改天再反馈'}</button>}
             {d.reporter !== false && ['sent', 'acked'].includes(d.status) && !d.batch && <button type="button" className={`btn ${canGo ? 'ghost sm' : ''}`} onClick={() => setDone(d)}>{canGo ? '手动交' : '做完了，填结果'}</button>}
           </div>
         </div>
@@ -259,8 +266,9 @@ export default function DirectiveBoard() {
     <>
       {(!admin || my.length > 0) && (
         <div className={`card todo-sec ${my.some((d) => d.urgent) ? 'todo-red' : my.length ? 'todo-amber' : ''}`} style={{ marginBottom: 12 }}>
-          <div className="card-h"><h2>中方给我的指令 {my.length} 条 <Info>每一条都要自己点「收到」。点「去做」直接跳到要办的页面，办完在那页顶上点「提交指令」就交了；中方确认后才算完。</Info></h2></div>
-          {my.length === 0 ? <div className="card-b small muted">没有没做完的指令。</div> : <div className="t2-list">{my.map(mineRow)}</div>}
+          <div className="card-h"><h2>中方给我的指令 {myNow.length} 条 <Info>每一条都要自己点「收到」。点「去做」直接跳到要办的页面，办完在那页顶上点「提交指令」就交了；中方确认后才算完。</Info></h2></div>
+          {myNow.length === 0 ? <div className="card-b small muted">没有现在要做的指令 ✓</div> : <div className="t2-list">{myNow.map(mineRow)}</div>}
+          {myAway.length > 0 && <><button type="button" className="t2-away" onClick={() => setShowAway(!showAway)}>约了以后再反馈的 {myAway.length} 条 · 到日子自动回来 {showAway ? '⌃' : '⌄'}</button>{showAway && <div className="t2-list t2-later">{myAway.map(mineRow)}</div>}</>}
         </div>)}
       {!admin && (
         <div className={`card todo-sec ${myRec.length ? 'todo-amber' : ''}`} style={{ marginBottom: 12 }}>
@@ -276,7 +284,15 @@ export default function DirectiveBoard() {
             <button type="button" className={tab === 'flow' ? 'on' : ''} onClick={() => setTab('flow')}>订单<FlowBadge /></button>
             <button type="button" className={tab === 'rec' ? 'on' : ''} onClick={() => setTab('rec')}>定期任务 {issued?.tpl.length || 0}{openRec.length > 0 && <span className="pill amber" style={{ marginLeft: 6 }}>{openRec.length} 条没做完</span>}</button>
           </div>
-          {tab === 'dir' && (openDir.length === 0 ? <div className="card-b small muted">没有没关的指令</div> : <div className="t2-list">{grouped(openDir)}</div>)}
+          {tab === 'dir' && (() => {
+            // 650：下推出去以后分三堆 —— 要你管的 / 已经反馈的（看一眼，可以一次全关）/ 他们在办的（不占你的待办）
+            const F = { need: openDir.filter(needBoss), done: openDir.filter((d) => d.status === 'done'), doing: openDir.filter((d) => d.status !== 'done' && !needBoss(d)) };
+            const f = dirF || (F.need.length ? 'need' : F.done.length ? 'done' : 'doing'); const EMPTY = { need: '没有要你管的 ✓', done: '还没有新的反馈', doing: '没有在办的指令' };
+            return <>
+              <div className="dir-f"><span className="d2-seg">{[['need', '要你管'], ['done', '已反馈'], ['doing', '在办']].map(([k, l]) => <button type="button" key={k} className={f === k ? 'on' : ''} onClick={() => setDirF(k)}>{l} {F[k].length}</button>)}</span><span className="grow" />
+                {f === 'done' && F.done.length > 1 && <ConfirmBtn title={`这 ${F.done.length} 条反馈都看过了？`} body={'全部关闭。\n做得不行的先单独点「退回」，再点这里。'} okText="都看过了，关闭" onOk={async () => { let bad = 0; for (const d of F.done) { try { await call(role, `select app.confirm_directive($1,true,null)`, [d.id]); } catch { bad += 1; } } toast(bad ? `${bad} 条没关成，单独点开看看` : `${F.done.length} 条都关了`, bad ? 'err' : undefined); refresh(); }}>都看过了</ConfirmBtn>}</div>
+              {F[f].length === 0 ? <div className="card-b small muted">{EMPTY[f]}</div> : <div className="t2-list">{grouped(F[f])}</div>}
+            </>; })()}
           {tab === 'flow' && <OrderFlow />}
           {tab === 'rec' && <>
             {(issued?.tpl.length ? issued.tpl.map((d) => (
@@ -486,15 +502,17 @@ function RejectModal({ d, onClose }) {
 
 // 508: 催款反馈 —— 客户说哪天付; 到那天前算进行中, 过了还没到自动变紧急、回到你手里再反馈一次
 function PromiseModal({ d, it, onClose }) {
-  const { role, toast, refresh } = useApp();
-  const [on, setOn] = useState(''); const [note, setNote] = useState('');
-  const go = async () => { try { await call(role, `select app.directive_promise($1,$2,$3,$4)`, [d.id, it?.id || null, on, note || null]); toast(`已反馈：客户说 ${dDate(on)} 付`); setWork(null); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
+  const { role, toast, refresh } = useApp(); const pay = isPay(d) || !!it;
+  const day = (n) => { const x = new Date(); x.setDate(x.getDate() + n); return dDate(x); };
+  const [on, setOn] = useState(pay ? '' : day(1)); const [note, setNote] = useState('');
+  const go = async () => { try { await call(role, `select app.directive_promise($1,$2,$3,$4)`, [d.id, it?.id || null, on, note || null]); toast(pay ? `已反馈：客户说 ${dDate(on)} 付` : `先放下，${dDate(on)} 自动回到你的待办`); setWork(null); refresh(); onClose(); } catch (e) { toast(friendlyError(e), 'err'); } };
   return (
-    <Modal title={`客户说哪天付 · ${it?.customer_name || d.ref_label || ''}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" /><button type="button" className="btn primary" disabled={!on} onClick={go}>一键反馈</button></>}>
+    <Modal title={`${pay ? '客户说哪天付' : '改天再反馈'} · ${it?.customer_name || d.ref_label || d.title || ''}`} onClose={onClose} footer={<><button type="button" className="btn" onClick={onClose}>取消</button><span className="grow" /><button type="button" className="btn primary" disabled={!on || (!pay && !note.trim())} title={!on ? '还差：哪天' : !pay && !note.trim() ? '还差：现在什么情况' : ''} onClick={go}>反馈</button></>}>
       <div className="stack">
-        <FRow label="哪天付" req><DatePicker value={on} onChange={setOn} /></FRow>
-        <FRow label="客户原话"><OptNote optKey="dir.promise_note" title="催款快捷原话" options={['这周五付', '等货卖完再付', '月底统一付', '先付一半']} value={note} onChange={setNote} placeholder="可不填" /></FRow>
-        <div className="small muted">到那天之前这条显示「进行中」；过了那天钱还没到，自动变紧急，要你再反馈一次。当场付了就去「收款登记」登记，回来点「提交指令」。</div>
+        <FRow label={pay ? '哪天付' : '哪天再反馈'} req>{!pay && <span className="d2-seg" style={{ marginRight: 8 }}>{[['明天', 1], ['后天', 2], ['一周后', 7]].map(([l, n]) => <button type="button" key={l} className={on === day(n) ? 'on' : ''} onClick={() => setOn(day(n))}>{l}</button>)}</span>}<DatePicker value={on} onChange={setOn} /></FRow>
+        <FRow label={pay ? '客户原话' : '现在什么情况'} req={!pay}>{pay ? <OptNote key="pay" optKey="dir.promise_note" title="催款快捷原话" options={['这周五付', '等货卖完再付', '月底统一付', '先付一半']} value={note} onChange={setNote} placeholder="可不填" />
+          : <OptNote key="later" optKey="dir.later_note" title="改天反馈的原因" options={['客户在忙，约了改天', '没打通电话', '客户要考虑一下', '等货到']} value={note} onChange={setNote} placeholder="写一句，中方看得到" />}</FRow>
+        <div className="small muted">到那天之前这条不占你的待办，也不占中方的；到了那天自动回来。</div>
       </div>
     </Modal>
   );
@@ -530,10 +548,10 @@ export function DirBar() {
     <div className="dirbar">
       <span className="pill blue">正在办指令</span>{w.no && <span className="t2-no">{w.no}</span>}{w.type && <b>{w.type}</b>}{w.cname && <span>· {w.cname}</span>}<span className="muted dirbar-t">{w.title}</span>
       <span className="grow" />
-      {w.type === '催款' && <button type="button" className="btn sm" onClick={() => setProm(true)}>客户说哪天付</button>}
+      <button type="button" className="btn sm" onClick={() => setProm(true)}>{w.type === '催款' ? '客户说哪天付' : '改天再反馈'}</button>
       <button type="button" className="btn primary sm" disabled={busy} data-tip={RECORD_TARGETS[w.target] ? `自动挂上指令下达后这位客户最新的${RECORD_TARGETS[w.target]}` : '直接算交了'} onClick={submit}>提交指令</button>
       <button type="button" className="btn ghost sm" onClick={() => { setWork(null); go('todo'); }}>先不交，回待办</button>
-      {prom && <PromiseModal d={{ id: w.id, ref_label: w.cname }} it={w.item ? { id: w.item, customer_name: w.cname } : null} onClose={() => { setProm(false); if (!getWork()) go('todo'); }} />}
+      {prom && <PromiseModal d={{ id: w.id, ref_label: w.cname, dir_type: w.type }} it={w.item ? { id: w.item, customer_name: w.cname } : null} onClose={() => { setProm(false); if (!getWork()) go('todo'); }} />}
     </div>
   );
 }
