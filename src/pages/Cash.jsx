@@ -1,6 +1,7 @@
 // 资金账户 / 公户 (Frank 2026-10-29)
 // 公户在员工名下 → 到账先挂在账户上（不动客户欠款），中方认领到客户才冲账；热线报「客户说付了」自动找对得上的到账。
 // 持有人最多压 500 万、最长 7 天（每个账户自己设）；交款要中方确认收到才算；支出超过审批线要中方批。
+import { WithdrawModal, showSaved } from '../components/Fin653.jsx';
 import { CashGapsCard, cnReceipts } from '../components/CashGaps.jsx';
 import { RuleGear } from '../components/Rules.jsx';
 import { regBase } from '../lib/optRegistry.js';
@@ -59,7 +60,7 @@ export default function Cash() {
   const ctl = useControls();   // 220: 待核对到账 / 员工代收 / 对账盘点 / 月结 / 在途
   const custName = useMemo(() => Object.fromEntries((data?.customers || []).map((c) => [c.id, `${c.code || c.temp_code} ${c.name}`])), [data]);
   const canReg = can(role, 'cash_register'), canNotice = can(role, 'payment_notice');   // 11-26 手机「新建」卡片：登记支出 / 交款 / 客户说付了 直接弹出
-  const intents = [...(canReg ? ['expense', 'handover'] : []), ...(canNotice ? ['notice'] : [])];
+  const intents = [...(canReg ? ['expense', 'handover', 'withdraw'] : []), ...(canNotice ? ['notice'] : [])];
   useEffect(() => { const k = intents.find((x) => readIntent(x)); if (k) setModal({ t: k }); }, [canReg, canNotice]);   // eslint-disable-line react-hooks/exhaustive-deps
   useIntent(intents, (k) => setModal({ t: k }));
   if (!data) return <div className="empty">加载中…</div>;
@@ -153,6 +154,7 @@ export default function Cash() {
         {reg && <button type="button" className="btn soft lg ca-main" onClick={() => setModal({ t: 'deposit' })}><i>＋</i>登记到账</button>}
         {reg && <button type="button" className="btn ca-side" onClick={() => setModal({ t: 'handover' })}>交款</button>}
         {!reg && notice && <button type="button" className="btn ca-side" onClick={() => setModal({ t: 'notice' })}>客户说付了</button>}
+        {reg && <button type="button" className="btn ca-side" onClick={() => setModal({ t: 'withdraw' })}>提现</button>}
         <MoreMenu size="" label="更多 ▾" items={[reg && notice && ['客户说付了', () => setModal({ t: 'notice' })], reg && ['导入流水', () => setModal({ t: 'import' })],
           role === 'admin' && ['退款给客户', () => setModal({ t: 'refund' })], dec && ['账户设置', () => setModal({ t: 'account' })]]} />
       </div>}
@@ -213,6 +215,7 @@ export default function Cash() {
       {modal?.t === 'explain' && <ExplainModal m={modal.m} onClose={() => setModal(null)} />}
       {['deposit', 'handover'].includes(modal?.t) && <MoveModal t={modal.t} acc={data.acc} onClose={() => setModal(null)} />}
       {modal?.t === 'expense' && <ExpenseModal acc={data.acc} classes={data.classes} staff={data.staff} customers={data.customers} onClose={() => setModal(null)} />}
+      {modal?.t === 'withdraw' && <WithdrawModal onClose={() => setModal(null)} />}
       {modal?.t === 'notice' && <NoticeModal customers={data.customers} onClose={() => setModal(null)} />}
       {modal?.t === 'import' && <ImportModal acc={data.acc} onClose={() => setModal(null)} />}
       {modal?.t === 'refund' && <RefundModal acc={data.acc} customers={data.customers} onClose={() => setModal(null)} />}
@@ -329,6 +332,7 @@ function ExpenseModal({ acc, classes, staff, customers, onClose }) {
       const [{ s }] = await call(role, `select app.record_expense2($1,$2) as s`, [f.account, JSON.stringify({ amount: Number(f.amount), on: f.date, biz: lab(B, f.biz), flow: lab(F, f.flow), category: needCat ? lab(S, f.cat) : '',
         proof: f.proof, note: f.note, qty: recBuy ? Number(f.qty) : '', staff_id: recBuy ? f.staff : '', seller_id: recBuy ? f.seller : '' })]);
       toast(s === 'approved' ? '支出已记账' : '支出已提交，等中方批'); clearKeep('cash.expense2'); refresh(); onClose();
+      showSaved({ find: { account: f.account, amount: Number(f.amount), kind: 'expense' }, title: s === 'approved' ? '支出已经存上了' : '支出已经存上了，等中方批', to: 'cash' });
     } catch (e) { toast(friendlyError(e), 'err'); setSure(false); } finally { setBusy(false); }
   };
   return (

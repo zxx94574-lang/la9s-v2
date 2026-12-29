@@ -1,4 +1,5 @@
 import JumpBar from '../components/JumpBar.jsx';
+import { setMVMonth } from '../components/MoneyView.jsx';
 import React, { useCallback, useEffect, useState } from 'react';
 import { q } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -26,6 +27,7 @@ function Delta({ cur, prev, money: isMoney }) {
 export default function Dashboard() {
   const { org, go, role, tick } = useApp();
   const P = usePeriod('dash'); const { from, to } = P;
+  useEffect(() => { setMVMonth(P.from, P.to); return () => setMVMonth(null, null); }, [P.from, P.to]);   // 653：选的是一个月 → 换币种用那个月的结账汇率
   const [pf, pt] = prevRange(from, to);
   const edit = useLayoutEdit();
   const admin = role === 'admin';
@@ -109,7 +111,7 @@ export default function Dashboard() {
     <>
       <div className="pagehead has-jump">
         <div><div className="eyebrow">LA&9S / Votre partenaire</div><h1>经营总览</h1></div>
-        <PeriodBar p={P}>
+        <PeriodBar p={P} money>
           {admin && <button type="button" className={`btn sm ${edit ? 'primary' : ''}`} onClick={() => setLayoutEdit(!edit)} title="大板块和板块里小卡片的顺序、宽度、显示不显示（全员一样）">⚙<span className="hide-m"> 配置看板</span></button>}
         </PeriodBar>
         {data && <JumpBar items={J} />}

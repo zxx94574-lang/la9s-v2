@@ -21,6 +21,7 @@ export const ITEMS = {
   attendance: ['⏱', '打卡', 'work', STAFF],
   kpi: ['⏲', '时效与准确率', 'work', ['admin', 'country_manager']],
   report: ['▤', '月报', 'cn', ['admin']],
+  life: ['¥', '生活费', 'cn', ['admin']],   // 653：只中方
   poprofit: ['¥', '按采购单利润', 'cn', ['admin']],   // 11-25 Frank   // 11-25: 从经营总览挪出来, 单独一页
   margin: ['％', '毛利分析', 'cn', ['admin']],
   rules: ['⚙', '规则参数', 'cn', ['admin']],   // 350

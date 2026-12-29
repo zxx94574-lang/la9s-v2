@@ -1,6 +1,7 @@
 // 应收与催账（公司《应收账款管理制度》2026-12-01 生效；Frank 11-30）
 // 应收 = 出库 − 收款，全部从系统单据算（lib/arCalc.js），不手填。页签：应收看板 / 催账 / 备案 / 交接 / 扣款测算 / 飞书核对。
 // 复用现成的：客户总账（逐笔明细）、出库拦截 + 订单上的中方放行、和金蝶对应收（金蝶同步页）、移交客户。
+import { useMV, mvx, curNow, MoneyBtn } from '../components/MoneyView.jsx';
 import { CnTransit } from '../components/DebtGate.jsx';
 import React, { useMemo, useState } from 'react';
 import { q, call, callValue } from '../db/client.js';
@@ -78,7 +79,7 @@ export default function Ar() {
     <>
       <div className="pagehead"><div><div className="eyebrow">Créances</div><h1>应收与催账
         <Info>应收从货出库那一刻算起，数都是系统里的出库和收款算出来的，不手填。收款默认冲最老的单，所以每张单欠多少、欠了多久都有。逐笔明细在「客户总账」，和金蝶对应收在「金蝶同步」。</Info></h1></div>
-        <div className="row"><button type="button" className="btn sm" onClick={() => go('kingdee')}>和金蝶对应收 ›</button></div></div>
+        <div className="row period-bar p1"><button type="button" className="btn sm" onClick={() => go('kingdee')}>和金蝶对应收 ›</button><MoneyBtn /></div></div>
       <div className="tabs" style={{ marginBottom: 12 }}>{tabs.map(([k, l]) => <button type="button" key={k} className={cur === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>
       {!A ? <div className="empty">加载中…</div>
         : cur === 'board' ? <Board A={A} />
@@ -93,6 +94,7 @@ export default function Ar() {
 
 // ───────── 应收看板 ─────────
 function Board({ A }) {
+  useMV();   // 653：币种 / 写法跟着右上角的全局按钮
   const { go } = useApp();
   const CR = useCreditAll(A.list);
   const [sf, setSf] = useState('');
@@ -107,7 +109,7 @@ function Board({ A }) {
     { key: 'country', label: '国家', w: 64, value: (c) => c.country || String(c.code || '').slice(0, 2) },   // 多哥 / 马里 / 布基纳的客户：点表头按国家筛或分组
     { key: 'tier', label: '档位', w: 96, value: (c) => TIERS[c.tier], render: (c) => <TierPill tier={c.tier} /> },
     { key: 'owner', label: '负责销售', w: 86, render: (c) => (c.owner_id ? <EmpLink id={c.owner_id} name={c.owner} /> : '') },
-    { key: 'due', label: '未付 XOF', w: 120, type: 'money', value: (c) => c.due, render: (c) => <b className={c.due > 0 ? 'red-t2' : 'green-t2'}>{c.due < 0 ? `多付 ${money(-c.due)}` : money(c.due)}</b> },
+    { key: 'due', label: `未付 ${curNow()}`, w: 120, type: 'money', value: (c) => c.due, render: (c) => <b className={c.due > 0 ? 'red-t2' : 'green-t2'}>{c.due < 0 ? `多付 ${mvx(-c.due)}` : mvx(c.due)}</b> },
     { key: 'bar', label: '账龄', w: 120, sortable: false, value: (c) => c.oldest ?? -1, render: (c) => <AgeBar ar={c.ar} /> },
     { key: 'oldest', label: '最老', w: 92, type: 'number', value: (c) => c.oldest ?? '', render: (c) => (c.oldest == null ? '' : c.ar.near3m ? <Pill tone="red">{c.oldest} 天 · 快 3 个月</Pill> : `${c.oldest} 天`) },
     ...BUCKETS.map((b, i) => ({ key: `m${i}`, label: b[2], w: 96, type: 'money', value: (c) => c.ar.buckets[i] || '', render: (c) => (c.ar.buckets[i] ? <span className={BT[i] ? `${BT[i]}-t2` : ''}>{money(c.ar.buckets[i])}</span> : '') })),
@@ -122,16 +124,16 @@ function Board({ A }) {
     <>
       <div className="xmod"><CnTransit /><CreditTodo go={go} /></div>
       <SumBar items={[
-        { k: '现金客户过夜没结清', v: qty(A.list.filter(F.cash).length), unit: '位', sub: `${money(sum((c) => c.ar.cashOver))} XOF · 已停发货`, tone: A.list.some(F.cash) ? 'red' : null, on: sf === 'cash', onClick: tg('cash'),
+        { k: '现金客户过夜没结清', v: qty(A.list.filter(F.cash).length), unit: '位', sub: `${mvx(sum((c) => c.ar.cashOver))} ${curNow()} · 已停发货`, tone: A.list.some(F.cash) ? 'red' : null, on: sf === 'cash', onClick: tg('cash'),
           tip: '没设账期的客户都是现金客户：当天出的货当天结清。过了夜还有没结清的（差 1 块也算），这位客户就不再出货，收清才放开，中方也不能放行。确实要给账期，在客户档案里设账期。' },
-        { k: '未付总额', v: money(sum((c) => Math.max(0, c.due))), unit: 'XOF', sub: `${owe.length} 位客户欠款`, tone: owe.length ? 'red' : null, on: sf === 'owe', onClick: tg('owe') },
-        { k: '超账期', v: money(sum((c) => c.ar.overdueAmt)), unit: 'XOF', sub: `${A.list.filter(F.overdue).length} 位 · 有逾期就停发货`, tone: A.list.some(F.overdue) ? 'red' : null, on: sf === 'overdue', onClick: tg('overdue') },
-        { k: '超额度', v: qty(A.list.filter(F.limit).length), unit: '位', sub: `超出 ${money(sum((c) => c.ar.overLimit))} XOF`, tone: A.list.some(F.limit) ? 'red' : null, on: sf === 'limit', onClick: tg('limit') },
-        { k: '未备案却有欠款', v: qty(A.list.filter(F.alarm).length), unit: '位', sub: `${money(sum((c) => (c.ar.alarm ? c.due : 0)))} XOF · 没备案 = 现结`, tone: A.list.some(F.alarm) ? 'red' : null, on: sf === 'alarm', onClick: tg('alarm'),
+        { k: '未付总额', v: mvx(sum((c) => Math.max(0, c.due))), unit: curNow(), sub: `${owe.length} 位客户欠款`, tone: owe.length ? 'red' : null, on: sf === 'owe', onClick: tg('owe') },
+        { k: '超账期', v: mvx(sum((c) => c.ar.overdueAmt)), unit: curNow(), sub: `${A.list.filter(F.overdue).length} 位 · 有逾期就停发货`, tone: A.list.some(F.overdue) ? 'red' : null, on: sf === 'overdue', onClick: tg('overdue') },
+        { k: '超额度', v: qty(A.list.filter(F.limit).length), unit: '位', sub: `超出 ${mvx(sum((c) => c.ar.overLimit))} ${curNow()}`, tone: A.list.some(F.limit) ? 'red' : null, on: sf === 'limit', onClick: tg('limit') },
+        { k: '未备案却有欠款', v: qty(A.list.filter(F.alarm).length), unit: '位', sub: `${mvx(sum((c) => (c.ar.alarm ? c.due : 0)))} ${curNow()} · 没备案 = 现结`, tone: A.list.some(F.alarm) ? 'red' : null, on: sf === 'alarm', onClick: tg('alarm'),
           tip: '制度：没有 HQ 备案的客户一律是现结客户，不该有欠款。查出没审批的应收算国家经理重大失职——要么收回来，要么到上面的「备案」页签补备案。点这个数看是哪几位。' },
         { k: '账期评估', v: qty(A.list.filter((c) => CR?.by[c.id]?.verdict === 'can_credit').length), unit: '位可考虑给', sub: `再观察 ${A.list.filter((c) => CR?.by[c.id]?.verdict === 'watch').length} · 维持现金 ${A.list.filter((c) => CR?.by[c.id]?.verdict === 'keep_cash').length} · 建议收紧 ${A.list.filter((c) => CR?.by[c.id]?.verdict === 'tighten').length}`, tone: A.list.some((c) => CR?.by[c.id]?.verdict === 'tighten') ? 'red' : null, on: sf === 'cr', onClick: tg('cr'),
           tip: '从每位客户在系统里的第一张出库单起算，看提货量、付款、稳定性，给一个建议。点这个数列出所有出过货的客户，「账期评估」那一列是结论；点客户名进档案看明细和给客户看的那一页。给不给账期还是你定。' },
-        { k: '多付待处理', v: qty(A.list.filter(F.pre).length), unit: '位', sub: `${money(sum((c) => Math.max(0, -c.due)))} XOF · 下次出库自动抵`, tone: null, on: sf === 'pre', onClick: tg('pre') },
+        { k: '多付待处理', v: qty(A.list.filter(F.pre).length), unit: '位', sub: `${mvx(sum((c) => Math.max(0, -c.due)))} ${curNow()} · 下次出库自动抵`, tone: null, on: sf === 'pre', onClick: tg('pre') },
       ]} />
       <div className="card">
         <Grid id="ar-board" pin="name" mFirst={['due']} columns={cols} rows={rows} onRowClick={(c) => go('customer/' + c.id)} empty="没有欠款，也没有多付的客户 ✓"

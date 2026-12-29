@@ -1,6 +1,7 @@
 import { DocNo } from '../components/DocPeek.jsx';
 // 收款与冲账 (finance page, 待改 28–39): pick a customer → 未结清 / 已结清 tabs → same receipt form as inside the deal.
 // Receipt records are titled clearly, their 冲到 numbers open the order in a drawer, and 冲账情况 is one sentence.
+import { RcBalCard } from '../components/Fin653.jsx';
 import React, { useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -79,6 +80,7 @@ export default function Receipts({ preset }) {
       <div className="pagehead"><div><div className="eyebrow">Encaissements</div><h1>收款与冲账</h1>
         <div className="sub">隔天付款、一次付多单在这里收；客户当场付款直接在订单的「⑨ 收款」里收。两边是同一个收款功能。下面「收款记录」按右边选的时间段列。</div></div><PeriodBar p={P} /></div>
       <MetricStrip tag={P.period === 'month' ? '本月' : P.label} ids={['pay.days']} from={from} to={to} />
+      <RcBalCard />
 
       <div className="card">
         <div className="card-h">

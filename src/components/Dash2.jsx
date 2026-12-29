@@ -2,6 +2,8 @@
 //   每段 = 一张总卡片 (一个最大的主数 + 三个次数) + 下面两张小卡左右各半; 数字默认黑, 颜色只给有问题的; 比率用红黄绿色块;
 //   币种 + 「全数」只在总卡片右上角, 下面的小卡跟着变; ☰ 一律右下角, 同一排共用一个明细位 (开一个关另一个), 明细铺满整行;
 //   简洁只改卡片层, 明细一样不少 (Grid: 拖列宽 / 排序 / 隐藏列照旧).
+import { GoalChip } from './Targets.jsx';
+import { useMV, setMV, useMVRates, MoneyTog, rateNow } from './MoneyView.jsx';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -42,22 +44,15 @@ export function fmtN(v, cur, short) {
   return Math.round(v).toLocaleString('en-US');
 }
 // 每段自己的币种 + 全数开关 (记住上次选的)
-export function useSec(key, defCur) {
-  const [st, set] = useLs(`la9s.d2.${key}`, { cur: defCur, short: true });
-  return { cur: st.cur, short: st.short, setCur: (c) => set({ ...st, cur: c }), flip: () => set({ ...st, short: !st.short }), f: (v) => fmtN(v, st.cur, st.short) };
+export function useSec() {   // 653：不再每段各记各的，全站一个（components/MoneyView.jsx）
+  const st = useMV();
+  return { cur: st.cur, short: st.short, setCur: (c) => setMV({ cur: c }), flip: () => setMV({ short: !st.short }), f: (v) => fmtN(v, st.cur, st.short) };
 }
-// 现在的记账汇率 (库存 / 账款这种「现在的数」用它换币种)
-export function useRates() {
-  const { org, tick } = useApp();
-  const { data } = useData(() => q(`select rmb_per_xof, xof_per_usd from app.price_settings where org_id = $1`, [org]), [org, tick]);
-  const p = data?.[0];
-  return useCallback((xof, cur) => (cur === 'XOF' ? xof : cur === 'CNY' ? xof * N(p?.rmb_per_xof) : N(p?.xof_per_usd) ? xof / N(p.xof_per_usd) : 0), [p]);
-}
+// 换币种的汇率：看某个月的数用那个月的结账汇率，没定就用现在的记账汇率
+export const useRates = useMVRates;
 const toXof = (amt, cur, p) => (cur === 'XOF' ? amt : cur === 'CNY' ? (N(p?.rmb_per_xof) ? amt / N(p.rmb_per_xof) : 0) : amt * N(p?.xof_per_usd));
 
-export const Tog = ({ s }) => (
-  <span className="d2-tog">{CURS.map((c) => <button type="button" key={c} className={s.cur === c ? 'on' : ''} onClick={() => s.setCur(c)}>{c}</button>)}
-    <i /><button type="button" className={s.short ? '' : 'on'} onClick={s.flip} data-tip={s.short ? '现在是简写（M / K），点一下看完整数字' : '现在是完整数字，点一下回到简写'}>全数</button></span>);
+export const Tog = () => <MoneyTog />;
 
 // 一格: 标题 (悬停看算法) + 数 + 下面一行小字
 export function Cell({ label, tip, main, cur, unit, tone, block, sub, onClick, children }) {
@@ -169,6 +164,7 @@ export function SalesSec({ all, from, to, transit, onAlert }) {
   }, [all, wins, m, expOf]);   // eslint-disable-line react-hooks/exhaustive-deps
   const { budget } = useBudget(from.slice(0, 7)); const inMonth = from.slice(8) === '01' && from.slice(0, 7) === to.slice(0, 7);
   const revCny = useMemo(() => (budget > 0 && inMonth ? total(rows, { target: 'CNY' }).rev : 0), [rows, budget, inMonth]);
+  const goalNow = useMemo(() => (inMonth ? { loc: total(rows.filter((r) => !isFob(r)), { target: 'XOF' }).rev, fob: total(rows.filter(isFob), { target: 'CNY' }).rev } : null), [rows, inMonth]);   // eslint-disable-line react-hooks/exhaustive-deps
   const miss = [...T.all.missModels.values()].sort((a, b) => b.qty - a.qty);
   useEffect(() => { onAlert?.('sale', T.all.profit < 0 ? [{ tone: 'red', text: `这段时间整体亏钱 ${s.f(-T.all.profit)} ${s.cur}`, go: 'margin' }] : []); }, [T.all.profit, s.cur, s.short]);   // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -180,7 +176,8 @@ export function SalesSec({ all, from, to, transit, onAlert }) {
     <Cell label="销售额" main={main} cur={main ? s.cur : null} onClick={() => go('margin')} sub={<Cmp now={t.rev} base={base.rev(kind)} f={s.f} />}>{s.f(t.rev)}</Cell>
     <Cell label="销量" unit="片" onClick={() => go('margin')} sub={main && <Cmp now={t.qty} base={base.qty(kind)} f={qty} />}>{qty(t.qty)}</Cell>
     <Cell label="利润" tone={t.profit < 0 ? 'num-red' : ''} tip="利润 = 销售额 − 货的到岸成本（退货、收款手续费已经扣掉）。我们出的运费和其他支出都算日常开支，看 ☰ 明细的「净利」。" onClick={() => go('margin')} sub={main && <Cmp now={t.profit} base={base.profit(kind)} f={s.f} />}>{s.f(t.profit)}</Cell>
-    <Cell label="毛利率" block={pctTone(t.pct, lowPct)} tip={`毛利率 = 利润 ÷ 销售额。负数红，低于 ${lowPct}% 黄，其余绿。`} onClick={() => go('margin')}>{t.pct == null ? '—' : `${t.pct.toFixed(1)}%`}</Cell></>);
+    <Cell label="毛利率" block={pctTone(t.pct, lowPct)} tip={`毛利率 = 利润 ÷ 销售额。负数红，低于 ${lowPct}% 黄，其余绿。`} onClick={() => go('margin')}>{t.pct == null ? '—' : `${t.pct.toFixed(1)}%`}</Cell>
+    {main && <Cell label="净利" tone={netAll < 0 ? 'num-red' : ''} tip={`净利 = 利润 − 全部开支（房租、水电、工资、运费、手续费、生活费…，系统里记的所有花销）。这段时间开支 ${s.f(expT)} ${s.cur}。`} onClick={() => tg0('ov')}>{s.f(netAll)}</Cell>}</>);
 
   // 明细: 本地 种类 → 档位 → 型号 (或 档位 → 种类 → 型号); FOB 客户 → 订单 → 型号
   const kind1 = o1 === 'fob' ? 'fob' : 'local';
@@ -277,7 +274,7 @@ export function SalesSec({ all, from, to, transit, onAlert }) {
   return (
     <div className="d2-sec">
       <DCard title="销售" sub="销售额与毛利 · 只算已经出库的" tog={<Tog s={s} />} gear={<RuleGear ids={['dash.budget', 'margin.low']} title="销售看板的规则" />} open={o0 === 'ov'} onFold={() => tg0('ov')}
-        foot={<>{budget > 0 && inMonth && <span className="d2-goal" data-tip={`本月预算 ${money(budget, 'CNY')} CNY，已完成 ${money(revCny, 'CNY')} CNY`}><i><em style={{ width: `${Math.min(100, revCny / budget * 100)}%` }} /></i>预算 {Math.round(revCny / budget * 100)}%</span>}
+        foot={<>{goalNow && <GoalChip ym={from.slice(0, 7)} loc={goalNow.loc} fob={goalNow.fob} />}{budget > 0 && inMonth && <span className="d2-goal" data-tip={`本月预算 ${money(budget, 'CNY')} CNY，已完成 ${money(revCny, 'CNY')} CNY`}><i><em style={{ width: `${Math.min(100, revCny / budget * 100)}%` }} /></i>预算 {Math.round(revCny / budget * 100)}%</span>}
           <span>{T.all.n} 单 · {T.all.c} 位客户</span>
           {T.all.rev > 0 && <span data-tip={`本地备货 ${s.f(T.loc.rev)} ${s.cur} · FOB ${s.f(T.fob.rev)} ${s.cur}`}>本地：{Math.round(T.loc.rev / T.all.rev * 100)}% / FOB：{Math.round(T.fob.rev / T.all.rev * 100)}%</span>}
           {T.all.miss > 0 && <button type="button" className="d2-warn" onClick={() => setMissOpen(true)} data-tip="这些货出库时没有到岸成本，销售额算了，成本和毛利没算">{qty(T.all.miss)} 片没成本</button>}</>}>

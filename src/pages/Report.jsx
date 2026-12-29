@@ -1,6 +1,7 @@
 // 月报 (Frank 11-25: 不要在经营总览上放大按钮; 单独一页, 所有数据捞进来, 给老板一眼看明白)
 // 口径照他自己的月报: 金额人民币「万元」截掉零头; 报告月取整月; XOF 按这个月定的汇率折 (默认 0.011, 每月存一次); 超期 = 超 21 天, 严重超期 = 超 120 天; 库龄 7 段
 // 顺序 = 老板读报告的顺序: 一句话结论 → 8 个关键数 → 销售 (达成 / 结构 / 客户 / 销售员) → 毛利与净利 → 回款与应收 → 库存 (库龄 / 周转 / 在途 / 滞销) → 运营 → 走势 → 文字版
+import { ReviewCard } from '../components/Targets.jsx';
 import { OPEX_TIP } from '../components/Dash2.jsx';
 import { loadOpex, opexList } from '../lib/opex.js';
 import PLTable from '../components/PLTable.jsx';
@@ -173,6 +174,7 @@ export default function Report() {
           <div><span>在途</span><b>{wan(R.tr.sea.v + R.tr.air.v)}<small>万</small></b><em>{qty(R.tr.sea.n + R.tr.air.n)} 片</em></div>
         </div>
 
+        <ReviewCard month={month} facts={{ loc: rate ? Math.round(R.cur.loc.v / rate) : 0, fob: Math.round(R.cur.fob.v), rev_cny: Math.round(R.cur.v), gp_cny: Math.round(R.cur.pf) }} />
         <section className="card rp-sec2"><div className="card-h"><h2>一、销售</h2></div><div className="card-b rp-grid">
           <div><h4>业务</h4><T head={['', '数量 片', '金额 万元', '毛利率', '比上月']} rows={[['本地', R.cur.loc, R.prev.loc], ['FOB', R.cur.fob, R.prev.fob]].map(([k, x, p]) => <tr key={k}><th>{k}</th><td>{qty(x.q)}</td><td>{wan1(x.v)}</td><td><Pc p={pct(x.pf, x.v)} lo={mLo} hi={mHi} /></td><td><Chg cur={x.v} base={p.v} label="" /></td></tr>)}
             foot={<tr><th>合计</th><td>{qty(R.cur.q)}</td><td>{wan1(R.cur.v)}</td><td><Pc p={mg} lo={mLo} hi={mHi} /></td><td><Chg cur={R.cur.v} base={R.prev.v} label="" /></td></tr>} /></div>

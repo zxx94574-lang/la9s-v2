@@ -20,6 +20,8 @@ export const LINES = [
   { k: 'nc_ship', slot: 'nc_ship', roles: ['admin', 'country_manager', 'manager', 'sales_manager', 'hotline', 'sales', 'finance', 'picker'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 张新客户首次出货等批 / 有结果` },
   { k: 'debt_rel', slot: 'debt_rel', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'sales', 'finance'], hub: 'orders', to: 'todo', sec: 'red', own: true, text: (n) => `${n} 条放行申请 / 回复` },
   { k: 'returns', slot: 'returns', roles: ['admin', 'manager', 'sales_manager', 'hotline', 'finance'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张退货没走完（对清 / 确认 / 检货 / 多付的钱 / 还货）` },
+  { k: 'rc_bal', slot: 'cash', roles: ['admin', 'finance', 'manager', 'sales_manager', 'sales', 'hotline'], hub: 'receipts', to: 'receipts', sec: 'amber', own: true, text: (n) => `${n} 笔收款还没跟客户对余额（收完要客户确认，没确认 = 没办完）` },   // 653
+  { k: 'review_due', slot: 'cash', roles: ['admin'], hub: 'report', to: 'report', sec: 'amber', own: true, text: () => '上个月的复盘还没写（月报里，不管达没达标都要写）' },   // 653
   { k: 'cash_gap', slot: 'cash', roles: ['admin', 'finance'], hub: 'receipts', to: 'cash', sec: 'red', own: true, text: (n) => `${n} 笔钱动了但没有流水（资金账户最上面，选个账户就补上）` },   // 0177
   { k: 'approvals', slot: 'approvals', roles: ['admin'], hub: 'orders', to: 'todo', sec: 'red', text: (n) => `${n} 张订单等中方批` },
   { k: 'guest_new', slot: 'guest', roles: ['hotline', 'manager', 'admin', 'sales_manager'], hub: 'orders', to: 'orders', sec: 'red', text: (n) => `${n} 张游客询价还没跟进` },
@@ -112,6 +114,7 @@ function load(org, role, tick) {
       !hasAny(role, ['admin', 'finance']) ? Promise.resolve({}) : call(role, `select (count(*) filter (where x.kind not like 'return%' and x.kind not in ('no_statement', 'cash_overdue')))::int as open_items, (count(distinct x.customer_id) filter (where x.kind = 'cash_overdue'))::int as collect from app.ar_open_items($1) x`, [org]).then((r) => r[0] || {}).catch(() => ({})),
       one(`select value from app.org_settings where org_id = $1 and key = 'todo_route'`, org),
       role !== 'admin' ? Promise.resolve({}) : Promise.all([call(role, `select count(*)::int as plan_over from app.overdue_payment_plans($1)`, [org]).catch(() => []), call(role, `select count(*)::int as anomaly_n from app.anomaly_list($1, true)`, [org]).catch(() => [])]).then(([a, b]) => ({ ...a[0], ...b[0] })),   // 650
+      call(role, `select (select count(*) from app.receipt_bal_todo($1))::int as rc_bal, app.month_review_due($1) as review_due`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 653
       call(role, `select count(*)::int as debt_rel from app.debt_release_notes($1)`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 593 放行申请 / 回复 / 人民币在路上太久
       role !== 'admin' ? Promise.resolve({}) : call(role, `select app.grn_cost_todo($1) as grn_cost`, [org]).then((r) => r[0] || {}).catch(() => ({})),   // 594 入库单还没确认成本
       call(role, `select (count(*) filter (where kind = 'pick'))::int as arr_pick, (count(*) filter (where kind = 'recv'))::int as arr_recv, (count(*) filter (where kind = 'pay'))::int as arr_pay,

@@ -26,6 +26,8 @@ const NEW = [
   ['钱', [{ r: 'receipts', l: '登记收款', d: '收到钱 → 冲订单', ico: 'receipts', ok: (ro) => can(ro, 'receipt') },
     { r: 'cash', l: '客户说付了', d: '挂上客户的付款截图', ico: 'cash', i: 'notice', ok: (ro) => can(ro, 'payment_notice') && !can(ro, 'receipt') },
     { r: 'cash', l: '登记支出', d: '花了公司的钱', ico: '#cashout', i: 'expense', ok: (ro) => can(ro, 'cash_register') },
+    { r: 'cash', l: '提现', d: 'Wave 取钱，手续费一起记', ico: '#handover', i: 'withdraw', ok: (ro) => can(ro, 'cash_register') },
+    { r: 'life', l: '生活费', d: '中方生活费记一笔', ico: '#cashout', i: 'life_add', ok: (ro) => ro === 'admin' },
     { r: 'cash', l: '交款', d: '手里的现金交给公司', ico: '#handover', i: 'handover', ok: (ro) => can(ro, 'cash_register') }]],
   ['客户', [{ r: 'visits', l: '记一次拜访', d: '新潜客也在这里', ico: 'visits', ok: (ro) => can(ro, 'prospect') },
     { r: 'hotline', l: '热线回访', d: '给客户打电话', ico: 'hotline' }]],

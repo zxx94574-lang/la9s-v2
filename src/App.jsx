@@ -18,6 +18,8 @@ import OptionsPage from './pages/OptionsPage.jsx';
 import AccountsPage from './pages/AccountsPage.jsx';
 import CodeReview from './pages/CodeReview.jsx';
 import Report from './pages/Report.jsx';
+import Life from './pages/Life.jsx';
+import { SavedHost } from './components/Fin653.jsx';
 import { Changes, Health } from './pages/Changes.jsx';
 import Decisions from './pages/Decisions.jsx';
 import PoProfit from './pages/PoProfit.jsx';
@@ -336,6 +338,7 @@ export default function App() {
     case 'margin': view = <MarginPage />; break;
     case 'poprofit': view = <PoProfit />; break;
     case 'report': view = <Report />; break;
+    case 'life': view = <Life />; break;
     case 'changes': view = <Changes />; break;
     case 'decisions': view = <Decisions />; break;
     case 'health': view = <Health />; break;
@@ -442,7 +445,7 @@ export default function App() {
             </div>
           </header>
 
-          <PageStyle /><PageEditorHost />
+          <PageStyle /><PageEditorHost /><SavedHost />
           <ViewAsBar peerLock={peerLock} onUnlock={() => setUnlockAsk(true)} onLock={() => { lockView(); toast('已锁上，回到只看'); }}
             onBack={() => { setViewAs(null); setCustomerSession(null); setRole('admin', true); go('dashboard'); toast('已切回你自己'); }} />
           <main className="content">

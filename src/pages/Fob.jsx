@@ -136,7 +136,7 @@ function FobList() {
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Projets FOB</div><h1>FOB 项目 <Info>一客一单：申请 → 定价 → 收订金下采购 → 工厂发货 → 在途 → 到港 → 提货 / 放货（交付）→ 收齐（结束）。科特迪瓦仓库控货（到货进 FOB 仓），多哥、布基纳物流控货。</Info></h1></div>
-        <PeriodBar p={P}>{can(role, 'fob_create') && <button type="button" className="btn primary" onClick={() => setNw(true)}>＋ 新 FOB</button>}</PeriodBar>
+        <PeriodBar p={P} money>{can(role, 'fob_create') && <button type="button" className="btn primary" onClick={() => setNw(true)}>＋ 新 FOB</button>}</PeriodBar>
       </div>
       <div className="xmod"><FobTodo go={go} /></div>
       <FobOpeningDeals />

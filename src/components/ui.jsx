@@ -1,4 +1,5 @@
 import React, { createContext, useContext, useEffect, useLayoutEffect, useRef, useState, useCallback } from 'react';
+import { MoneyBtn } from './MoneyView.jsx';
 import { fixFor } from '../lib/fixJump.js';
 import { dcGet, dcSet, dcKey } from '../lib/dataCache.js';
 import { asWarm } from '../db/server.js';
@@ -1113,7 +1114,7 @@ export const rangeText = (from, to) => {
   const f = (d) => (sameY ? String(d).slice(5) : d);
   return from === to ? `${f(from)} · 1 天` : `${f(from)} → ${f(to)} · ${n} 天`;
 };
-export function PeriodBar({ p, children, all }) {
+export function PeriodBar({ p, children, all, money: mv }) {
   // 477 (Frank 11-20): 五个按钮 —— 点一下 = 本期; 已经亮着的再点一下 (或点蓝色小 ▾) = 出这一组的选项; 日期框 = 自定义 (点两下选一段)
   // 11-25: 本日 → 日历选任意一天；本周 → 周历选任意一周（一个月里的周，月初月末零头并进第一 / 最后一周）。all = 前面多一个「全部」（客户流水用）
   const g = periodGroup(p.period);
@@ -1125,8 +1126,8 @@ export function PeriodBar({ p, children, all }) {
   useEffect(() => { if (!sheet) return undefined; const f = (e) => { if (e.key === 'Escape') setSheet(false); }; window.addEventListener('keydown', f); return () => window.removeEventListener('keydown', f); }, [sheet]);
   const sd = (v) => String(v || '').slice(5, 10).replace('-', '/');
   const one = <button type="button" className="btn per-one" aria-expanded={sheet} onClick={() => setSheet(!sheet)}><b>{g === 'all' ? '全部' : p.period === 'custom' ? '自定义' : periodLabel(p.period)}</b>{g !== 'all' && <span>{sd(p.from) === sd(p.to) ? sd(p.from) : `${sd(p.from)}–${sd(p.to)}`}</span>}<i>▾</i></button>;
-  if (!sheet) return <div className="row period-bar p1">{children}{one}</div>;
-  const wrap = (x) => <div className="row period-bar p1">{children}<span className="per-anchor">{one}<div className="per-back" onClick={() => setSheet(false)} /><div className="per-sheet" role="dialog" aria-label="选时间段">{x}<button type="button" className="btn primary" onClick={() => setSheet(false)}>好了</button></div></span></div>;
+  if (!sheet) return <div className="row period-bar p1">{children}{mv && <MoneyBtn />}{one}</div>;
+  const wrap = (x) => <div className="row period-bar p1">{children}{mv && <MoneyBtn />}<span className="per-anchor">{one}<div className="per-back" onClick={() => setSheet(false)} /><div className="per-sheet" role="dialog" aria-label="选时间段">{x}<button type="button" className="btn primary" onClick={() => setSheet(false)}>好了</button></div></span></div>;
   return wrap(
     <div className="row period-bar">
       <div className="seg per-seg">{all && <button type="button" className={g === 'all' ? 'on' : ''} onClick={() => { p.setPeriod('all'); setMenu(null); }}>全部</button>}

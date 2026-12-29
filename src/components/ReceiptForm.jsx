@@ -7,6 +7,7 @@ import { regBase } from '../lib/optRegistry.js';
 import { OptChoice, OptGear, useOptList } from './Opts.jsx';
 import { ImpactFor } from './Impact.jsx';
 const VOID_WHY = ['金额输错', '小数点输错', '客户 / 订单选错', '重复登记', '客户没付成功'];
+import { BalOkBox } from './Fin653.jsx';
 import React, { useMemo, useState } from 'react';
 import { q, call } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -354,7 +355,7 @@ export function ReceiptDone({ sum, onClose }) {
   const { tick, go } = useApp();
   const { data } = useData(async () => {
     if (!sum?.id) return null;
-    const [r] = await q(`select r.rcv_no, r.verify_status, r.account_id, a.name as account, a.is_public, a.currency as acur, e.short_name as holder,
+    const [r] = await q(`select r.rcv_no, r.customer_id, r.bal_ok_at, r.verify_status, r.account_id, a.name as account, a.is_public, a.currency as acur, e.short_name as holder,
         (select m.id from app.cash_moves m where m.receipt_id = r.id and m.kind = 'deposit' limit 1) as move_id
       from app.receipts r left join app.cash_accounts a on a.id = r.account_id left join app.employees e on e.id = a.holder_employee_id where r.id = $1`, [sum.id]);
     let held = null;
@@ -385,6 +386,7 @@ export function ReceiptDone({ sum, onClose }) {
               {data.held && <div className="small">他这个账户现在一共欠公司 <b className="red-t2">{money(data.held.bal + data.held.pending, data.r.acur)}</b>{data.held.n ? `（其中 ${data.held.n} 笔 ${money(data.held.pending, data.r.acur)} 还没核对）` : ''}</div>}
             </> : <div className="small">进 <b>{sum.account || data?.r?.account || '—'}</b>，{data?.r?.verify_status === 'verified' ? '已核对到账' : '待中方核对到账（核对后才进余额）'}</div>}
           <button type="button" className="btn sm ghost" onClick={() => go('cash')}>到资金账户核对 →</button></div>
+        {data?.r && <div className="done-cell wide"><div className="k">最后一步：跟客户对余额（没对 = 这笔没办完）</div><BalOkBox id={sum.id} customerId={data.r.customer_id} done={!!data.r.bal_ok_at} /></div>}
       </div>
     </div>);
 }
