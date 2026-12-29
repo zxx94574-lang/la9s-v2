@@ -1,6 +1,6 @@
 -- 653（12-29 Frank：「模拟数据现在可以删掉了，我马上要导入真实数据」）
--- 只在正式库手工跑一次；跑之前已备份到 zz_bak_1229（29 张表）。12-29 第一次跑时 Supabase 确认框没人点，没执行。
--- 删：21 张模拟订单（留 6 张）、全部 14 笔收款、17 笔资金流水、5 个 FOB 项目、2 张退货、11 月工资表；模拟出库 / 退货 / FOB 的库存流水反回去。
+-- 只在正式库手工跑一次；跑之前已备份到 zz_bak_1229（29 张表）。12-29 15:59 已在正式库执行：剩 6 张订单 + 242 张期初欠款，收款 / 流水 / FOB = 0，库存 277,141（= 金蝶 277,148 − 留下那张 SERAFIN 出的 7 片），实存 = 流水合计。
+-- 删：22 张模拟订单（留 6 张）、全部 14 笔收款、17 笔资金流水、5 个 FOB 项目、2 张退货、11 月工资表；模拟出库 / 退货 / FOB 的库存流水反回去。
 -- 不动：金蝶期初欠款、物料 / 客户 / 员工档案、采购单、批次、账号。数量对不上（21 / 14 / 5）会自己停下不执行。
 do $$
 declare o uuid := 'abaa2240-aa53-4b4a-ad22-cbb68f78e327'; keep text[] := array['CISO261218001','CISO261218002','CISO261218003','CISO261212001','CISO261212002','CISO261223001'];
@@ -11,7 +11,7 @@ begin
   select coalesce(array_agg(id), '{}') into P from app.fob_projects where org_id = o;
   select coalesce(array_agg(id), '{}') into S from app.shipments where deal_id = any(D);
   select coalesce(array_agg(id), '{}') into RT from app.returns where deal_id = any(D);
-  if array_length(D, 1) <> 21 or array_length(R, 1) <> 14 or array_length(P, 1) <> 5 then raise exception 'unexpected counts % % %', array_length(D, 1), array_length(R, 1), array_length(P, 1); end if;
+  if array_length(D, 1) <> 22 or array_length(R, 1) <> 14 or array_length(P, 1) <> 5 then raise exception 'unexpected counts % % %', array_length(D, 1), array_length(R, 1), array_length(P, 1); end if;
   update app.stock_items si set qty_on_hand = si.qty_on_hand - x.q
   from (select stock_item_id, sum(qty) q from app.stock_moves where (ref_type = 'shipment' and ref_id = any(S)) or (ref_type = 'return' and ref_id = any(RT)) or (ref_type = 'fob' and ref_id = any(P)) group by 1) x
   where x.stock_item_id = si.id;
@@ -48,5 +48,5 @@ begin
   delete from app.payroll_months where org_id = o and month = date '2026-11-01';
   select sum(qty_on_hand) into n1 from app.stock_items; select sum(qty) into n2 from app.stock_moves;
   if n1 <> n2 then raise exception 'stock % <> moves %', n1, n2; end if;
-  insert into app.audit_log (org_id, action, entity, detail) values (o, 'sim_wipe_1229', 'deals', jsonb_build_object('deals', 21, 'receipts', 14, 'fob', 5, 'stock', n1, 'backup', 'zz_bak_1229'));
+  insert into app.audit_log (org_id, action, entity, detail) values (o, 'sim_wipe_1229', 'deals', jsonb_build_object('deals', 22, 'receipts', 14, 'fob', 5, 'stock', n1, 'backup', 'zz_bak_1229'));
 end $$;
