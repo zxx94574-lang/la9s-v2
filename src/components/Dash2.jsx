@@ -177,7 +177,7 @@ export function SalesSec({ all, from, to, transit, onAlert }) {
     <Cell label="销量" unit="片" onClick={() => go('margin')} sub={main && <Cmp now={t.qty} base={base.qty(kind)} f={qty} />}>{qty(t.qty)}</Cell>
     <Cell label="利润" tone={t.profit < 0 ? 'num-red' : ''} tip="利润 = 销售额 − 货的到岸成本（退货、收款手续费已经扣掉）。我们出的运费和其他支出都算日常开支，看 ☰ 明细的「净利」。" onClick={() => go('margin')} sub={main && <Cmp now={t.profit} base={base.profit(kind)} f={s.f} />}>{s.f(t.profit)}</Cell>
     <Cell label="毛利率" block={pctTone(t.pct, lowPct)} tip={`毛利率 = 利润 ÷ 销售额。负数红，低于 ${lowPct}% 黄，其余绿。`} onClick={() => go('margin')}>{t.pct == null ? '—' : `${t.pct.toFixed(1)}%`}</Cell>
-    {main && <Cell label="净利" tone={netAll < 0 ? 'num-red' : ''} tip={`净利 = 利润 − 全部开支（房租、水电、工资、运费、手续费、生活费…，系统里记的所有花销）。这段时间开支 ${s.f(expT)} ${s.cur}。`} onClick={() => tg0('ov')}>{s.f(netAll)}</Cell>}</>);
+    {main && <Cell label="净利" tone={opx && netAll < 0 ? 'num-red' : ''} tip={`净利 = 利润 − 全部开支（房租、水电、工资、运费、手续费、生活费…，系统里记的所有花销）。这段时间开支 ${s.f(expT)} ${s.cur}${hasPay ? '' : '（工资表还没出的月份，工资按在职员工的月薪估）'}。`} onClick={() => tg0('ov')}>{opx ? s.f(netAll) : '…'}</Cell>}</>);
 
   // 明细: 本地 种类 → 档位 → 型号 (或 档位 → 种类 → 型号); FOB 客户 → 订单 → 型号
   const kind1 = o1 === 'fob' ? 'fob' : 'local';
