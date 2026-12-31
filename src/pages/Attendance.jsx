@@ -5,7 +5,8 @@ import ScopeChip from '../components/ScopeChip.jsx';
 import { hasAny } from '../lib/domain.js';
 import { baseOf } from '../lib/optRegistry.js';
 import { readIntent, useIntent } from '../components/MobileSheet.jsx';
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
+import { t as tr } from '../lib/i18n.js';
 import AttCalendar from '../components/AttCalendar.jsx';
 import { q, call, myUid } from '../db/client.js';
 import * as Q from '../db/queries.js';
@@ -24,6 +25,10 @@ import { periodRange } from '../lib/format.js';
 
 const mapUrl = (lat, lng) => `https://www.google.com/maps?q=${Number(lat).toFixed(6)},${Number(lng).toFixed(6)}`;
 const MapLink = ({ lat, lng }) => (lat == null ? null : <a href={mapUrl(lat, lng)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()} title="在地图上看">地图 ↗</a>);
+// 654（12-31 Frank）：打卡的位置离开仓库 / 办公室的范围（默认 100 米）→ 这条记录自动带一个谷歌地图的地址，证明他当时在哪；在范围里的不用
+const distM = (la1, lo1, la2, lo2) => { const R = 6371000, k = Math.PI / 180; const x = Math.sin((la2 - la1) * k / 2) ** 2 + Math.cos(la1 * k) * Math.cos(la2 * k) * Math.sin((lo2 - lo1) * k / 2) ** 2; return 2 * R * Math.asin(Math.sqrt(x)); };
+const awayFromBase = (a, sites) => { if (a.lat == null) return false; const ws = (sites || []).filter((w) => w.active !== false && w.kind !== 'market'); return ws.every((w) => distM(Number(a.lat), Number(a.lng), Number(w.lat), Number(w.lng)) > Number(w.radius_m || 100)); };
+const AwayLink = ({ a, sites }) => (awayFromBase(a, sites) ? <a className="pill amber" href={mapUrl(a.lat, a.lng)} target="_blank" rel="noreferrer" onClick={(e) => e.stopPropagation()}>📍 Google Maps ↗</a> : null);
 
 const KIND = { warehouse: '仓库', office: '办公室', market: '市场' };
 const hm = (v) => (v ? new Date(v).toTimeString().slice(0, 5) : '');
@@ -50,6 +55,11 @@ export default function Attendance() {
   const [leave, setLeave] = useState(() => readIntent('leave'));
   useIntent(['leave'], () => setLeave(true));   // 501 / 610: 请假 / 报备（一个按钮）
   const [stats, setStats] = useState(null);   // 609：日历算出来的本月异常（没申诉的）
+  // 654：定位权限是必须的。一进打卡页先问浏览器：已经被拒 → 直接教他怎么开；还没问过 → 提前说一声「要点允许」
+  const [perm, setPerm] = useState(null);
+  useEffect(() => { let p0; const on = () => { setPerm(p0.state); if (p0.state === 'denied') setFail('denied'); else setFail((f) => (f === 'denied' ? null : f)); };
+    navigator.permissions?.query({ name: 'geolocation' }).then((p) => { p0 = p; on(); p.onchange = on; }).catch(() => {});
+    return () => { if (p0) p0.onchange = null; }; }, []);
   const onStats = (x) => setStats((p) => (p && p.todo === x.todo && p.first === x.first && p.month === x.month ? p : x));
   const admin = role === 'admin';
   // 608 (Frank 12-12)：今天 / 月汇总 / 按员工看 / 申诉 只给主管级以上；主管只看手下（app.sees_emp）；执行层只有「我打卡」
@@ -84,8 +94,8 @@ export default function Attendance() {
     try {
       const p = pos || await locate();
       const [{ r }] = await call(role, `select app.punch($1,$2,$3,$4,$5) as r`, [org, p.lat, p.lng, p.acc, note || null]);
-      const nm = r.kind === 'in' ? '打卡' : '下班打卡';
-      toast(r.new_site ? `已${nm} · 新地点（第一次来，等中方起名）${r.late ? ' · 迟到' : ''}` : r.ok ? `${nm}成功 · ${r.site}（${r.distance} 米）${r.late ? ' · 迟到' : ''}${r.early ? ' · 早退' : ''}` : `已${nm}，但不在规定地点（最近：${r.site || '没设地点'} ${r.distance ?? ''} 米）`, r.ok ? undefined : 'err');
+      const nm = tr(r.kind === 'in' ? '打卡' : '下班打卡'); const tail = `${r.late ? ` · ${tr('迟到')}` : ''}${r.early ? ` · ${tr('早退')}` : ''}`;
+      toast(r.new_site ? `${nm} ✓ · ${tr('新地点（第一次来，等中方起名）')}${tail}` : r.ok ? `${nm} ✓ · ${r.site}（${r.distance} m）${tail}` : `${nm} ✓ · ${tr('不在规定地点')}（${r.site || tr('没设地点')} ${r.distance ?? ''} m）`, r.ok ? undefined : 'err');
       if (r.kind === 'out') await call(role, `select app.punch_left($1,$2)`, [org, data.left || 0]).catch(() => {});
       if (r.kind === 'out') setTimeout(() => window.dispatchEvent(new Event('la9s:punched')), 1800);   // 0106: 下班卡 → 锁系统 (先让人看到「下班打卡成功」)
       setEarly(null); refresh();
@@ -105,8 +115,8 @@ export default function Attendance() {
     { key: 'emp_city', label: '负责城市', w: 90 },
     { key: 'usual_dist', label: '离常去点', w: 100, value: (a) => (a.usual_dist == null ? '' : `${a.usual_dist} 米`), render: (a) => (a.usual_dist == null ? <span className="muted small">—</span> : a.usual_dist > 2000 ? <Pill tone="amber">{(a.usual_dist / 1000).toFixed(1)} 公里</Pill> : `${a.usual_dist} 米`) },
     { key: 'acc', label: '定位精度', w: 90, value: (a) => (a.accuracy_m ? `±${Math.round(a.accuracy_m)} 米` : '') },
-    { key: 'map', label: '', w: 60, render: (a) => <MapLink lat={a.lat} lng={a.lng} /> },
   ];
+  dCols.splice(5, 0, { key: 'map', label: '打卡位置', w: 150, value: (a) => (awayFromBase(a, data.sites) ? mapUrl(a.lat, a.lng) : ''), render: (a) => <AwayLink a={a} sites={data.sites} /> });
   const apCols = [
     { key: 'day', label: '日期', w: 100, value: (a) => String(a.day).slice(0, 10) },
     ...(admin ? [{ key: 'short_name', label: '员工', w: 110, render: (a) => <b><EmpLink id={a.employee_id} name={a.short_name} /></b> }] : []),
@@ -138,7 +148,7 @@ export default function Attendance() {
   return (
     <>
       <div className="pagehead"><div><div className="eyebrow">Pointage</div><h1>打卡 <ScopeChip kind="own" /></h1>
-        <div className="sub">上班 {data.st?.start_time?.slice(0, 5) || '08:30'}，晚 {data.st?.grace_min ?? 10} 分钟以上算迟到 <Info>用手机打卡，要允许定位，不用拍照。每个工作地点写明哪些职位在那里打卡（「工作地点」页签，中方设）；销售、回收员这类不固定的，在哪打都记下位置，200 米内自动归成同一个点。</Info></div></div></div>
+        <div className="sub">{`上班 ${data.st?.start_time?.slice(0, 5) || '08:30'}，晚 ${data.st?.grace_min ?? 10} 分钟以上算迟到`} <Info>用手机打卡，要允许定位，不用拍照。每个工作地点写明哪些职位在那里打卡（「工作地点」页签，中方设）；销售、回收员这类不固定的，在哪打都记下位置，200 米内自动归成同一个点。</Info></div></div></div>
       {admin && <MetricStrip tag="本月" ids={['staff.ok']} from={periodRange('month')[0]} to={periodRange('month')[1]} />}
       {sup && (() => { const pend = data.allAp.filter((a) => a.status === 'pending').length; const tabs = [['me', '我打卡'], ['day', '今天'], ['month', '月汇总'], ['cal', '按员工看日历'], ...(pend || tab === 'appeals' ? [['appeals', <>申诉{pend ? <span className="pill red" style={{ marginLeft: 6 }}>{pend}</span> : null}</>]] : []), ...(admin ? [['sites', <>工作地点{unnamed.length ? <span className="pill amber" style={{ marginLeft: 6 }}>{unnamed.length} 待起名</span> : null}</>]] : [])];
         return <div className="tabs" style={{ padding: 0 }}>{tabs.map(([k, l]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>; })()}
@@ -159,13 +169,12 @@ export default function Attendance() {
             </div>
             {ps.next === 'out' && ps.early && <div className="small muted">还没到下班时间（{String(ps.end_time || '').slice(0, 5)}）。现在打下班卡要写原因，会记一次早退。</div>}
             {busy && <div className="muted small">正在拿定位…</div>}
+            {perm === 'prompt' && !busy && !fail && ps.next !== 'done' && <div className="small muted">第一次打卡，手机会问能不能用你的位置，一定要点「允许」，不然打不了卡。</div>}
             {fail === 'denied' ? <LocHelp onRetry={() => punch(null, early?.note)} /> : fail && <div className="banner warn">{fail}</div>}
-            {fail && data.sites.length > 0 && <div className="small muted">演示链接里浏览器不给定位。演示用：
-              {data.sites.slice(0, 3).map((s) => <button type="button" key={s.id} className="linkbtn" onClick={() => punch({ lat: Number(s.lat) + 0.0002, lng: Number(s.lng), acc: 25 }, early?.note)}>假装在 {s.name}</button>)}</div>}
             <div className="stack" style={{ gap: 6, textAlign: 'left' }}>
               {todayMine.length === 0 && <div className="muted small" style={{ textAlign: 'center' }}>今天还没打卡</div>}
               {todayMine.map((a) => <div key={a.id} className="row" style={{ gap: 8 }}><b>{a.kind === 'in' ? '打卡' : '下班'}</b><span>{hm(a.at)}</span><span className="muted small">{a.site_name} {a.distance_m != null ? `${a.distance_m} 米` : ''}</span>
-                <span className="grow" />{a.ok ? <Pill tone="green">在地点</Pill> : <Pill tone="red">不在地点</Pill>}{a.late && <Pill tone="amber">迟到</Pill>}{a.early && <Pill tone="red">早退</Pill>}</div>)}
+                <AwayLink a={a} sites={data.sites} /><span className="grow" />{a.ok ? <Pill tone="green">在地点</Pill> : <Pill tone="red">不在地点</Pill>}{a.late && <Pill tone="amber">迟到</Pill>}{a.early && <Pill tone="red">早退</Pill>}</div>)}
             </div>
           </div>
           {/* 611：我的月历 —— 绿正常 / 黄迟到 / 红缺卡 / 灰请假；点某天看明细、直接申诉，申诉中 / 已认 / 没认标在那一天上 */}

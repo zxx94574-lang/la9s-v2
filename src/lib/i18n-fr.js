@@ -266,8 +266,8 @@ export const FR = {
 "Déduit à la prochaine sortie ; remboursement depuis la fiche client si demandé"
 ],
 "下班": [
-"Clock out",
-"Départ"
+"Out",
+"Sortie"
 ],
 "下班卡后锁系统": [
 "Lock system after clock-out",
@@ -486,7 +486,7 @@ export const FR = {
 "Devis en CNY uniquement pour la catégorie S"
 ],
 "什么事": [
-"What",
+"What for",
 "Objet"
 ],
 "今天收款": [
@@ -1406,7 +1406,7 @@ export const FR = {
 "Présence"
 ],
 "在地图上看": [
-"",
+"View on map",
 "Voir sur la carte"
 ],
 "在客户那里": [
@@ -1458,7 +1458,7 @@ export const FR = {
 "Après saisie dans Kingdee, revenir cocher → saisir le n°. Taper un n° Kingdee dans la recherche retrouve la commande du système."
 ],
 "地图 ↗": [
-"",
+"Map ↗",
 "Carte ↗"
 ],
 "坐标": [
@@ -5098,16 +5098,16 @@ export const FR = {
 "↩ Revenir à mon compte"
 ],
 "下班打卡": [
-"",
+"Clock out",
 "Pointer le départ"
 ],
 "不在地点": [
-"",
-"Hors site"
+"Off site",
+"Hors du lieu"
 ],
 "今天的卡打完了": [
-"",
-"Pointages du jour terminés"
+"Done for today",
+"Pointage du jour terminé"
 ],
 "他现在被下班锁着，你照样能看": [
 "",
@@ -5118,7 +5118,7 @@ export const FR = {
 "Indicateurs"
 ],
 "加载中…": [
-"",
+"Loading…",
 "Chargement…"
 ],
 "即将到货": [
@@ -5134,8 +5134,8 @@ export const FR = {
 "Pointage oublié ou retard justifié : écrire le motif ; après validation de la direction, la journée compte."
 ],
 "在地点": [
-"",
-"Sur site"
+"On site",
+"Sur place"
 ],
 "少量": [
 "",
@@ -5332,6 +5332,826 @@ export const FR = {
 "今天要回访": [
 "",
 "À relancer aujourd’hui"
+],
+"正在拿定位…": [
+"Getting your location…",
+"Localisation en cours…"
+],
+"第一次打卡，手机会问能不能用你的位置，一定要点「允许」，不然打不了卡。": [
+"The first time, your phone asks to use your location. Tap “Allow”, otherwise you cannot clock in.",
+"La première fois, le téléphone demande l’accès à votre position. Touchez « Autoriser », sinon le pointage est impossible."
+],
+"今天的迟到已报备": [
+"Today’s lateness reported",
+"Retard du jour signalé"
+],
+"今天还没打卡": [
+"Not clocked in yet today",
+"Pas encore pointé aujourd’hui"
+],
+"我的打卡日历": [
+"My attendance calendar",
+"Mon calendrier de pointage"
+],
+"请假 / 报备": [
+"Leave / Report",
+"Congé / Signaler"
+],
+"打卡": [
+"Clock in",
+"Pointer"
+],
+"这天请假：": [
+"On leave this day:",
+"En congé ce jour :"
+],
+"申诉由中方批；这里能看到你手下的人提了什么。": [
+"Appeals are decided by CN management; here you see what your team submitted.",
+"Les réclamations sont traitées par la direction ; vous voyez ici celles de votre équipe."
+],
+"＋ 新地点": [
+"+ New site",
+"+ Nouveau lieu"
+],
+"先不打": [
+"Not now",
+"Pas maintenant"
+],
+"去待办": [
+"Go to my tasks",
+"Voir mes tâches"
+],
+"确认下班打卡": [
+"Confirm clock out",
+"Confirmer la sortie"
+],
+"还有": [
+"Still",
+"Encore"
+],
+"件待办没做完（紧急 + 进行中）。今天的事今天做完；现在下班，没做完的明天会升成紧急，中方看得到。": [
+"task(s) not finished (urgent + in progress). Today’s work should be done today; if you leave now, they become urgent tomorrow and management will see it.",
+"tâche(s) non terminée(s) (urgentes + en cours). Le travail du jour se termine le jour même ; si vous partez maintenant, elles passent en urgent demain et la direction le verra."
+],
+"点开日历，点第一天再点最后一天；只请一天就同一天点两下。": [
+"Open the calendar, tap the first day then the last day; for a single day tap the same day twice.",
+"Ouvrez le calendrier, touchez le premier jour puis le dernier ; pour un seul jour, touchez deux fois le même jour."
+],
+"长假申请 ›": [
+"Long leave request ›",
+"Demande de congé long ›"
+],
+"；只是几天事假照这里登记就行。": [
+"; for a few days of personal leave, just register it here.",
+"; pour quelques jours seulement, enregistrez-le ici."
+],
+"到": [
+"to",
+"à"
+],
+"不用审批，登记了就生效。请假的那部分不算出勤（全天不算、半天算半天、按小时折算），当天没打卡不算异常。": [
+"No approval needed, it applies once registered. Leave time is not counted as attendance (full day = 0, half day = half, hours pro rata); no clock-in that day is not an anomaly.",
+"Pas d’approbation : valable dès l’enregistrement. Le temps de congé ne compte pas comme présence (jour entier = 0, demi-journée = moitié, heures au prorata) ; l’absence de pointage ce jour-là n’est pas une anomalie."
+],
+"拿不到你的位置，打不了卡": [
+"Cannot get your location — clock-in impossible",
+"Position introuvable — pointage impossible"
+],
+"再试一次": [
+"Try again",
+"Réessayer"
+],
+"这是销售打卡自动记下的地点，改个名字保存就行；坐标是第一次打卡的位置。": [
+"This place was recorded automatically from a sales clock-in; just rename and save. Coordinates are those of the first clock-in.",
+"Ce lieu a été enregistré automatiquement lors d’un pointage commercial ; renommez-le et enregistrez. Les coordonnées sont celles du premier pointage."
+],
+"在谷歌地图上找到地方 → 右键点一下 → 点最上面那串数字就复制了，粘到这里。整条谷歌地图链接、「5°23'17.0\"N 4°00'09.3\"W」这种也认。人站在那里时点「用我现在的位置」最准。": [
+"Find the place in Google Maps → right-click → click the numbers at the top to copy, then paste here. A full Google Maps link or “5°23'17.0\"N 4°00'09.3\"W” also works. Standing on site, “Use my current position” is the most accurate.",
+"Trouvez le lieu dans Google Maps → clic droit → cliquez sur les chiffres en haut pour copier, puis collez ici. Un lien Google Maps complet ou « 5°23'17.0\"N 4°00'09.3\"W » fonctionne aussi. Sur place, « Utiliser ma position actuelle » est le plus précis."
+],
+"⌖ 用我现在的位置": [
+"⌖ Use my current position",
+"⌖ Utiliser ma position actuelle"
+],
+"认不出来，换个写法（例：5.388056, -4.002583）": [
+"Not recognised, try another format (e.g. 5.388056, -4.002583)",
+"Non reconnu, essayez un autre format (ex. : 5.388056, -4.002583)"
+],
+"按员工档案里的「职位」。一个都不选 = 所有固定职位都能在这里打。销售、回收员这类「不固定」的职位在上面那块设，不用选在这里。": [
+"Based on “Position” in the staff file. None selected = all fixed positions can clock in here. Mobile positions (sales, recyclers) are set in the block above.",
+"Selon le « Poste » de la fiche employé. Aucun choisi = tous les postes fixes peuvent pointer ici. Les postes mobiles (vente, recyclage) se règlent dans le bloc ci-dessus."
+],
+"这些职位（销售、回收员这类）在哪打卡都算，位置记下来；200 米内的打卡自动归成同一个点，第一次出现的点等你起名。别的职位只认下面表里给他职位设的地点。": [
+"These positions (sales, recyclers) can clock in anywhere; the position is recorded. Clock-ins within 200 m are grouped as one place; new places wait for you to name them. Other positions only count at the sites set for them below.",
+"Ces postes (vente, recyclage) peuvent pointer partout ; la position est enregistrée. Les pointages à moins de 200 m sont regroupés en un même lieu ; les nouveaux lieux attendent un nom. Les autres postes ne comptent qu’aux lieux définis ci-dessous."
+],
+"晚几分钟内不算迟到": [
+"Grace minutes before counting as late",
+"Minutes de tolérance avant retard"
+],
+"迟到超过几分钟按旷工（当天不算出勤）": [
+"Late beyond how many minutes = absent (day not counted)",
+"Retard au-delà de combien de minutes = absence (jour non compté)"
+],
+"市场打卡多少米内算同一个地点": [
+"Market clock-ins within how many metres = same place",
+"Pointages marché à moins de combien de mètres = même lieu"
+],
+"工资的实到工作日 = 当月有上班打卡的天（迟到超过上面分钟数的那天不算）+ 批准的申诉天。": [
+"Payroll days worked = days with a clock-in this month (days later than the limit above excluded) + approved appeal days.",
+"Jours travaillés pour la paie = jours avec pointage d’entrée dans le mois (hors retards au-delà de la limite ci-dessus) + jours de réclamation approuvés."
+],
+"今天还没人下班": [
+"Nobody has clocked out yet today",
+"Personne n’a encore pointé la sortie aujourd’hui"
+],
+"本地员工打了下班卡就自动退出、当天进不了系统，第二天早上再登；忘了打下班卡的到晚上截止时间也锁。中方、国家经理、国内不锁。今晚有人确实要用（盘点、急单）→ 点「放行」写原因，只放今天一天。": [
+"Local staff are logged out after clocking out and cannot log in again that day; those who forget are locked at the evening cut-off. CN management, country manager and China side are not locked. If someone really needs access tonight (stocktake, urgent order) → “Allow” with a reason, today only.",
+"Le personnel local est déconnecté après la sortie et ne peut plus se connecter ce jour-là ; ceux qui oublient sont bloqués à l’heure limite du soir. Direction, country manager et Chine ne sont pas bloqués. Besoin réel ce soir (inventaire, commande urgente) → « Autoriser » avec un motif, aujourd’hui seulement."
+],
+"今天已放行": [
+"Allowed today",
+"Autorisé aujourd’hui"
+],
+"放行": [
+"Allow",
+"Autoriser"
+],
+"为什么放行": [
+"Why allow",
+"Motif de l’autorisation"
+],
+"办公室": [
+"Office",
+"Bureau"
+],
+"这个浏览器不支持定位": [
+"This browser does not support location",
+"Ce navigateur ne prend pas en charge la localisation"
+],
+"没允许定位": [
+"Location not allowed",
+"Localisation non autorisée"
+],
+"拿不到定位，到窗边或室外再试": [
+"Cannot get location; try near a window or outside",
+"Position introuvable ; réessayez près d’une fenêtre ou dehors"
+],
+"新地点（第一次来，等中方起名）": [
+"new place (first visit, to be named by management)",
+"nouveau lieu (première visite, à nommer par la direction)"
+],
+"不在规定地点": [
+"not at the assigned place",
+"hors du lieu prévu"
+],
+"没设地点": [
+"no site set",
+"aucun lieu défini"
+],
+"打卡位置": [
+"Location",
+"Position"
+],
+"已批准": [
+"Approved",
+"Approuvé"
+],
+"已批准，那天算出勤": [
+"Approved — that day counts as worked",
+"Approuvé — ce jour compte comme travaillé"
+],
+"已记为不通过": [
+"Recorded as rejected",
+"Enregistré comme refusé"
+],
+"哪些职位在这打卡": [
+"Positions clocking in here",
+"Postes pointant ici"
+],
+"不固定（自动归点）": [
+"Mobile (auto-grouped)",
+"Mobile (regroupé automatiquement)"
+],
+"所有职位": [
+"All positions",
+"Tous les postes"
+],
+"停用": [
+"Inactive",
+"Inactif"
+],
+"提前下班": [
+"Leaving early",
+"Départ anticipé"
+],
+"下午": [
+"Afternoon",
+"Après-midi"
+],
+"大概": [
+"About",
+"Vers"
+],
+"已报备今天的迟到": [
+"Today’s lateness reported",
+"Retard du jour signalé"
+],
+"已提交，等中方处理": [
+"Submitted — awaiting management",
+"Envoyé — en attente de la direction"
+],
+"半天": [
+"Half day",
+"Demi-journée"
+],
+"一天或几天": [
+"One or several days",
+"Un ou plusieurs jours"
+],
+"几个小时": [
+"A few hours",
+"Quelques heures"
+],
+"生病": [
+"Sick",
+"Malade"
+],
+"家里有事": [
+"Family matter",
+"Affaire familiale"
+],
+"办事": [
+"Errand",
+"Démarche"
+],
+"大概几点到": [
+"Arriving around",
+"Arrivée vers"
+],
+"大概几点走": [
+"Leaving around",
+"Départ vers"
+],
+"堵车": [
+"Traffic jam",
+"Embouteillage"
+],
+"下雨": [
+"Rain",
+"Pluie"
+],
+"车坏了": [
+"Vehicle broke down",
+"Panne de véhicule"
+],
+"去客户那里送货": [
+"Delivering to a client",
+"Livraison chez un client"
+],
+"手机没电": [
+"Phone battery dead",
+"Téléphone déchargé"
+],
+"忘了": [
+"Forgot",
+"Oublié"
+],
+"今天的迟到已经报备过了。": [
+"Today’s lateness has already been reported.",
+"Le retard du jour a déjà été signalé."
+],
+"今天的迟到报备不用批：报备过的迟到每个月前几次不扣，没报备的扣当天。": [
+"Reporting today’s lateness needs no approval: the first few reported latenesses each month are not deducted; unreported ones lose the day.",
+"Signaler le retard du jour ne demande pas d’approbation : les premiers retards signalés du mois ne sont pas déduits ; non signalé = journée déduite."
+],
+"这个要中方批：批了那天算出勤，日历上那天会标「已认」；没批标「没认」。": [
+"This needs management approval: if approved the day counts as worked and shows “Accepted” on the calendar; otherwise “Not accepted”.",
+"Ceci demande l’approbation de la direction : approuvé, le jour compte comme travaillé et affiche « Accepté » ; sinon « Non accepté »."
+],
+"已撤掉": [
+"Removed",
+"Retiré"
+],
+"现在是在 Claude 里打开的系统，手机不让嵌在里面的网页拿定位，不是你设置错了。": [
+"The system is opened inside Claude; phones do not give location to embedded pages. Your settings are not wrong.",
+"Le système est ouvert dans Claude ; le téléphone ne donne pas la position aux pages intégrées. Vos réglages ne sont pas en cause."
+],
+"正式上线后用网址（la9s.com）在浏览器里打开，或者加到主屏幕，第一次点打卡时手机会弹「允许定位」，点「允许」就行，以后不用再管。": [
+"Open la9s.com in the browser or add it to the home screen; at the first clock-in the phone asks for location — tap “Allow”, once is enough.",
+"Ouvrez la9s.com dans le navigateur ou ajoutez-le à l’écran d’accueil ; au premier pointage le téléphone demande la position — touchez « Autoriser », une seule fois suffit."
+],
+"打开手机「设置」→ 往下找到「Chrome」→「位置」→ 选「使用 App 期间」。": [
+"Open phone Settings → scroll to Chrome → Location → choose “While Using the App”.",
+"Ouvrez Réglages → descendez jusqu’à Chrome → Position → choisissez « Lorsque l’app est active »."
+],
+"「设置」→「隐私与安全性」→「定位服务」要是开着的。": [
+"Settings → Privacy & Security → Location Services must be on.",
+"Réglages → Confidentialité et sécurité → Service de localisation doit être activé."
+],
+"回到这里点下面「再试一次」。": [
+"Come back here and tap “Try again” below.",
+"Revenez ici et touchez « Réessayer » ci-dessous."
+],
+"打开手机「设置」→「隐私与安全性」→「定位服务」→ 打开；往下找到「Safari 浏览器网站」→ 选「使用 App 期间」。": [
+"Open Settings → Privacy & Security → Location Services → turn on; scroll to “Safari Websites” → choose “While Using the App”.",
+"Ouvrez Réglages → Confidentialité et sécurité → Service de localisation → activez ; descendez jusqu’à « Sites web Safari » → choisissez « Lorsque l’app est active »."
+],
+"回到 Safari，点地址栏左边「大小」→「网站设置」→「位置」→ 选「允许」。": [
+"Back in Safari, tap “aA” left of the address bar → Website Settings → Location → “Allow”.",
+"De retour dans Safari, touchez « aA » à gauche de la barre d’adresse → Réglages du site web → Position → « Autoriser »."
+],
+"点浏览器地址栏左边的小锁 🔒 →「权限」→「位置」→ 选「允许」。": [
+"Tap the lock 🔒 left of the address bar → Permissions → Location → “Allow”.",
+"Touchez le cadenas 🔒 à gauche de la barre d’adresse → Autorisations → Position → « Autoriser »."
+],
+"手机顶部往下拉，把「位置 / 定位」打开。": [
+"Swipe down from the top of the phone and turn on “Location”.",
+"Balayez du haut de l’écran vers le bas et activez « Localisation »."
+],
+"点浏览器地址栏左边的小锁 →「位置」→ 选「允许」，电脑系统设置里也要允许浏览器用位置。": [
+"Click the lock left of the address bar → Location → “Allow”; the computer’s system settings must also allow the browser to use location.",
+"Cliquez sur le cadenas à gauche de la barre d’adresse → Position → « Autoriser » ; les réglages système de l’ordinateur doivent aussi autoriser le navigateur."
+],
+"点下面「再试一次」。": [
+"Tap “Try again” below.",
+"Touchez « Réessayer » ci-dessous."
+],
+"已保存": [
+"Saved",
+"Enregistré"
+],
+"新工作地点": [
+"New work site",
+"Nouveau lieu de travail"
+],
+"已起名": [
+"Named",
+"Nommé"
+],
+"这一天没人打卡": [
+"Nobody clocked in this day",
+"Aucun pointage ce jour"
+],
+"最近两个月没有申诉": [
+"No appeals in the last two months",
+"Aucune réclamation ces deux derniers mois"
+],
+"还没设工作地点": [
+"No work site set yet",
+"Aucun lieu de travail défini"
+],
+"例：去医院 / 送货到客户那里直接回家": [
+"e.g. hospital / delivered to a client then went home",
+"ex. : hôpital / livraison chez un client puis retour direct"
+],
+"请假 / 报备的类型": [
+"Leave / report types",
+"Types de congé / signalement"
+],
+"请多久": [
+"How long",
+"Durée"
+],
+"哪几天": [
+"Which days",
+"Quels jours"
+],
+"哪天": [
+"Which day",
+"Quel jour"
+],
+"上午还是下午": [
+"Morning or afternoon",
+"Matin ou après-midi"
+],
+"几点到几点": [
+"From what time to what time",
+"De quelle heure à quelle heure"
+],
+"写一句": [
+"Write one sentence",
+"Écrivez une phrase"
+],
+"截图（可以不传）": [
+"Screenshot (optional)",
+"Capture (facultatif)"
+],
+"拍照 / 截图": [
+"Photo / screenshot",
+"Photo / capture"
+],
+"撤掉这段请假？": [
+"Remove this leave?",
+"Retirer ce congé ?"
+],
+"确认撤掉": [
+"Confirm removal",
+"Confirmer le retrait"
+],
+"例：LA 仓 / Adjamé Roxy 市场": [
+"e.g. LA warehouse / Adjamé Roxy market",
+"ex. : entrepôt LA / marché Adjamé Roxy"
+],
+"粘谷歌地图链接或坐标": [
+"Paste a Google Maps link or coordinates",
+"Collez un lien Google Maps ou des coordonnées"
+],
+"打卡规则（随时可调，立即生效）": [
+"Attendance rules (adjustable any time, effective immediately)",
+"Règles de pointage (modifiables à tout moment, effet immédiat)"
+],
+"例：Adjamé Roxy 市场": [
+"e.g. Adjamé Roxy market",
+"ex. : marché Adjamé Roxy"
+],
+"没有在职员工": [
+"No active staff",
+"Aucun employé actif"
+],
+"例：今晚盘点": [
+"e.g. stocktake tonight",
+"ex. : inventaire ce soir"
+],
+"报备": [
+"Report",
+"Signaler"
+],
+"提交申诉": [
+"Submit appeal",
+"Envoyer la réclamation"
+],
+"忘打卡": [
+"Forgot to clock",
+"Pointage oublié"
+],
+"请假原因": [
+"Leave reason",
+"Motif du congé"
+],
+"· 申诉中": [
+"· appeal pending",
+"· réclamation en cours"
+],
+"不带薪": [
+"Unpaid",
+"Non payé"
+],
+"不带薪：这些天不发": [
+"Unpaid: these days are not paid",
+"Non payé : ces jours ne sont pas payés"
+],
+"不批": [
+"Reject",
+"Refuser"
+],
+"不批以后这段日子照常要打卡。": [
+"If rejected, clocking in is required as usual for these days.",
+"En cas de refus, le pointage reste obligatoire ces jours-là."
+],
+"不批这条申请？": [
+"Reject this request?",
+"Refuser cette demande ?"
+],
+"产假、年假这种一段日子的假。": [
+"Leave over a period, such as maternity or annual leave.",
+"Congé sur une période : maternité, congé annuel…"
+],
+"从哪天到哪天": [
+"From which day to which day",
+"Du … au …"
+],
+"休假中": [
+"On leave",
+"En congé"
+],
+"休假中 至": [
+"On leave until",
+"En congé jusqu’au"
+],
+"休假批了": [
+"Leave approved",
+"Congé approuvé"
+],
+"休假最后一天": [
+"Last day of leave",
+"Dernier jour de congé"
+],
+"休假没批": [
+"Leave rejected",
+"Congé refusé"
+],
+"休假申请": [
+"Leave request",
+"Demande de congé"
+],
+"休息日来上班": [
+"Worked on a day off",
+"Travail un jour de repos"
+],
+"传证明": [
+"Upload proof",
+"Joindre un justificatif"
+],
+"例：早上先去客户店里送货，到了才打卡": [
+"e.g. delivered to a client’s shop first, clocked in on arrival",
+"ex. : livraison chez un client d’abord, pointage à l’arrivée"
+],
+"假": [
+"leave",
+"congé"
+],
+"假期类型": [
+"Leave type",
+"Type de congé"
+],
+"入职前": [
+"Before joining",
+"Avant l’embauche"
+],
+"公司默认：周一到周五全天、周六上午、周日休息。个别人不一样的在这里改（例：主管周五上午、周六全天；热线周六休息）。半天班上满算 1 天出勤。": [
+"Company default: Mon–Fri full day, Sat morning, Sun off. Change individual cases here (e.g. supervisor: Fri morning, Sat full day; hotline: Sat off). A completed half-day shift counts as 1 day.",
+"Par défaut : lundi–vendredi journée entière, samedi matin, dimanche repos. Modifiez ici les cas particuliers (ex. : superviseur vendredi matin, samedi entier ; hotline samedi repos). Une demi-journée prévue et effectuée compte pour 1 jour."
+],
+"去批": [
+"Review",
+"Traiter"
+],
+"只看进行中的": [
+"Ongoing only",
+"En cours seulement"
+],
+"员工申请的要你批；你登记的直接生效。": [
+"Staff requests need your approval; what you register applies immediately.",
+"Les demandes du personnel attendent votre approbation ; vos enregistrements s’appliquent tout de suite."
+],
+"周一": [
+"Mon",
+"Lun"
+],
+"周二": [
+"Tue",
+"Mar"
+],
+"周三": [
+"Wed",
+"Mer"
+],
+"周四": [
+"Thu",
+"Jeu"
+],
+"周五": [
+"Fri",
+"Ven"
+],
+"周六": [
+"Sat",
+"Sam"
+],
+"周日": [
+"Sun",
+"Dim"
+],
+"日": [
+"Sun",
+"Dim"
+],
+"地点不对": [
+"Wrong place",
+"Mauvais lieu"
+],
+"好": [
+"OK",
+"OK"
+],
+"对这一天有异议，申诉": [
+"Disagree with this day — appeal",
+"Contester ce jour — réclamation"
+],
+"工资": [
+"Pay",
+"Salaire"
+],
+"已批准 · 不带薪": [
+"Approved · unpaid",
+"Approuvé · non payé"
+],
+"已批准 · 带薪": [
+"Approved · paid",
+"Approuvé · payé"
+],
+"已提交，等中方批": [
+"Submitted — awaiting management approval",
+"Envoyé — en attente d’approbation"
+],
+"已离职": [
+"Left the company",
+"A quitté l’entreprise"
+],
+"已退回": [
+"Returned",
+"Renvoyé"
+],
+"带薪": [
+"Paid",
+"Payé"
+],
+"带薪天数跟着变，工资表刷新后生效。": [
+"Paid days follow the change; effective after the payroll is refreshed.",
+"Les jours payés suivent la modification ; effet après actualisation de la paie."
+],
+"带薪还是不带薪由中方批的时候定。": [
+"Paid or unpaid is decided by management at approval.",
+"Payé ou non : décidé par la direction à l’approbation."
+],
+"带薪（照发）": [
+"Paid (salary maintained)",
+"Payé (salaire maintenu)"
+],
+"带薪：假期里按排班该上班的日子都算出勤，底薪照发；奖金按当月实际业绩算。不带薪：这些天不算出勤。两种都不算打卡异常。": [
+"Paid: scheduled working days during the leave count as worked, base salary maintained; bonus on actual results. Unpaid: these days are not counted. Neither counts as an attendance anomaly.",
+"Payé : les jours ouvrés prévus pendant le congé comptent comme travaillés, salaire de base maintenu ; prime selon les résultats réels. Non payé : ces jours ne comptent pas. Aucun des deux n’est une anomalie de pointage."
+],
+"带薪：这些天照发": [
+"Paid: these days are paid",
+"Payé : ces jours sont payés"
+],
+"批 · 不带薪": [
+"Approve · unpaid",
+"Approuver · non payé"
+],
+"批 · 带薪": [
+"Approve · paid",
+"Approuver · payé"
+],
+"批准的假期里档案上自动显示「休假中」，到期自动变回在职。带薪的照发底薪。一两天的事还是用「请假」。": [
+"During approved leave the file shows “On leave” automatically and returns to active at the end. Paid leave keeps the base salary. For a day or two, use “Leave”.",
+"Pendant un congé approuvé, la fiche affiche « En congé » automatiquement, puis redevient active à la fin. Congé payé = salaire de base maintenu. Pour un jour ou deux, utilisez « Congé »."
+],
+"提交后等中方批，批了才算。": [
+"After submitting, wait for management approval; it only counts once approved.",
+"Après envoi, attendez l’approbation de la direction ; valable seulement une fois approuvé."
+],
+"提交申请": [
+"Submit request",
+"Envoyer la demande"
+],
+"撤销以后这段日子不再算休假：带薪的天数从出勤里去掉，没打卡的日子重新算异常。只是提前回来的话，用「改结束日期」。": [
+"After cancelling, these days are no longer leave: paid days are removed from attendance and days without clock-in become anomalies again. For an early return, use “Change end date”.",
+"Après annulation, ces jours ne sont plus un congé : les jours payés sont retirés de la présence et les jours sans pointage redeviennent des anomalies. Pour un retour anticipé, utilisez « Modifier la date de fin »."
+],
+"撤销这条休假？": [
+"Cancel this leave?",
+"Annuler ce congé ?"
+],
+"撤销这条还没批的申请。": [
+"Cancel this pending request.",
+"Annuler cette demande en attente."
+],
+"改结束日期": [
+"Change end date",
+"Modifier la date de fin"
+],
+"新地点（待起名）": [
+"New place (to be named)",
+"Nouveau lieu (à nommer)"
+],
+"比如：预产期 1 月中": [
+"e.g. due date mid-January",
+"ex. : terme prévu mi-janvier"
+],
+"没打卡 · 申诉被驳回": [
+"No clock-in · appeal rejected",
+"Pas de pointage · réclamation rejetée"
+],
+"没批": [
+"Not approved",
+"Non approuvé"
+],
+"点上面的员工看他的打卡日历": [
+"Click an employee above to see their calendar",
+"Cliquez sur un employé ci-dessus pour voir son calendrier"
+],
+"点开日历，点第一天再点最后一天。到了最后一天第二天自动变回在职；提前回来或要延长，中方改结束日期。": [
+"Open the calendar, tap the first day then the last. The day after the last day the status returns to active; for an early return or extension, management changes the end date.",
+"Ouvrez le calendrier, touchez le premier jour puis le dernier. Le lendemain du dernier jour, le statut redevient actif ; retour anticipé ou prolongation : la direction modifie la date de fin."
+],
+"现在就是「休假中」": [
+"Currently “On leave”",
+"Actuellement « En congé »"
+],
+"现在是": [
+"Currently",
+"Actuellement"
+],
+"理由（写清楚，中方看了才好批）": [
+"Reason (be clear so management can decide)",
+"Motif (soyez précis pour que la direction puisse décider)"
+],
+"申诉已批准，算出勤": [
+"Appeal approved — counted as worked",
+"Réclamation approuvée — compte comme travaillé"
+],
+"申诉已认": [
+"Appeal accepted",
+"Réclamation acceptée"
+],
+"申诉没认": [
+"Appeal not accepted",
+"Réclamation refusée"
+],
+"申诉：": [
+"Appeal:",
+"Réclamation :"
+],
+"申请长假 / 产假": [
+"Request long / maternity leave",
+"Demander un congé long / maternité"
+],
+"登记休假": [
+"Register leave",
+"Enregistrer un congé"
+],
+"登记（直接生效）": [
+"Register (effective immediately)",
+"Enregistrer (effet immédiat)"
+],
+"等中方处理": [
+"Awaiting management",
+"En attente de la direction"
+],
+"等中方批": [
+"Awaiting approval",
+"En attente d’approbation"
+],
+"等你批，带薪还是不带薪你定": [
+"Awaiting your approval — you decide paid or unpaid",
+"En attente de votre approbation — payé ou non, à vous de décider"
+],
+"结束日期已改": [
+"End date changed",
+"Date de fin modifiée"
+],
+"被驳回": [
+"Rejected",
+"Rejeté"
+],
+"证明": [
+"Proof",
+"Justificatif"
+],
+"证明（可不传）": [
+"Proof (optional)",
+"Justificatif (facultatif)"
+],
+"谁休假": [
+"Who is on leave",
+"Qui est en congé"
+],
+"这一天没有打卡记录": [
+"No clock-in record this day",
+"Aucun pointage ce jour"
+],
+"这个账号没有绑定员工档案，没有打卡日历": [
+"This account is not linked to a staff file — no calendar",
+"Ce compte n’est pas lié à une fiche employé — pas de calendrier"
+],
+"选员工": [
+"Choose employee",
+"Choisir un employé"
+],
+"（不带薪）": [
+"(unpaid)",
+"(non payé)"
+],
+"（带薪）": [
+"(paid)",
+"(payé)"
+],
+"。午休 1 小时不打卡。": [
+". 1-hour lunch break, no clocking.",
+". Pause déjeuner d’1 heure, sans pointage."
+],
+"登记 半天": [
+"Register half day",
+"Enregistrer une demi-journée"
+],
+"登记": [
+"Register",
+"Enregistrer"
+],
+"请": [
+"Requesting",
+"Demande de"
+],
+"天比较长：产假、长病假这种要中方批（带不带薪由中方定），请用": [
+"days is long: maternity or long sick leave needs management approval (paid or unpaid is their decision); please use",
+"jours, c’est long : maternité ou longue maladie demandent l’approbation de la direction (payé ou non : à elle de décider) ; utilisez"
+],
+"。提前回来就把结束日期改成休假的最后一天；要延长就往后改。": [
+". For an early return set the end date to the last day of leave; to extend, move it later.",
+". Retour anticipé : mettez la date de fin au dernier jour de congé ; prolongation : reculez-la."
 ]
 };
 // 带数字的整句：数字换成 {0} {1}… 再查
@@ -5485,7 +6305,7 @@ export const FRT = {
 "Achats sur {0} jours"
 ],
 "{0} 小时": [
-"",
+"{0} h",
 "{0} h"
 ],
 "{0} 张单": [
@@ -5653,8 +6473,8 @@ export const FRT = {
 "Bénéfice {0} · {1} pcs"
 ],
 "到今天应到 {0} 天": [
-"",
-"Jours attendus à ce jour : {0}"
+"{0} working days so far",
+"{0} jours ouvrés à ce jour"
 ],
 "到岗 {0} 天": [
 "",
@@ -6053,19 +6873,91 @@ export const FRT = {
 "Nouveau lieu {0} {1} {2} m"
 ],
 "还没到下班时间（{0}）。现在打下班卡要写原因，会记一次早退。": [
-"",
-"Pas encore l’heure de départ ({0}). Pointer maintenant exige un motif et compte un départ anticipé."
+"Not yet end of shift ({0}). Clocking out now requires a reason and is recorded as leaving early.",
+"Ce n’est pas encore l’heure de sortie ({0}). Pointer la sortie maintenant demande un motif et sera noté comme départ anticipé."
 ],
 "还没录金蝶 {0} 张": [
 "",
 "{0} pas encore dans Kingdee"
 ],
 "迟到 {0} 分钟，按缺勤": [
-"",
-"Retard de {0} min, compté absent"
+"{0} min late — counted absent",
+"{0} min de retard — compté absent"
 ],
 "👉 报价建好已经 {0} 分钟，热线还没点开（规定 {1} 分钟内）：马上联系客户确认": [
 "",
 "👉 Devis créé il y a {0} min, pas encore ouvert par la hotline (règle : {1} min) : contacter le client maintenant"
+],
+"上班 {0}，晚 {1} 分钟以上算迟到": [
+"Start {0}; more than {1} min late counts as late",
+"Début {0} ; plus de {1} min de retard = retard"
+],
+"还没到下班时间（{0}）。可以打，但要写原因，这一天会记「早退」，算一次异常。": [
+"Not yet end of shift ({0}). You may clock out, but give a reason; the day is marked “left early” and counts as one anomaly.",
+"Ce n’est pas encore l’heure de sortie ({0}). Vous pouvez pointer, mais indiquez un motif ; le jour sera noté « départ anticipé » et compte comme une anomalie."
+],
+"本月 {0} 次异常（迟到 / 没打卡 / 地点不对），有原因的话点日历上那一天申诉": [
+"{0} anomalies this month (late / no clock-in / wrong place); if there is a reason, tap that day on the calendar to appeal",
+"{0} anomalie(s) ce mois (retard / pas de pointage / mauvais lieu) ; s’il y a un motif, touchez ce jour dans le calendrier pour réclamer"
+],
+"已登记请假 {0} 天": [
+"{0} day(s) of leave registered",
+"{0} jour(s) de congé enregistré(s)"
+],
+"登记 {0} 天": [
+"Register {0} day(s)",
+"Enregistrer {0} jour(s)"
+],
+"登记 {0} 小时": [
+"Register {0} hour(s)",
+"Enregistrer {0} heure(s)"
+],
+"已取当前位置（±{0} 米）": [
+"Current position taken (±{0} m)",
+"Position actuelle prise (±{0} m)"
+],
+"正常（{0}）": [
+"On time ({0})",
+"À l’heure ({0})"
+],
+"早退（{0}）": [
+"Left early ({0})",
+"Départ anticipé ({0})"
+],
+"早退（{0}） · 申诉中": [
+"Left early ({0}) · appeal pending",
+"Départ anticipé ({0}) · réclamation en cours"
+],
+"迟到 {0} 分钟（{1}）": [
+"{0} min late ({1})",
+"{0} min de retard ({1})"
+],
+"迟到 {0} 分钟（{1}） · 申诉中": [
+"{0} min late ({1}) · appeal pending",
+"{0} min de retard ({1}) · réclamation en cours"
+],
+"迟到 {0} 分钟，按缺勤 · 申诉中": [
+"{0} min late — counted absent · appeal pending",
+"{0} min de retard — compté absent · réclamation en cours"
+],
+"打卡地点不对（{0}） · 申诉中": [
+"Wrong place ({0}) · appeal pending",
+"Mauvais lieu ({0}) · réclamation en cours"
+],
+"申诉 {0}": [
+"Appeal {0}",
+"Réclamation {0}"
+],
+"{0} → {1}，{2} 个工作日不算出勤、不发底薪，也不算打卡异常。": [
+"{0} → {1}: {2} working days not counted, no base salary, and no attendance anomaly.",
+"{0} → {1} : {2} jours ouvrés non comptés, sans salaire de base, sans anomalie de pointage."
+],
+"{0} → {1}，{2} 个工作日都算出勤，底薪照发。批准后到日子自动显示「休假中」。": [
+"{0} → {1}: {2} working days counted as worked, base salary maintained. Once approved, “On leave” shows automatically from the start date.",
+"{0} → {1} : {2} jours ouvrés comptés comme travaillés, salaire de base maintenu. Une fois approuvé, « En congé » s’affiche automatiquement à la date de début."
+],
+"用手机打卡，要允许定位，不用拍照。每个工作地点写明哪些职位在那里打卡（「工作地点」页签，中方设）；销售、回收员这类不固定的，在哪打都记下位置，{0} 米内自动归成同一个点。": [
+"Clock in by phone with location allowed; no photo needed. Each work site lists which positions clock in there (“Work sites” tab, set by management). Mobile staff (sales, recyclers) can clock in anywhere: the position is recorded and clock-ins within {0} m are grouped as one place.",
+"Pointage par téléphone avec la localisation autorisée ; pas de photo. Chaque lieu de travail indique quels postes y pointent (onglet « Lieux de travail », réglé par la direction). Le personnel mobile (vente, recyclage) pointe où il se trouve : la position est enregistrée et les pointages à moins de {0} m sont regroupés en un même lieu."
 ]
 };
