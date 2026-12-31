@@ -9,6 +9,7 @@ import { logout } from './db/server.js';
 import { clearDataCache } from './lib/dataCache.js';
 import { StaffLogin, ChangePassword, doLogout } from './components/StaffLogin.jsx';
 import { checkDevice, DeviceLock, PendingDevices } from './components/Devices.jsx';
+import { HolidayBanner } from './components/AttBoard.jsx';
 import { CustomerLogin, GuestShop, MustChange } from './pages/Guest.jsx';
 import * as Q from './db/queries.js';
 import Kpi from './pages/Kpi.jsx';
@@ -450,6 +451,7 @@ export default function App() {
             onBack={() => { setViewAs(null); setCustomerSession(null); setRole('admin', true); go('dashboard'); toast('已切回你自己'); }} />
           <main className="content">
             <PendingDevices />
+            {!portal && <HolidayBanner />}
             {/* Frank 11-11 (224 ⑤): 说明小字不占版面, 收进右上角 ⓘ; 只有「存不住数据」这种真问题才显示红条 */}
             {!isPersistent() && <div className="demo-banner"><span className="dot warn" /><span>浏览器禁止存储，关闭页面后数据会重置</span></div>}
             {org && !portal && <HubTabs counts={{ bins: countN, ar: creditN }} page={page} role={role} cfg={navCfg} go={go} />}

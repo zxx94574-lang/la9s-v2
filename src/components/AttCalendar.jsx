@@ -15,11 +15,14 @@ const localHM = (v) => new Date(v).toLocaleTimeString('fr-FR', { timeZone: TZ, h
 const mins = (t) => { const [h, m] = String(t).split(':').map(Number); return h * 60 + m; };
 
 // 一天的判定: 颜色 + 一句话
-export function dayStatus({ day, sched, punches, appeal, joined, resigned, st, leave }) {
+export function dayStatus({ day, sched, punches, appeal, joined, resigned, st, leave, holiday, start }) {
   const td = today();
   const shift = sched[new Date(day + 'T12:00:00').getDay()] || 'off';
   if (joined && day < joined) return { tone: 'gray', text: '入职前' };
   if (resigned && day > resigned) return { tone: 'gray', text: '已离职' };
+  // 655 / 656：打卡启用以前的日子不算；放假的日子不打卡不算缺勤
+  if (start && day < start && !punches.length) return { tone: 'gray', text: '还没开始算' };
+  if (holiday && !punches.length) return { tone: 'gray', text: `放假 · ${holiday.name}`, hol: true };
   // 611：请了全天假 = 灰（不算异常）；半天 / 几小时照常看打卡，文字带上
   if (leave && leave.kind === 'full') return { tone: 'gray', text: `请假${leave.reason ? ' · ' + leave.reason : ''}`, leave: true };
   if (shift === 'off') return punches.length ? { tone: 'green', text: '休息日来上班' } : { tone: 'gray', text: '休息' };
@@ -57,13 +60,15 @@ export default function AttCalendar({ employeeId: fixed, pick = false, month: m0
       pick && hasAny(role, ['admin', 'manager', 'sales_manager']) ? q(`select id, short_name, full_name, emp_no, department from app.employees where org_id = $1 and active order by emp_no nulls last, short_name`, [org]) : [],
       q(`select start_time::text, end_time::text, grace_min, late_absent_min, half_day_end::text from app.attendance_settings where org_id = $1`, [org])]);
     if (!id) return { myId, id: null, emps, st: st || {} };
-    const [[e], punches, appeals, leaves] = await Promise.all([
+    const [[e], punches, appeals, leaves, hols, stt] = await Promise.all([
       q(`select id, short_name, full_name, joined_on, resigned_on, work_schedule from app.employees where id = $1`, [id]),
       q(`select a.kind, a.at, a.ok, a.late, a.early, a.early_note, a.distance_m, a.lat, a.lng, w.name as site from app.attendance a left join app.work_sites w on w.id = a.site_id
          where a.org_id = $1 and a.employee_id = $2 and a.at >= ($3 || '-01')::date - 1 and a.at < (($3 || '-01')::date + interval '1 month' + interval '1 day') order by a.at`, [org, id, month]),
       q(`select day, status, reason, decision_note from app.attendance_appeals where org_id = $1 and employee_id = $2 and day >= ($3 || '-01')::date and day < (($3 || '-01')::date + interval '1 month')`, [org, id, month]),
-      q(`select day, kind, reason from app.leaves where org_id = $1 and employee_id = $2 and day >= ($3 || '-01')::date and day < (($3 || '-01')::date + interval '1 month')`, [org, id, month]).catch(() => [])]);
-    return { myId, id, e, punches, appeals, leaves, emps, st: st || { start_time: '09:00', grace_min: 10, late_absent_min: 120 } };
+      q(`select day, kind, reason from app.leaves where org_id = $1 and employee_id = $2 and day >= ($3 || '-01')::date and day < (($3 || '-01')::date + interval '1 month')`, [org, id, month]).catch(() => []),
+      q(`select from_day::text as from_day, to_day::text as to_day, name from app.holidays where org_id = $1 and voided_at is null and to_day >= ($2 || '-01')::date and from_day < (($2 || '-01')::date + interval '1 month')`, [org, month]).catch(() => []),
+      q(`select value from app.org_settings where org_id = $1 and key = 'att_start'`, [org]).catch(() => [])]);
+    return { myId, id, e, punches, appeals, leaves, emps, hols, start: stt[0]?.value?.date || null, st: st || { start_time: '09:00', grace_min: 10, late_absent_min: 120 } };
   }, [org, role, month, emp, fixed]);
   if (!data) return <div className="empty">加载中…</div>;
   const isMe = data.id && data.id === data.myId;
@@ -75,7 +80,7 @@ export default function AttCalendar({ employeeId: fixed, pick = false, month: m0
     const punches = data.punches.filter((p) => localDay(p.at) === d);
     const ap = data.appeals.find((a) => dDate(a.day) === d);
     const lv = (data.leaves || []).find((l) => dDate(l.day) === d);
-    return [d, { punches, appeal: ap, leave: lv, ...dayStatus({ day: d, sched, punches, appeal: ap, joined: dDate(data.e.joined_on), resigned: dDate(data.e.resigned_on), st: data.st, leave: lv }) }];
+    return [d, { punches, appeal: ap, leave: lv, ...dayStatus({ day: d, sched, punches, appeal: ap, joined: dDate(data.e.joined_on), resigned: dDate(data.e.resigned_on), st: data.st, leave: lv, holiday: (data.hols || []).find((h) => d >= h.from_day && d <= h.to_day), start: data.start }) }];
   })) : {};
   // 609：本月有几次异常还没申诉（红 / 黄，今天还没打卡的不算）—— 给「我打卡」顶上的红块用
   const todo = data.id ? days.filter((d) => d < today() && ['red', 'amber'].includes(info[d].tone) && !info[d].appeal) : [];
@@ -105,7 +110,7 @@ export default function AttCalendar({ employeeId: fixed, pick = false, month: m0
             {days.map((d) => (
               <button type="button" key={d} className={`attday ${info[d].tone} ${sel === d ? 'sel' : ''} ${d === today() ? 'today' : ''}`} onClick={() => setSel(d)} title={info[d].text}>
                 <span className="n">{Number(d.slice(8))}</span>
-                <span className="t">{info[d].punches.find((p) => p.kind === 'in') ? localHM(info[d].punches.find((p) => p.kind === 'in').at) : info[d].leave ? '假' : info[d].tone === 'gray' ? '' : '—'}</span>
+                <span className="t">{info[d].punches.find((p) => p.kind === 'in') ? localHM(info[d].punches.find((p) => p.kind === 'in').at) : info[d].leave || info[d].hol ? '假' : info[d].tone === 'gray' ? '' : '—'}</span>
                 {info[d].appeal && <span className={`ap ${info[d].appeal.status}`} title={{ pending: '申诉中', approved: '申诉已认', rejected: '申诉没认' }[info[d].appeal.status]}>{{ pending: '申诉中', approved: '已认', rejected: '没认' }[info[d].appeal.status]}</span>}
               </button>))}
           </div>

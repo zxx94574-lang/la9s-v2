@@ -8,6 +8,7 @@ import { readIntent, useIntent } from '../components/MobileSheet.jsx';
 import React, { useState, useEffect } from 'react';
 import { t as tr } from '../lib/i18n.js';
 import AttCalendar from '../components/AttCalendar.jsx';
+import AttBoard from '../components/AttBoard.jsx';
 import { q, call, myUid } from '../db/client.js';
 import * as Q from '../db/queries.js';
 import { useApp, useData, Pill, Modal, DatePicker, MonthPicker, Drawer, MoneyIn, Choice, PhotoInput, FRow, ConfirmBtn, RangePicker, Info, useKeep, clearKeep } from '../components/ui.jsx';
@@ -45,7 +46,7 @@ function locate() {
 
 export default function Attendance() {
   const { org, role, toast, refresh, go } = useApp();
-  const [tab, setTab] = useState('me');
+  const [tab, setTab] = useState(() => (hasAny(role, ['admin', 'country_manager', 'manager', 'sales_manager', 'recycle_manager']) ? 'board' : 'me'));   // 656：管理层一进来先看看板
   const [day, setDay] = useState(today());
   const [month, setMonth] = useState(today().slice(0, 7));
   const [busy, setBusy] = useState(false);
@@ -68,10 +69,10 @@ export default function Attendance() {
     const since = new Date(); since.setMonth(since.getMonth() - 2);
     const [myLv, dayLv, myRep] = await Promise.all([
       q(`select l.* from app.leaves l where l.org_id = $1 and l.user_id = $2 and l.day >= date_trunc('month', current_date)::date order by l.day`, [org, myUid(role)]),
-      sup ? q(`select l.*, coalesce(e.short_name, e.full_name) as short_name from app.leaves l join app.employees e on e.id = l.employee_id where l.org_id = $1 and l.day = $2::date order by e.short_name`, [org, day]) : [],
+      [],
       q(`select r.day from app.late_reports r where r.org_id = $1 and r.user_id = $2 and r.day = (now() at time zone 'Africa/Abidjan')::date`, [org, myUid(role)])]);
     const [mine, sites, dayRows0, monthRows0, [st], myAp, allAp0, visRows, roam, sopt] = await Promise.all([q(Q.attendanceMine, [org, myUid(role)]), q(Q.workSites, [org]),
-      sup ? q(Q.attendanceDay, [org, day]) : [], sup ? q(Q.attendanceMonth, [org, month]) : [], q(Q.attendanceSettings, [org]),
+      [], [], q(Q.attendanceSettings, [org]),
       q(Q.myAppeals, [org, myUid(role)]), sup ? q(Q.appeals, [org, since.toISOString().slice(0, 10)]) : [],
       sup && !admin ? q(`select id from app.employees where org_id = $1 and app.sees_emp($1, id)`, [org]).catch(() => null) : null,
       q(`select value from app.org_settings where org_id = $1 and key = 'att_roaming'`, [org]).catch(() => []),
@@ -83,8 +84,8 @@ export default function Attendance() {
     const [{ ps }] = await call(role, `select app.punch_state($1) as ps`, [org]);
     // 448: 下班打卡时提示还有几件待办没做完 (紧急 + 进行中, 按这个岗位算)
     const left = ps?.next === 'out' ? (await q(Q.orders, [org, '2000-01-01', '2999-12-31'])).filter((d) => todoFor(role, d) && todoLevel(d) !== 'green').length : 0;
-    return { mine, sites, dayRows, monthRows, st, myAp, allAp, ps, left, myLv, dayLv, reported: myRep.length > 0, roam: roam[0]?.value || [], positions: staffOptions(sopt[0]?.value).positions || [] };
-  }, [org, role, day, month, sup]);   // eslint-disable-line react-hooks/exhaustive-deps
+    return { mine, sites, dayRows, monthRows, vis, st, myAp, allAp, ps, left, myLv, dayLv, reported: myRep.length > 0, roam: roam[0]?.value || [], positions: staffOptions(sopt[0]?.value).positions || [] };
+  }, [org, role, sup]);   // eslint-disable-line react-hooks/exhaustive-deps
   if (!data) return <div className="empty">加载中…</div>;
   // 450: 只有一个按键. 这一下是上班还是下班, 后台按今天的状态定 (app.punch), 不按钟点.
   const ps = data.ps || { next: 'in' };
@@ -149,8 +150,7 @@ export default function Attendance() {
     <>
       <div className="pagehead"><div><div className="eyebrow">Pointage</div><h1>打卡 <ScopeChip kind="own" /></h1>
         <div className="sub">{`上班 ${data.st?.start_time?.slice(0, 5) || '08:30'}，晚 ${data.st?.grace_min ?? 10} 分钟以上算迟到`} <Info>用手机打卡，要允许定位，不用拍照。每个工作地点写明哪些职位在那里打卡（「工作地点」页签，中方设）；销售、回收员这类不固定的，在哪打都记下位置，200 米内自动归成同一个点。</Info></div></div></div>
-      {admin && <MetricStrip tag="本月" ids={['staff.ok']} from={periodRange('month')[0]} to={periodRange('month')[1]} />}
-      {sup && (() => { const pend = data.allAp.filter((a) => a.status === 'pending').length; const tabs = [['me', '我打卡'], ['day', '今天'], ['month', '月汇总'], ['cal', '按员工看日历'], ...(pend || tab === 'appeals' ? [['appeals', <>申诉{pend ? <span className="pill red" style={{ marginLeft: 6 }}>{pend}</span> : null}</>]] : []), ...(admin ? [['sites', <>工作地点{unnamed.length ? <span className="pill amber" style={{ marginLeft: 6 }}>{unnamed.length} 待起名</span> : null}</>]] : [])];
+      {sup && (() => { const pend = data.allAp.filter((a) => a.status === 'pending').length; const tabs = [['board', '看板'], ['me', '我打卡'], ...(pend || tab === 'appeals' ? [['appeals', <>申诉{pend ? <span className="pill red" style={{ marginLeft: 6 }}>{pend}</span> : null}</>]] : []), ...(admin ? [['sites', <>工作地点{unnamed.length ? <span className="pill amber" style={{ marginLeft: 6 }}>{unnamed.length} 待起名</span> : null}</>]] : [])];
         return <div className="tabs" style={{ padding: 0 }}>{tabs.map(([k, l]) => <button type="button" key={k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{l}</button>)}</div>; })()}
       {tab === 'me' && (
         <div className="portal">
@@ -170,7 +170,7 @@ export default function Attendance() {
             {ps.next === 'out' && ps.early && <div className="small muted">还没到下班时间（{String(ps.end_time || '').slice(0, 5)}）。现在打下班卡要写原因，会记一次早退。</div>}
             {busy && <div className="muted small">正在拿定位…</div>}
             {perm === 'prompt' && !busy && !fail && ps.next !== 'done' && <div className="small muted">第一次打卡，手机会问能不能用你的位置，一定要点「允许」，不然打不了卡。</div>}
-            {fail === 'denied' ? <LocHelp onRetry={() => punch(null, early?.note)} /> : fail && <div className="banner warn">{fail}</div>}
+            {ps.next === 'done' ? null : fail === 'denied' ? <LocHelp onRetry={() => punch(null, early?.note)} /> : fail && <div className="banner warn">{fail}</div>}
             <div className="stack" style={{ gap: 6, textAlign: 'left' }}>
               {todayMine.length === 0 && <div className="muted small" style={{ textAlign: 'center' }}>今天还没打卡</div>}
               {todayMine.map((a) => <div key={a.id} className="row" style={{ gap: 8 }}><b>{a.kind === 'in' ? '打卡' : '下班'}</b><span>{hm(a.at)}</span><span className="muted small">{a.site_name} {a.distance_m != null ? `${a.distance_m} 米` : ''}</span>
@@ -182,11 +182,7 @@ export default function Attendance() {
           <MyLeaves rows={data.myLv} />
           <LongLeavePanel mine={!admin} />
         </div>)}
-      {tab === 'cal' && <EmpCalList />}
-      {tab === 'day' && data.dayLv.length > 0 && <div className="row" style={{ gap: 6, flexWrap: 'wrap', marginBottom: 8 }}><span className="small muted">这天请假：</span>{data.dayLv.map((l) => <span key={l.id} className="pill gray" title={l.reason || ''}>{l.short_name} · {LV_KIND(l)}</span>)}</div>}
-      {tab === 'day' && hasAny(role, ['country_manager']) && <OffhoursCard />}
-      {tab === 'day' && <div className="card"><Grid id="att-day" table="attendance" columns={dCols} rows={data.dayRows} empty="这一天没人打卡" tools={<DatePicker value={day} onChange={setDay} />} /></div>}
-      {tab === 'month' && <div className="card"><Grid id="att-month" columns={mCols} rows={data.monthRows} tools={<MonthPicker value={month} onChange={setMonth} label="月份" />} /></div>}
+      {tab === 'board' && sup && <AttBoard admin={admin} day={day} setDay={setDay} dayGrid={<DayRecords day={day} cols={dCols} vis={data.vis} />} extra={hasAny(role, ['country_manager']) ? <OffhoursCard /> : null} />}
       {tab === 'appeals' && sup && <div className="card">
         {!admin && <div className="small muted" style={{ padding: '10px 14px' }}>申诉由中方批；这里能看到你手下的人提了什么。</div>}
         <Grid id="att-appeals" columns={apCols} rows={data.allAp} empty="最近两个月没有申诉" /></div>}
@@ -205,6 +201,15 @@ export default function Attendance() {
       {site === 'rules' && <RulesModal st={data.st} onClose={() => setSite(null)} />}
     </>
   );
+}
+
+// 656：看板里点了某一天 → 这一天每一次打卡的时间、地点（离开仓库的带谷歌地图）
+function DayRecords({ day, cols, vis }) {
+  const { org } = useApp();
+  const { data } = useData(() => (day ? q(Q.attendanceDay, [org, day]) : Promise.resolve([])), [org, day]);
+  const rows = (data || []).filter((a) => !vis || vis.has(a.employee_id));
+  if (!rows.length) return null;
+  return <div style={{ marginTop: 12 }}><div className="pd-h">打卡记录</div><Grid id="att-day" table="attendance" columns={cols} rows={rows} /></div>;
 }
 
 // 501 (Frank 11-23): 请假 —— 全天 / 半天 / 按小时, 自己填不用批; 请的那部分不算出勤

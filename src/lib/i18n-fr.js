@@ -6152,6 +6152,206 @@ export const FR = {
 "。提前回来就把结束日期改成休假的最后一天；要延长就往后改。": [
 ". For an early return set the end date to the last day of leave; to extend, move it later.",
 ". Retour anticipé : mettez la date de fin au dernier jour de congé ; prolongation : reculez-la."
+],
+"看板": [
+"Board",
+"Tableau"
+],
+"打卡率": [
+"Attendance rate",
+"Taux de pointage"
+],
+"已打卡": [
+"Clocked in",
+"Ont pointé"
+],
+"未打卡": [
+"Not clocked in",
+"N’ont pas pointé"
+],
+"人": [
+"people",
+"pers."
+],
+"人次": [
+"person-days",
+"jours-pers."
+],
+"没来": [
+"Absent",
+"Absent"
+],
+"休长假": [
+"Long leave",
+"Congé long"
+],
+"放假": [
+"Holiday",
+"Férié"
+],
+"放假中": [
+"On holiday",
+"Jour férié"
+],
+"都到了": [
+"All present",
+"Tous présents"
+],
+"迟到 / 早退 / 地点不对": [
+"Late / left early / wrong place",
+"Retard / départ anticipé / mauvais lieu"
+],
+"每天三个数：绿 = 正常打卡的人数，黄 = 迟到、早退或地点不对的人数，红 = 没来的人数。点某一天，下面出当天每个人的情况。": [
+"Three numbers per day: green = on time, amber = late, left early or wrong place, red = absent. Click a day to see everyone’s status below.",
+"Trois chiffres par jour : vert = à l’heure, orange = retard, départ anticipé ou mauvais lieu, rouge = absent. Cliquez sur un jour pour voir le détail ci-dessous."
+],
+"每个人": [
+"Per person",
+"Par personne"
+],
+"谁": [
+"Who",
+"Qui"
+],
+"结论": [
+"Status",
+"Statut"
+],
+"上班": [
+"In",
+"Entrée"
+],
+"应到 天": [
+"Days due",
+"Jours prévus"
+],
+"出勤 天": [
+"Days worked",
+"Jours travaillés"
+],
+"打卡记录": [
+"Clock-in records",
+"Pointages"
+],
+"这一天还没到": [
+"This day has not come yet",
+"Ce jour n’est pas encore arrivé"
+],
+"这一天没有该上班的人": [
+"Nobody scheduled this day",
+"Personne de prévu ce jour"
+],
+"还没到开始算的日子": [
+"Counting has not started yet",
+"Le décompte n’a pas encore commencé"
+],
+"这段日子没有记录": [
+"No records in this period",
+"Aucun enregistrement sur cette période"
+],
+"这段日子没有该上班的人": [
+"Nobody scheduled in this period",
+"Personne de prévu sur cette période"
+],
+"放假公告": [
+"Holiday notice",
+"Avis de congé"
+],
+"已发放假公告，所有人都看得到": [
+"Holiday notice published — visible to everyone",
+"Avis de congé publié — visible par tous"
+],
+"已撤掉这条公告": [
+"Notice removed",
+"Avis retiré"
+],
+"发了以后所有人登录都看得到。放假的日子不用打卡、不算缺勤；按排班本来该上班的那几天算出勤，工资照发。": [
+"Once published, everyone sees it at login. No clocking on holidays and no absence; scheduled working days count as worked and are paid.",
+"Une fois publié, tout le monde le voit à la connexion. Pas de pointage les jours fériés, pas d’absence ; les jours ouvrés prévus comptent comme travaillés et sont payés."
+],
+"假期名字": [
+"Holiday name",
+"Nom du congé"
+],
+"说一句（可不写）": [
+"A short note (optional)",
+"Un mot (facultatif)"
+],
+"已经发的": [
+"Already published",
+"Déjà publiés"
+],
+"为什么撤": [
+"Why remove",
+"Motif du retrait"
+],
+"撤掉": [
+"Remove",
+"Retirer"
+],
+"例：元旦": [
+"e.g. New Year",
+"ex. : Nouvel An"
+],
+"例：1 月 4 日周一正常上班": [
+"e.g. back to work Monday 4 January",
+"ex. : reprise lundi 4 janvier"
+],
+"打卡从哪天开始算": [
+"Count attendance from which day",
+"Compter le pointage à partir de quel jour"
+],
+"这一天以前的日子不算缺卡，看板和日历都从这天算起。": [
+"Days before this date are not counted as absent; the board and calendars start from it.",
+"Les jours avant cette date ne comptent pas comme absences ; le tableau et les calendriers partent de cette date."
+],
+"开始日期": [
+"Start date",
+"Date de début"
+],
+"从哪天开始算": [
+"Start date",
+"Date de début"
+],
+"还没开始算": [
+"Not counted yet",
+"Pas encore compté"
+],
+"元旦": [
+"New Year",
+"Nouvel An"
+],
+"复活节": [
+"Easter",
+"Pâques"
+],
+"劳动节": [
+"Labour Day",
+"Fête du Travail"
+],
+"独立日": [
+"Independence Day",
+"Fête de l’Indépendance"
+],
+"开斋节": [
+"Eid al-Fitr",
+"Korité (Aïd el-Fitr)"
+],
+"宰牲节": [
+"Eid al-Adha",
+"Tabaski (Aïd el-Kébir)"
+],
+"圣诞节": [
+"Christmas",
+"Noël"
+],
+"春节": [
+"Chinese New Year",
+"Nouvel An chinois"
+],
+"公司放假": [
+"Company holiday",
+"Congé de l’entreprise"
 ]
 };
 // 带数字的整句：数字换成 {0} {1}… 再查
@@ -6959,5 +7159,57 @@ export const FRT = {
 "用手机打卡，要允许定位，不用拍照。每个工作地点写明哪些职位在那里打卡（「工作地点」页签，中方设）；销售、回收员这类不固定的，在哪打都记下位置，{0} 米内自动归成同一个点。": [
 "Clock in by phone with location allowed; no photo needed. Each work site lists which positions clock in there (“Work sites” tab, set by management). Mobile staff (sales, recyclers) can clock in anywhere: the position is recorded and clock-ins within {0} m are grouped as one place.",
 "Pointage par téléphone avec la localisation autorisée ; pas de photo. Chaque lieu de travail indique quels postes y pointent (onglet « Lieux de travail », réglé par la direction). Le personnel mobile (vente, recyclage) pointe où il se trouve : la position est enregistrée et les pointages à moins de {0} m sont regroupés en un même lieu."
+],
+"{0} 开始算": [
+"Counting from {0}",
+"Décompte à partir du {0}"
+],
+"应到 {0} 人": [
+"{0} people due",
+"{0} pers. prévues"
+],
+"应到 {0} 人次": [
+"{0} person-days due",
+"{0} jours-pers. prévus"
+],
+"{0} 当天": [
+"{0}",
+"{0}"
+],
+"发公告 {0} 天": [
+"Publish {0} day(s)",
+"Publier {0} jour(s)"
+],
+"正常 {0}": [
+"On time {0}",
+"À l’heure {0}"
+],
+"迟到 {0}": [
+"Late {0}",
+"Retard {0}"
+],
+"早退 {0}": [
+"Left early {0}",
+"Départ anticipé {0}"
+],
+"地点不对 {0}": [
+"Wrong place {0}",
+"Mauvais lieu {0}"
+],
+"没来 {0}": [
+"Absent {0}",
+"Absent {0}"
+],
+"请假 {0}": [
+"Leave {0}",
+"Congé {0}"
+],
+"休长假 {0}": [
+"Long leave {0}",
+"Congé long {0}"
+],
+"放假 {0}": [
+"Holiday {0}",
+"Férié {0}"
 ]
 };

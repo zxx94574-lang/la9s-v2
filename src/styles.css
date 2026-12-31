@@ -3382,3 +3382,21 @@ button.pill.newin:hover { filter: brightness(0.95); }
 .lf-chips { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; } .lf-chips .chip { min-height: 42px; padding: 0 14px; font-size: 15px; } .lf-split { display: grid; gap: 6px; background: #f6f9fe; border-radius: 12px; padding: 10px 12px; } .lf-split label { display: flex; align-items: center; justify-content: space-between; gap: 10px; } .lf-split .in { width: 140px; min-height: 38px; text-align: right; } .lf-g { grid-template-columns: minmax(0, 1fr) 110px 110px; }
 @media (max-width: 380px) { .content .pagehead:has(.per-one):has(.mv):not(.td-head) { flex-wrap: wrap; row-gap: 6px; } .content .pagehead:has(.mv) .period-bar.p1 { flex-wrap: wrap !important; justify-content: flex-end; row-gap: 6px; } .mv-b { padding: 0 7px; } }
 .pagehead .al-seg button { min-height: 36px; padding: 0 10px; font-size: 13px; } .lf-ph .linkbtn { padding: 6px 8px; margin: -6px -8px; }
+
+/* ═══════════════ 655 / 656（12-31 Frank）打卡看板 + 放假公告 ═══════════════ */
+.ab-top { position: relative; display: grid; grid-template-columns: minmax(150px, 1fr) minmax(0, 1.4fr) minmax(0, 1.4fr); padding: 16px 6px; }
+.ab-cell { padding: 0 18px; min-width: 0; border-left: 1px solid var(--line); } .ab-cell:first-child { border-left: 0; }
+.ab-k { font-size: 13px; color: var(--muted); margin-bottom: 2px; }
+.ab-v { font-size: 44px; font-weight: 800; line-height: 1.1; font-variant-numeric: tabular-nums; color: var(--ink); } .ab-v.g { color: var(--green); } .ab-v.a { color: var(--amber); } .ab-v.r { color: var(--red); }
+.ab-v2 { font-size: 30px; font-weight: 800; line-height: 1.2; font-variant-numeric: tabular-nums; color: var(--ink); } .ab-v2.r { color: var(--red); } .ab-v2 small { font-size: 13px; font-weight: 500; color: var(--muted); margin-left: 5px; }
+.ab-s { font-size: 12.5px; color: var(--muted); margin-top: 4px; } .ab-tags { display: flex; flex-wrap: wrap; gap: 5px; margin-top: 6px; }
+.ab-start { position: absolute; right: 12px; top: 8px; font-size: 12px; color: var(--muted); }
+.ab-day { border: 1.5px solid var(--line); background: #fff; border-radius: 10px; min-height: 66px; padding: 5px 4px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; cursor: pointer; font: inherit; min-width: 0; color: var(--ink); }
+.ab-day .n { font-weight: 700; font-size: 15px; } .ab-day.today .n { color: var(--brand); text-decoration: underline; } .ab-day.sel { border-color: var(--brand); box-shadow: 0 0 0 2px #0447b01f; } .ab-day.fut { opacity: .45; }
+.ab-3 { display: flex; gap: 3px; min-height: 20px; } .ab-3 i { font-style: normal; min-width: 20px; height: 20px; padding: 0 4px; border-radius: 5px; font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.ab-3 i.g { background: var(--green-bg); color: var(--green); } .ab-3 i.a { background: var(--amber-bg); color: var(--amber); } .ab-3 i.r { background: var(--red-bg); color: var(--red); } .ab-3 i.z { background: #f1f3f7; color: #b3bccb; }
+.ab-hol { font-size: 11.5px; color: #637389; background: var(--gray-bg); border-radius: 5px; padding: 1px 6px; }
+.hol-bar { display: grid; gap: 4px; background: #eef4ff; border: 1px solid #cfe0ff; border-radius: 10px; padding: 8px 12px; margin-bottom: 10px; }
+.hol-line { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; font-size: 13.5px; }
+@media (max-width: 760px) { .ab-top { grid-template-columns: 1fr 1fr; row-gap: 12px; padding: 12px 2px; } .ab-main { grid-column: 1 / -1; } .ab-cell { padding: 0 12px; } .ab-cell:nth-child(2) { border-left: 0; } .ab-v { font-size: 38px; } .ab-v2 { font-size: 24px; }
+  .ab-day { min-height: 56px; padding: 4px 1px; } .ab-3 { gap: 1px; } .ab-3 i { min-width: 0; padding: 0 2px; font-size: 10.5px; height: 17px; line-height: 17px; } .ab-start { position: static; grid-column: 1 / -1; justify-self: start; padding-left: 12px; } }
