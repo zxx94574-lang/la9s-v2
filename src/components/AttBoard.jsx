@@ -149,9 +149,9 @@ export default function AttBoard({ admin, day, setDay, dayGrid, extra }) {
             <div className="ab-cell ab-main"><div className="ab-k">打卡率</div><div className={`ab-v ${rate == null ? '' : rate >= 95 ? 'g' : rate >= 85 ? 'a' : 'r'}`}>{rate == null ? '—' : `${rate}%`}</div>
               <div className="ab-s">{before ? `${data.start} 开始算` : due ? `应到 ${due} ${unit}` : '这段日子没有该上班的人'}</div></div>
             <div className="ab-cell"><div className="ab-k">已打卡</div><div className="ab-v2">{n(punched)}<small>{unit}</small></div>
-              <div className="ab-tags"><span className="pill green">正常 {c.ok}</span>{c.late > 0 && <span className="pill amber">迟到 {c.late}</span>}{c.early > 0 && <span className="pill amber">早退 {c.early}</span>}{c.offsite > 0 && <span className="pill amber">地点不对 {c.offsite}</span>}</div></div>
+              <div className="ab-tags">{due > 0 && <span className="pill green">正常 {c.ok}</span>}{c.late > 0 && <span className="pill amber">迟到 {c.late}</span>}{c.early > 0 && <span className="pill amber">早退 {c.early}</span>}{c.offsite > 0 && <span className="pill amber">地点不对 {c.offsite}</span>}</div></div>
             <div className="ab-cell"><div className="ab-k">未打卡</div><div className={`ab-v2 ${c.absent ? 'r' : ''}`}>{n(notP)}<small>{unit}</small></div>
-              <div className="ab-tags">{c.absent > 0 && <span className="pill red">没来 {c.absent}</span>}{c.leave > 0 && <span className="pill gray">请假 {c.leave}</span>}{c.longleave > 0 && <span className="pill gray">休长假 {c.longleave}</span>}{c.holiday > 0 && <span className="pill gray">放假 {c.holiday}</span>}{!notP && <span className="pill green">都到了</span>}</div></div>
+              <div className="ab-tags">{c.absent > 0 && <span className="pill red">没来 {c.absent}</span>}{c.leave > 0 && <span className="pill gray">请假 {c.leave}</span>}{c.longleave > 0 && <span className="pill gray">休长假 {c.longleave}</span>}{c.holiday > 0 && <span className="pill gray">放假 {c.holiday}</span>}{!notP && due > 0 && <span className="pill green">都到了</span>}</div></div>
             {admin && <button type="button" className="ab-start linkbtn" onClick={() => setStartOpen(true)}>{data.start ? `${data.start} 开始算` : '从哪天开始算'} ⚙</button>}
           </div>
 
